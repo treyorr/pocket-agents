@@ -1,4 +1,4 @@
-# Agent Runtime PRD & Implementation Plan (v2)
+# Agent Runtime PRD & Implementation Plan
 ## "PocketBase for AI Agents" - Single Binary Production Runtime
 
 **Status**: Ready to Build v1  
@@ -26,11 +26,10 @@ Backend/product engineers building 1-3 production agents (internal copilots, Saa
 ### 1.4 Distribution Story
 ```
 # Download 1 file
-wget agent-runtime-linux
-chmod +x agent-runtime-linux
+wget pocket-agents
 
 # Run anywhere
-./agent-runtime-linux serve --data-dir ./my-agent-data
+./pocket-agents serve --data-dir ./my-agent-data
 # → API: localhost:8080/api/...
 # → Console: localhost:8080/
 # → SQLite: ./my-agent-data/runtime.db

@@ -1,77 +1,52 @@
 import { Elysia } from "elysia";
-import { parseArgs } from "util";
+import parseCli from "./cli";
 
-// Parse command-line arguments
-const { values, positionals } = parseArgs({
-  args: Bun.argv,
-  options: {
-    port: {
-      type: "string",
-    },
-    "data-dir": {
-      type: "string",
-    },
-    "encryption-key": {
-      type: "string",
-    },
-    "log-level": {
-      type: "string",
-    },
-  },
-  strict: true,
-  allowPositionals: true,
-});
-
-// Get the command (first positional argument after script name)
-const command = positionals[0] || "serve";
-
-// Parse configuration with defaults
-const config = {
-  port: parseInt(values.port as string) || 8080,
-  dataDir: (values["data-dir"] as string) || "./data",
-  encryptionKey: (values["encryption-key"] as string) || "",
-  logLevel: (values["log-level"] as string) || "info",
-};
-
-// Validate encryption key in production
-if (!config.encryptionKey) {
-  console.warn(
-    "⚠️  Warning: No encryption key provided. Use --encryption-key for production."
-  );
-}
+const { command, config } = await parseCli();
 
 async function serve() {
-  const app = new Elysia()
-    .get("/health", () => ({ status: "ok" }))
-    .get("/", () => ({
-      service: "agent-runtime",
-      version: "0.1.0",
-      status: "running",
-    }))
-    .listen(config.port);
+	const app = new Elysia()
+		.get("/health", () => ({ status: "ok" }))
+		.get("/", () => ({
+			service: "pocket-agents",
+			version: "0.1.0",
+			status: "running",
+		}));
 
-  console.log(
-    `🦊 Agent Runtime is running at http://${app.server?.hostname}:${app.server?.port}`
-  );
-  console.log(`📂 Data directory: ${config.dataDir}`);
-  console.log(`📊 Log level: ${config.logLevel}`);
+	// Await the server startup so errors surface and we can use returned server for shutdown
+	const server = await app.listen({ port: config.port });
+
+	console.log(`🦊 Agent Runtime is running at http://localhost:${config.port}`);
+	console.log(`📂 Data directory: ${config.dataDir}`);
+
+	// Graceful shutdown handler (Bun-only)
+	const gracefulShutdown = async (signal?: string) => {
+		if (signal) console.log(`🛑 Received ${signal}, shutting down…`);
+		try {
+			await server.stop(); // Bun's server exposes stop() returning a Promise
+		} catch (e) {
+			console.warn("Error during shutdown:", e);
+		} finally {
+			process.exit(0);
+		}
+	};
+
+	process.once("SIGINT", () => gracefulShutdown("SIGINT"));
+	process.once("SIGTERM", () => gracefulShutdown("SIGTERM"));
 }
 
 // Command routing
 switch (command) {
-  case "serve":
-    serve().catch(console.error);
-    break;
-  default:
-    console.log("Unknown command:", command);
-    console.log("\nUsage:");
-    console.log("  bun run src/index.ts serve [options]");
-    console.log("\nOptions:");
-    console.log("  --port <number>           Port to listen on (default: 8080)");
-    console.log("  --data-dir <path>         Data directory (default: ./data)");
-    console.log(
-      "  --encryption-key <key>    Encryption key for secrets (required for production)"
-    );
-    console.log("  --log-level <level>       Log level (default: info)");
-    process.exit(1);
+	case "serve":
+		serve().catch((err) => {
+			console.error(err);
+			process.exit(1);
+		});
+		break;
+	default:
+		console.error("Unknown command:", command);
+		console.log("\nUsage:");
+		console.log("  pocket-agents serve [options]");
+		console.log("\nOptions:");
+		console.log("  --port <number>       Port to listen on (default: 8080)");
+		process.exit(1);
 }

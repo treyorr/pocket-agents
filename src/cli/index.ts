@@ -1,0 +1,127 @@
+import { mkdir } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { parseArgs } from "node:util";
+
+export interface CLIConfig {
+	port: number;
+	dataDir: string;
+	encryptionKey: string;
+}
+
+export type ParseResult = {
+	command: string;
+	config: CLIConfig;
+	values: Record<string, unknown>;
+	positionals: string[];
+};
+
+export async function parseCli(): Promise<ParseResult> {
+	// Initialize to avoid use-before-assignment
+	let values: Record<string, unknown> = {};
+	let positionals: string[] = [];
+
+	try {
+		({ values, positionals } = parseArgs({
+			args: Bun.argv.slice(2),
+			options: {
+				port: { type: "string" },
+				"data-dir": { type: "string" },
+				"encryption-key": { type: "string" },
+				help: { type: "boolean" },
+			},
+			strict: true,
+			allowPositionals: true,
+		}));
+	} catch (e: unknown) {
+		const msg = e instanceof Error ? e.message : String(e);
+		console.error("✖ Invalid CLI arguments:", msg);
+		printHelpAndExit(1);
+	}
+
+	if (values.help) {
+		printHelpAndExit(0);
+	}
+
+	const command = positionals.length > 0 ? positionals[0] : "serve";
+	if (command !== "serve") {
+		console.error("✖ Unknown command:", command);
+		printHelpAndExit(1);
+	}
+
+	const rawDataDir =
+		(values["data-dir"] as string) || (values.dataDir as string) || "./data";
+	const dataDir = resolve(process.cwd(), rawDataDir);
+
+	// Ensure data directory exists (create if missing)
+	if (!(await Bun.file(dataDir).exists())) {
+		try {
+			// Create directory recursively for convenience in dev using node:fs
+			await mkdir(dataDir, { recursive: true });
+			console.warn(`⚠️ Data directory did not exist. Created: ${dataDir}`);
+		} catch (e) {
+			console.error(`✖ Failed to create data directory: ${dataDir}`);
+			console.error(e);
+			process.exit(1);
+		}
+	}
+
+	// Validate write permissions by attempting a short write
+	try {
+		const testPath = join(dataDir, ".write_test");
+		await Bun.write(testPath, "ok");
+		await Bun.file(testPath).delete();
+	} catch (e) {
+		console.error(`✖ Data directory not writable: ${dataDir}`);
+		console.error(e);
+		process.exit(1);
+	}
+
+	const portRaw = (values.port as string) || String(process.env.PORT || "8080");
+	const port = Number(portRaw);
+	if (!Number.isInteger(port) || port < 1 || port > 65535) {
+		console.error(
+			`✖ Invalid port: ${portRaw}. Must be an integer between 1 and 65535.`,
+		);
+		process.exit(1);
+	}
+
+	function getEncryptionKey(): string {
+		const flagKey =
+			(values["encryption-key"] as string) || (values.encryptionKey as string);
+		if (flagKey) return flagKey;
+		console.error(
+			"✖ Missing encryption key. Provide --encryption-key (required).",
+		);
+		process.exit(1);
+	}
+
+	const encryptionKey = getEncryptionKey();
+
+	return {
+		command,
+		config: {
+			port,
+			dataDir,
+			encryptionKey,
+		},
+		values,
+		positionals,
+	};
+}
+
+function printHelpAndExit(code = 0) {
+	console.log(`Pocket Agent Runtime
+
+Usage:
+  pocket-agents serve [options]
+
+Options:
+  --port <number>         Port to listen on (default: 8080)
+  --data-dir <path>       Data directory (must exist)
+  --encryption-key <key>  Provide an encryption key (required)
+  --help                  Show this help message
+`);
+	process.exit(code);
+}
+
+export default parseCli;
