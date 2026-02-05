@@ -41,5 +41,6 @@ yarn-error.log*
 package-lock.json
 **/*.bun
 
+# Runtime data & binary
 pa_data
 pocket-agents

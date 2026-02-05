@@ -145,8 +145,8 @@ Usage:
 
 Options:
   --port <number>         Port to listen on (default: 8080)
-  --data-dir <path>       Data directory (must exist)
-  --encryption-key <key>  Provide an encryption key (required)
+  --data-dir <path>       Data directory (default: ./pa_data)
+  --encryption-key <key>  Provide an encryption key (auto-generated if omitted)
   --help                  Show this help message
 `);
 	process.exit(code);

@@ -1,24 +1,14 @@
-import { t } from "elysia";
+/** Types for the secrets module — no framework dependencies */
 
-export namespace SecretModel {
-	export const create = t.Object({
-		name: t.String({ minLength: 1 }),
-		value: t.String({ minLength: 1 }),
-		description: t.Optional(t.String()),
-	});
+export interface CreateSecretInput {
+	name: string;
+	value: string;
+	description?: string;
+}
 
-	export type create = typeof create.static;
-
-	export const listResponse = t.Array(
-		t.Object({
-			id: t.String(),
-			name: t.String(),
-			description: t.Nullable(t.String()),
-			created_at: t.Number(),
-			// Value is omitted/masked in list by default in business logic,
-			// but we define the schema for what we return.
-		}),
-	);
-
-	export type listResponse = typeof listResponse.static;
+export interface SecretRow {
+	id: string;
+	name: string;
+	description: string | null;
+	created_at: number;
 }

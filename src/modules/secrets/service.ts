@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { getConfig } from "../../config";
 import { db } from "../../db";
 import { encrypt } from "../../utils/crypto";
-import type { SecretModel } from "./model";
+import type { CreateSecretInput, SecretRow } from "./model";
 
 export abstract class SecretService {
-	static async create(data: SecretModel.create) {
+	static async create(data: CreateSecretInput): Promise<SecretRow> {
 		const config = getConfig();
 		const id = `secret_${randomUUID()}`;
 		const encryptedValue = encrypt(data.value, config.encryptionKey);
@@ -22,23 +22,25 @@ export abstract class SecretService {
 			encryptedValue,
 			data.description || null,
 			Date.now(),
-		) as any;
+		) as SecretRow;
 	}
 
-	static async list() {
-		// We do NOT return the encrypted value in the list
+	static async list(): Promise<SecretRow[]> {
+		// Never return the encrypted value
 		return db
 			.prepare(
 				"SELECT id, name, description, created_at FROM secrets ORDER BY created_at DESC",
 			)
-			.all() as any[];
+			.all() as SecretRow[];
 	}
 
-	static async getById(id: string) {
-		return db
-			.prepare(
-				"SELECT id, name, description, created_at FROM secrets WHERE id = ?",
-			)
-			.get(id) as any;
+	static async getById(id: string): Promise<SecretRow | null> {
+		return (
+			(db
+				.prepare(
+					"SELECT id, name, description, created_at FROM secrets WHERE id = ?",
+				)
+				.get(id) as SecretRow) ?? null
+		);
 	}
 }

@@ -1,9 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { db } from "../../db";
-import type { ModelModel } from "./model";
+import type { CreateModelInput, ModelRow } from "./model";
 
 export abstract class ModelService {
-	static async create(data: ModelModel.create) {
+	static async create(data: CreateModelInput): Promise<ModelRow> {
 		const id = `model_${randomUUID()}`;
 		const query = db.prepare(`
 			INSERT INTO models (id, name, provider, type, config_json, created_at)
@@ -18,16 +18,19 @@ export abstract class ModelService {
 			data.type,
 			data.config ? JSON.stringify(data.config) : null,
 			Date.now(),
-		) as any;
+		) as ModelRow;
 	}
 
-	static async list() {
+	static async list(): Promise<ModelRow[]> {
 		return db
 			.prepare("SELECT * FROM models ORDER BY created_at DESC")
-			.all() as any[];
+			.all() as ModelRow[];
 	}
 
-	static async getById(id: string) {
-		return db.prepare("SELECT * FROM models WHERE id = ?").get(id) as any;
+	static async getById(id: string): Promise<ModelRow | null> {
+		return (
+			(db.prepare("SELECT * FROM models WHERE id = ?").get(id) as ModelRow) ??
+			null
+		);
 	}
 }

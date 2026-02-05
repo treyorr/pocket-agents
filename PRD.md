@@ -41,14 +41,15 @@ wget pocket-agents
 
 ```
 Runtime: Bun + TypeScript (single binary via `bun build --compile`)
-API: Elysia (type-safe routes + Eden client)
+API: Bun.serve() routes (native HTTP, zero dependencies)
 DB: bun:sqlite + sqlite-vec (embedded vectors)
-UI: Svelte SPA (static bundle served by Elysia)
+UI: React SPA (HTML import, bundled by Bun's fullstack compiler)
 Tool Execution: HTTP fetch() + internal TS functions + MCP (v1.1)
-Packaging: Bun executable bundler (15-50MB binary)
+Packaging: Bun executable bundler — HTML imports auto-embed all assets
 ```
 
 **Key Constraint**: Everything bundles into one executable. No external services for v1.
+**UI Constraint**: shadcn/ui for component library. React client-side routing only (no SSR).
 
 ***
 
@@ -171,7 +172,7 @@ memory_vectors USING vec0(embedding float[1536]);
 
 ***
 
-## 4. API SPECIFICATION (Type-Safe via Elysia)
+## 4. API SPECIFICATION (Bun.serve Routes)
 
 ### 4.1 Models & Secrets
 ```
@@ -263,7 +264,7 @@ GET /api/agents/:id/tools → attached tools
 
 ***
 
-## 6. UI SPECIFICATION (5 Pages - Svelte SPA)
+## 6. UI SPECIFICATION (5 Pages - React SPA + shadcn/ui)
 
 ### 6.1 Home Dashboard
 ```
@@ -334,15 +335,15 @@ WHERE run_id NOT IN (SELECT id FROM runs WHERE updated_at > date('now', '-30 day
 
 ### Milestone 1: Foundation (1-2 weeks)
 ```
-[x] bun init, Elysia server + type-safe routes
+[x] Bun.serve() with typed route handlers (zero dependencies)
 [x] SQLite + WAL + migration system (models, secrets tables first)
 [x] Config system (CLI flags → config.json)
 [x] Secrets encryption (AES-256 with RUNTIME_ENCRYPTION_KEY / auto-generated)
 [x] Structured logging (events table + JSONL)
 [x] Health checks (/health, /ready)
 [x] Graceful shutdown + WAL checkpoint
-[x] Svelte SPA "Hello Runtime" served statically (Placeholder index.html)
-[x] bun build --compile → working executable
+[x] React SPA with HTML import (Bun fullstack dev server + HMR)
+[x] bun build --compile → working executable with embedded UI
 [x] POST /api/models, POST /api/secrets working
 ```
 
@@ -372,7 +373,7 @@ WHERE run_id NOT IN (SELECT id FROM runs WHERE updated_at > date('now', '-30 day
 ### Milestone 4: Production Polish (1-2 weeks)
 ```
 [ ] All 6 UI pages complete (Home, Models, Agents, Runs, Tools, Memory)
-[ ] Elysia + Eden end-to-end type safety
+[ ] shadcn/ui component library integration
 [ ] Rate limiting, input validation, error boundaries
 [ ] Multi-platform builds (Linux/macOS/Windows)
 [ ] README, quickstart, demo video

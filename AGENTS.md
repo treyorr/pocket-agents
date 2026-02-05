@@ -65,8 +65,9 @@ TypeScript is not optional. It is part of the architecture.
 Agents should default to these APIs instead of Node equivalents:
 
 ### HTTP & Servers
-- `Bun.serve()`
+- `Bun.serve()` with `routes` for API + HTML imports
 - Standard `Request`, `Response`, `fetch`
+- HTML imports for fullstack executables (`import page from "./page.html"`)
 
 ### File I/O
 - `Bun.file()`
@@ -197,8 +198,8 @@ We standardize tooling and runtime commands so contributors and automated agents
 > Tip: `bun run check` should be the single command used by CI to validate formatting, linting, and basic static analysis.
 
 ### Runtime commands (local development & production)
-- Dev server (watch): `bun run dev` → `bun --watch src/index.ts serve`
-- Start server: `bun run start` → `bun src/index.ts serve`
+- Dev server (watch + HMR): `bun run dev` → `bun --watch src/index.ts serve`
+- Start server: `bun run start` → `NODE_ENV=production bun src/index.ts serve`
 - Build single-binary (production): `bun run build` → `bun build --compile src/index.ts -o pocket-agents`
 
 ### Maintenance commands (future/optional)

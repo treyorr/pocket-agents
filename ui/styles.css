@@ -1,0 +1,104 @@
+/* ── Reset & base ──────────────────────────────────── */
+*,
+*::before,
+*::after {
+	margin: 0;
+	padding: 0;
+	box-sizing: border-box;
+}
+
+body {
+	font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen,
+		Ubuntu, Cantarell, sans-serif;
+	background: #0a0a0a;
+	color: #e5e5e5;
+	line-height: 1.6;
+}
+
+/* ── Layout ────────────────────────────────────────── */
+.container {
+	max-width: 960px;
+	margin: 0 auto;
+	padding: 2rem 1.5rem;
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	margin-bottom: 2.5rem;
+}
+
+.header h1 {
+	font-size: 1.5rem;
+	font-weight: 600;
+	color: #fafafa;
+}
+
+.badge {
+	font-size: 0.75rem;
+	background: #1a1a2e;
+	color: #818cf8;
+	padding: 0.25rem 0.75rem;
+	border-radius: 9999px;
+	border: 1px solid #2d2d5e;
+}
+
+.main {
+	display: grid;
+	gap: 1.5rem;
+}
+
+/* ── Cards ─────────────────────────────────────────── */
+.card {
+	background: #111;
+	border: 1px solid #222;
+	border-radius: 0.75rem;
+	padding: 1.5rem;
+}
+
+.card h2 {
+	font-size: 1.125rem;
+	font-weight: 600;
+	color: #fafafa;
+	margin-bottom: 0.25rem;
+}
+
+.subtitle {
+	font-size: 0.875rem;
+	color: #666;
+	margin-bottom: 1rem;
+}
+
+.empty {
+	font-size: 0.875rem;
+	color: #555;
+	font-style: italic;
+}
+
+/* ── Lists ─────────────────────────────────────────── */
+.list {
+	list-style: none;
+}
+
+.list-item {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 0.75rem 0;
+	border-bottom: 1px solid #1a1a1a;
+}
+
+.list-item:last-child {
+	border-bottom: none;
+}
+
+.list-item strong {
+	color: #fafafa;
+	font-weight: 500;
+}
+
+.meta {
+	font-size: 0.8rem;
+	color: #666;
+}
