@@ -1,6 +1,7 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, stat } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
+import { logger } from "../utils/logger";
 
 export interface CLIConfig {
 	port: number;
@@ -34,7 +35,7 @@ export async function parseCli(): Promise<ParseResult> {
 		}));
 	} catch (e: unknown) {
 		const msg = e instanceof Error ? e.message : String(e);
-		console.error("✖ Invalid CLI arguments:", msg);
+		logger.error("Invalid CLI arguments:", msg);
 		printHelpAndExit(1);
 	}
 
@@ -42,25 +43,38 @@ export async function parseCli(): Promise<ParseResult> {
 		printHelpAndExit(0);
 	}
 
-	const command = positionals.length > 0 ? positionals[0] : "serve";
+	const command =
+		positionals.length > 0 &&
+		typeof positionals[0] === "string" &&
+		positionals[0]
+			? positionals[0]
+			: "serve";
 	if (command !== "serve") {
-		console.error("✖ Unknown command:", command);
+		logger.error("Unknown command:", command);
 		printHelpAndExit(1);
 	}
 
 	const rawDataDir =
-		(values["data-dir"] as string) || (values.dataDir as string) || "./data";
+		(values["data-dir"] as string) || (values.dataDir as string) || "./pa_data";
 	const dataDir = resolve(process.cwd(), rawDataDir);
 
 	// Ensure data directory exists (create if missing)
-	if (!(await Bun.file(dataDir).exists())) {
+	let dataDirExists = false;
+	try {
+		const s = await stat(dataDir);
+		dataDirExists = s.isDirectory();
+	} catch (e) {
+		// Does not exist
+	}
+
+	if (!dataDirExists) {
 		try {
 			// Create directory recursively for convenience in dev using node:fs
 			await mkdir(dataDir, { recursive: true });
-			console.warn(`⚠️ Data directory did not exist. Created: ${dataDir}`);
+			logger.warn(`Data directory did not exist. Created: ${dataDir}`);
 		} catch (e) {
-			console.error(`✖ Failed to create data directory: ${dataDir}`);
-			console.error(e);
+			logger.error(`Failed to create data directory: ${dataDir}`);
+			logger.error(e);
 			process.exit(1);
 		}
 	}
@@ -71,31 +85,45 @@ export async function parseCli(): Promise<ParseResult> {
 		await Bun.write(testPath, "ok");
 		await Bun.file(testPath).delete();
 	} catch (e) {
-		console.error(`✖ Data directory not writable: ${dataDir}`);
-		console.error(e);
+		logger.error(`Data directory not writable: ${dataDir}`);
+		logger.error(e);
 		process.exit(1);
 	}
 
 	const portRaw = (values.port as string) || String(process.env.PORT || "8080");
 	const port = Number(portRaw);
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
-		console.error(
-			`✖ Invalid port: ${portRaw}. Must be an integer between 1 and 65535.`,
+		logger.error(
+			`Invalid port: ${portRaw}. Must be an integer between 1 and 65535.`,
 		);
 		process.exit(1);
 	}
 
-	function getEncryptionKey(): string {
+	async function getEncryptionKey(): Promise<string> {
 		const flagKey =
 			(values["encryption-key"] as string) || (values.encryptionKey as string);
 		if (flagKey) return flagKey;
-		console.error(
-			"✖ Missing encryption key. Provide --encryption-key (required).",
-		);
-		process.exit(1);
+
+		const keyFile = Bun.file(join(dataDir, ".encryption_key"));
+		if (await keyFile.exists()) {
+			return (await keyFile.text()).trim();
+		}
+
+		const newKey = crypto.randomUUID().replace(/-/g, "");
+		try {
+			await Bun.write(keyFile, newKey);
+			logger.warn(
+				"No encryption key provided. Generated and saved to:",
+				keyFile.name,
+			);
+			return newKey;
+		} catch (e) {
+			logger.error("Failed to save generated encryption key.");
+			throw e;
+		}
 	}
 
-	const encryptionKey = getEncryptionKey();
+	const encryptionKey = await getEncryptionKey();
 
 	return {
 		command,

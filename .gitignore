@@ -42,3 +42,4 @@ package-lock.json
 **/*.bun
 
 pa_data
+pocket-agents

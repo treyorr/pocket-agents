@@ -334,16 +334,16 @@ WHERE run_id NOT IN (SELECT id FROM runs WHERE updated_at > date('now', '-30 day
 
 ### Milestone 1: Foundation (1-2 weeks)
 ```
-[ ] bun init, Elysia server + type-safe routes
-[ ] SQLite + WAL + migration system (models, secrets tables first)
-[ ] Config system (CLI flags → config.json)
-[ ] Secrets encryption (AES-256 with RUNTIME_ENCRYPTION_KEY)
-[ ] Structured logging (events table + JSONL)
-[ ] Health checks (/health, /ready)
-[ ] Graceful shutdown + WAL checkpoint
-[ ] Svelte SPA "Hello Runtime" served statically
-[ ] bun build --compile → working executable
-[ ] POST /api/models, POST /api/secrets working
+[x] bun init, Elysia server + type-safe routes
+[x] SQLite + WAL + migration system (models, secrets tables first)
+[x] Config system (CLI flags → config.json)
+[x] Secrets encryption (AES-256 with RUNTIME_ENCRYPTION_KEY / auto-generated)
+[x] Structured logging (events table + JSONL)
+[x] Health checks (/health, /ready)
+[x] Graceful shutdown + WAL checkpoint
+[x] Svelte SPA "Hello Runtime" served statically (Placeholder index.html)
+[x] bun build --compile → working executable
+[x] POST /api/models, POST /api/secrets working
 ```
 
 ### Milestone 2: Agents + Memory (2-3 weeks)
