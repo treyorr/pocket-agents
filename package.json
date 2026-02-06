@@ -8,7 +8,7 @@
 		"build": "bun build --compile src/index.ts --outfile pocket-agents",
 		"check": "biome check --write",
 		"format": "biome format --write",
-		"typecheck": "bun --bun tsc --noEmit"
+		"typecheck": "bunx tsc --noEmit"
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.14",

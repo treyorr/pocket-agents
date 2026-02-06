@@ -17,6 +17,7 @@ export function initDb(dataDir: string) {
 			name TEXT UNIQUE NOT NULL,
 			provider TEXT NOT NULL,
 			type TEXT NOT NULL,
+			secret_id TEXT REFERENCES secrets(id),
 			config_json TEXT,
 			created_at INTEGER NOT NULL
 		);
@@ -29,6 +30,17 @@ export function initDb(dataDir: string) {
 			created_at INTEGER NOT NULL
 		);
 
+		CREATE TABLE IF NOT EXISTS agents (
+			id TEXT PRIMARY KEY,
+			name TEXT NOT NULL,
+			description TEXT,
+			chat_model_id TEXT NOT NULL REFERENCES models(id),
+			knowledge_collection_id TEXT,
+			config_json TEXT,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		);
+
 		CREATE TABLE IF NOT EXISTS events (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
 			run_id TEXT,
@@ -38,6 +50,18 @@ export function initDb(dataDir: string) {
 			created_at INTEGER NOT NULL
 		);
 	`);
+
+	// Safe migrations — add columns to existing tables (ALTER TABLE throws if column exists)
+	const migrate = (sql: string) => {
+		try {
+			db.exec(sql);
+		} catch {
+			// Column already exists — ignore
+		}
+	};
+	migrate(
+		"ALTER TABLE models ADD COLUMN secret_id TEXT REFERENCES secrets(id)",
+	);
 
 	return db;
 }

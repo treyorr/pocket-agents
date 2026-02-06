@@ -1,9 +1,8 @@
 import homepage from "../ui/index.html";
+import { matchDynamic, staticRoutes } from "./api/routes";
 import parseCli from "./cli";
 import { setConfig } from "./config";
 import { db, initDb } from "./db";
-import { handleModelCreate, handleModelList } from "./modules/models";
-import { handleSecretCreate, handleSecretList } from "./modules/secrets";
 import { logger } from "./utils/logger";
 
 const { config } = await parseCli();
@@ -37,37 +36,33 @@ const server = Bun.serve({
 				}),
 		},
 
-		// ── Models ──────────────────────────────────────────
-		"/api/models": {
-			GET: handleModelList,
-			POST: handleModelCreate,
-		},
-
-		// ── Secrets ─────────────────────────────────────────
-		"/api/secrets": {
-			GET: handleSecretList,
-			POST: handleSecretCreate,
-		},
+		// ── Resource APIs (registered in src/api/routes.ts) ─
+		...staticRoutes,
 	},
 
 	// Development mode: HMR, sourcemaps, console echo from browser
 	development: process.env.NODE_ENV !== "production",
 
-	// Fallback for unmatched routes — SPA client-side routing
+	// Fallback: parameterized API routes → API 404 → SPA routing
 	fetch(req) {
 		const url = new URL(req.url);
+
+		// Try parameterized routes (e.g. /api/agents/:id)
+		const dynamic = matchDynamic(req, url);
+		if (dynamic) return dynamic;
 
 		// API 404
 		if (url.pathname.startsWith("/api/")) {
 			return Response.json({ error: "Not found" }, { status: 404 });
 		}
 
-		// SPA fallback: serve the homepage HTML for any non-API path
-		// so the React client-side router can handle it.
-		// The `homepage` import is already an HTML route handler — re-serve it.
-		return new Response("<!DOCTYPE html><html><head><meta http-equiv=\"refresh\" content=\"0;url=/\"></head></html>", {
-			headers: { "Content-Type": "text/html" },
-		});
+		// SPA fallback: redirect to root so the React client-side router handles it
+		return new Response(
+			'<!DOCTYPE html><html><head><meta http-equiv="refresh" content="0;url=/"></head></html>',
+			{
+				headers: { "Content-Type": "text/html" },
+			},
+		);
 	},
 });
 

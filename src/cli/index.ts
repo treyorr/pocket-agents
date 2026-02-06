@@ -74,7 +74,7 @@ export async function parseCli(): Promise<ParseResult> {
 			logger.warn(`Data directory did not exist. Created: ${dataDir}`);
 		} catch (e) {
 			logger.error(`Failed to create data directory: ${dataDir}`);
-			logger.error(e);
+			logger.error(e instanceof Error ? e.message : String(e));
 			process.exit(1);
 		}
 	}
@@ -86,7 +86,7 @@ export async function parseCli(): Promise<ParseResult> {
 		await Bun.file(testPath).delete();
 	} catch (e) {
 		logger.error(`Data directory not writable: ${dataDir}`);
-		logger.error(e);
+		logger.error(e instanceof Error ? e.message : String(e));
 		process.exit(1);
 	}
 

@@ -1,31 +1,10 @@
 import { useState, useEffect } from "react";
-
-interface Model {
-	id: string;
-	name: string;
-	provider: string;
-	type: string;
-	config_json: string | null;
-	created_at: number;
-}
-
-interface Secret {
-	id: string;
-	name: string;
-	description: string | null;
-	created_at: number;
-}
-
-interface ServerInfo {
-	service: string;
-	version: string;
-	status: string;
-}
+import type { ModelRow, SecretRow, ServerInfo } from "../src/shared/types";
 
 export function App() {
 	const [info, setInfo] = useState<ServerInfo | null>(null);
-	const [models, setModels] = useState<Model[]>([]);
-	const [secrets, setSecrets] = useState<Secret[]>([]);
+	const [models, setModels] = useState<ModelRow[]>([]);
+	const [secrets, setSecrets] = useState<SecretRow[]>([]);
 
 	useEffect(() => {
 		fetch("/api/info")
