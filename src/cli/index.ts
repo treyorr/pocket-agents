@@ -90,7 +90,7 @@ export async function parseCli(): Promise<ParseResult> {
 		process.exit(1);
 	}
 
-	const portRaw = (values.port as string) || String(process.env.PORT || "3001");
+	const portRaw = (values.port as string) || String(process.env.PORT || "4631");
 	const port = Number(portRaw);
 	if (!Number.isInteger(port) || port < 1 || port > 65535) {
 		logger.error(
@@ -144,7 +144,7 @@ Usage:
   pocket-agents serve [options]
 
 Options:
-  --port <number>         Port to listen on (default: 3001)
+  --port <number>         Port to listen on (default: 4631)
   --data-dir <path>       Data directory (default: ./pa_data)
   --encryption-key <key>  Provide an encryption key (auto-generated if omitted)
   --help                  Show this help message
