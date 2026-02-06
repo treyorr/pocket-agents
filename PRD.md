@@ -1,4 +1,4 @@
-# Agent Runtime PRD & Implementation Plan
+# Agent Runtime PRD
 ## "PocketBase for AI Agents" - Single Binary Production Runtime
 
 **Status**: Ready to Build v1  
@@ -43,7 +43,10 @@ wget pocket-agents
 Runtime: Bun + TypeScript (single binary via `bun build --compile`)
 API: Bun.serve() routes (native HTTP, zero dependencies)
 DB: bun:sqlite + sqlite-vec (embedded vectors)
+Agent Engine: TanStack AI (provider adapters), runtime-owned tool calling
 UI: React SPA (HTML import, bundled by Bun's fullstack compiler)
+UI Routing: TanStack Router (client-side)
+UI Data: lightweight hooks (custom `use*`), TanStack Query optional later
 Tool Execution: HTTP fetch() + internal TS functions + MCP (v1.1)
 Packaging: Bun executable bundler — HTML imports auto-embed all assets
 ```
@@ -62,6 +65,7 @@ models (
   name TEXT UNIQUE NOT NULL,        -- "gpt-4.1-turbo", "text-embedding-3-small"
   provider TEXT NOT NULL,           -- "openai", "anthropic", "voyage", "ollama"
   type TEXT NOT NULL,               -- "chat", "embedding"
+  secret_id TEXT REFERENCES secrets(id),
   config_json TEXT,                 -- provider-specific settings
   created_at INTEGER NOT NULL
 );
@@ -97,9 +101,10 @@ agents (
   name TEXT NOT NULL,
   description TEXT,
   chat_model_id TEXT NOT NULL REFERENCES models(id),       -- "gpt-4.1-turbo"
-  memory_collection_id TEXT NOT NULL REFERENCES collections(id),
+  knowledge_collection_id TEXT REFERENCES collections(id),
   config_json TEXT,               -- temperature, max_tokens, system_prompt
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 ```
 
@@ -119,7 +124,7 @@ runs (
 -- Events (append-only timeline)
 events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id TEXT NOT NULL REFERENCES runs(id),
+  run_id TEXT REFERENCES runs(id),
   type TEXT NOT NULL,             -- "llm_call", "tool_call", "memory_search"
   level TEXT DEFAULT 'info',
   payload_json TEXT NOT NULL,
@@ -180,7 +185,9 @@ POST /api/models
 {
   "name": "gpt-4.1-turbo",
   "provider": "openai",
-  "type": "chat"
+  "type": "chat",
+  "secret_id": "secret_openai_prod",
+  "config": { "base_url": "https://api.openai.com/v1" }
 } → { modelId }
 
 POST /api/secrets
@@ -191,7 +198,9 @@ POST /api/secrets
 } → { secretId }
 
 GET /api/models → list all models
+DELETE /api/models/:id
 GET /api/secrets → list (values masked)
+DELETE /api/secrets/:id
 ```
 
 ### 4.2 Collections (Knowledge Bases)
@@ -214,9 +223,19 @@ GET /api/collections/:id/documents → searchable list
 POST /api/agents
 {
   "name": "support_assistant",
-  "chatModelId": "model_gpt-4.1-turbo",
-  "memoryCollectionId": "collection_support_docs"
+  "chat_model_id": "model_gpt-4.1-turbo",
+  "knowledge_collection_id": "collection_support_docs"
 } → { agentId }
+
+POST /api/agents/:id/chat
+{
+  "messages": [
+    { "role": "user", "content": "User asked about billing" }
+  ]
+} → { message, model, usage }
+
+Note: `/api/agents/:id/chat` is **ephemeral** (not persisted). It is intended
+for UI debugging and quick interactions. Durable, logged runs use `/runs`.
 
 POST /api/agents/:id/runs
 {
@@ -225,6 +244,8 @@ POST /api/agents/:id/runs
 
 GET /api/agents → paginated list
 GET /api/agents/:id → detail + metrics
+PATCH /api/agents/:id
+DELETE /api/agents/:id
 GET /api/runs/:id → full timeline
 ```
 
@@ -264,7 +285,7 @@ GET /api/agents/:id/tools → attached tools
 
 ***
 
-## 6. UI SPECIFICATION (5 Pages - React SPA + shadcn/ui)
+## 6. UI SPECIFICATION (React SPA + shadcn/ui + TanStack Router)
 
 ### 6.1 Home Dashboard
 ```
@@ -301,6 +322,11 @@ Quick links: Agents | Runs | Tools | Memory | Models
 **Detail**: schema viewer, recent calls, config editor
 
 ### 6.6 Memory (Collections + Documents)
+### 6.7 Additional Console Pages (Current UI)
+- Chat (ephemeral agent chat UI)
+- Knowledge (collection-centric view)
+- Monitoring (system status + recent activity)
+- Settings (runtime configuration)
 **Collections**: name, embedding model, item count, agents using  
 **Collection detail**: upload zone, document search, ingestion jobs
 
@@ -331,55 +357,10 @@ WHERE run_id NOT IN (SELECT id FROM runs WHERE updated_at > date('now', '-30 day
 
 ***
 
-## 8. IMPLEMENTATION PLAN (4 Milestones, 8-12 Weeks)
+## 8. IMPLEMENTATION PLAN
 
-### Milestone 1: Foundation (1-2 weeks)
-```
-[x] Bun.serve() with typed route handlers (zero dependencies)
-[x] SQLite + WAL + migration system (models, secrets tables first)
-[x] Config system (CLI flags → config.json)
-[x] Secrets encryption (AES-256 with RUNTIME_ENCRYPTION_KEY / auto-generated)
-[x] Structured logging (events table + JSONL)
-[x] Health checks (/health, /ready)
-[x] Graceful shutdown + WAL checkpoint
-[x] React SPA with HTML import (Bun fullstack dev server + HMR)
-[x] bun build --compile → working executable with embedded UI
-[x] POST /api/models, POST /api/secrets working
-```
-
-### Milestone 2: Agents + Memory (2-3 weeks)
-```
-[ ] agents, collections, memory_items tables + FKs
-[ ] sqlite-vec integration + memory_vectors table
-[ ] Embedding client (model-aware)
-[ ] POST /api/collections → creates with embedding model
-[ ] POST /api/agents → chat model + collection reference
-[ ] POST /api/agents/:id/runs → basic LLM call → events logged
-[ ] Models/Secrets UI pages
-[ ] Collections UI (list + basic upload)
-```
-
-### Milestone 3: Tools + File Ingestion (2-3 weeks)
-```
-[ ] tools, agent_tools tables
-[ ] HTTP tool executor (fetch + secrets injection)
-[ ] 5 built-in internal tools
-[ ] File ingestion pipeline (chunk → embed → store)
-[ ] Tool attachment UI + agent detail page
-[ ] Runs list + timeline UI (renders events)
-[ ] Tool calls in agent run loop → full event logging
-```
-
-### Milestone 4: Production Polish (1-2 weeks)
-```
-[ ] All 6 UI pages complete (Home, Models, Agents, Runs, Tools, Memory)
-[ ] shadcn/ui component library integration
-[ ] Rate limiting, input validation, error boundaries
-[ ] Multi-platform builds (Linux/macOS/Windows)
-[ ] README, quickstart, demo video
-[ ] Performance testing (1k runs, 10k vectors)
-[ ] Basic metrics dashboard on home page
-```
+The implementation plan, milestones, and current status are maintained in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
 
 ***
 
@@ -422,26 +403,5 @@ MAX_CONCURRENT_RUNS=5
 
 ## 11. SUCCESS METRICS
 
-**Technical**:
-- Single binary < 100MB
-- Startup < 2s
-- 1000 runs/day, no data loss
-- Vector search < 100ms on 10k items
-
-**User**:
-- Technical founder builds copilot in 1 day
-- Backend engineer deletes custom stack
-- 10 GitHub stars + feedback
-
-***
-
-## 12. NEXT STEPS (Today)
-
-1. **Create repo**: `mkdir agent-runtime && cd agent-runtime && bun init -y`
-2. **Elysia hello world**: Basic server + `/health` endpoint
-3. **SQLite + migrations**: `models`, `secrets` tables
-4. **Config system**: Parse CLI flags → config.json
-5. **bun build --compile**: Verify executable works
-6. **Commit**: "Milestone 1: Foundation - executable runs"
-
-**YOU ARE READY**. This PRD is complete, buildable, and scoped for 2-3 months solo. Every table, API, UI page, and milestone is specified. Start coding Milestone 1 today.
+Success metrics and near-term goals are tracked in
+[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).

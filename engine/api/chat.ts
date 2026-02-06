@@ -10,13 +10,14 @@
  * For durable, logged runs use POST /api/agents/:id/runs (future).
  */
 
-import { callLLM } from "../llm";
+import { runAgentChat } from "../agent-engine";
 import type {
 	AgentConfig,
 	ChatMessage,
 	ChatRequest,
 	ModelConfig,
 } from "../shared/types";
+import { logger } from "../utils/logger";
 import { AgentService } from "./agents";
 import { ModelService } from "./models";
 import { SecretService } from "./secrets";
@@ -26,9 +27,12 @@ export async function chat(
 	req: Request,
 	params: { id: string },
 ): Promise<Response> {
+	logger.debug("Chat request received", { agentId: params.id });
+
 	// 1. Resolve agent
 	const agent = AgentService.getById(params.id);
 	if (!agent) {
+		logger.warn("Chat failed: agent not found", { agentId: params.id });
 		return Response.json({ error: "Agent not found" }, { status: 404 });
 	}
 
@@ -39,6 +43,9 @@ export async function chat(
 		!Array.isArray(body.messages) ||
 		body.messages.length === 0
 	) {
+		logger.warn("Chat failed: invalid messages payload", {
+			agentId: params.id,
+		});
 		return Response.json(
 			{ error: "messages is required and must be a non-empty array" },
 			{ status: 400 },
@@ -48,6 +55,10 @@ export async function chat(
 	// 3. Resolve model
 	const model = ModelService.getById(agent.chat_model_id);
 	if (!model) {
+		logger.error("Chat failed: agent's model not found", {
+			agentId: params.id,
+			modelId: agent.chat_model_id,
+		});
 		return Response.json(
 			{ error: `Agent's chat model not found: ${agent.chat_model_id}` },
 			{ status: 500 },
@@ -59,6 +70,33 @@ export async function chat(
 	if (model.secret_id) {
 		apiKey = SecretService.getDecryptedValue(model.secret_id) ?? undefined;
 	}
+	const envKey = resolveProviderEnvKey(model.provider);
+	const hasEnvKey = envKey ? Boolean(process.env[envKey]) : false;
+	const requiresKey = providerRequiresKey(model.provider);
+	if (requiresKey && !apiKey && !hasEnvKey) {
+		logger.warn("Chat failed: missing API key", {
+			agentId: params.id,
+			provider: model.provider,
+			model: model.name,
+			secretId: model.secret_id,
+		});
+		return Response.json(
+			{
+				error:
+					"Missing API key. Attach a secret to this model or set the provider env var.",
+				provider: model.provider,
+				expectedEnvVar: envKey ?? null,
+			},
+			{ status: 400 },
+		);
+	}
+
+	logger.debug("Chat resolving LLM call", {
+		agentId: params.id,
+		model: model.name,
+		provider: model.provider,
+		messageCount: body.messages.length,
+	});
 
 	// 5. Build message list — prepend system prompt if configured
 	const agentConfig: AgentConfig = agent.config_json
@@ -74,21 +112,62 @@ export async function chat(
 	}
 	messages.push(...body.messages);
 
-	// 6. Call LLM
+	// 6. Call LLM via TanStack AI
 	try {
-		const response = await callLLM({
+		const response = await runAgentChat({
 			provider: model.provider,
 			model: model.name,
 			messages,
+			agentConfig,
+			modelConfig,
 			apiKey,
-			baseUrl: modelConfig.base_url,
-			temperature: agentConfig.temperature,
-			maxTokens: agentConfig.max_tokens,
-			topP: agentConfig.top_p,
+		});
+		logger.info("Chat completed", {
+			agentId: params.id,
+			model: model.name,
+			provider: model.provider,
 		});
 		return Response.json(response);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
+		logger.error("Chat LLM call failed", {
+			agentId: params.id,
+			model: model.name,
+			provider: model.provider,
+			error: msg,
+		});
 		return Response.json({ error: msg }, { status: 502 });
+	}
+}
+
+function providerRequiresKey(provider: string): boolean {
+	switch (provider) {
+		case "ollama":
+			return false;
+		case "openai":
+		case "anthropic":
+		case "google":
+		case "groq":
+		case "together":
+			return true;
+		default:
+			return true;
+	}
+}
+
+function resolveProviderEnvKey(provider: string): string | null {
+	switch (provider) {
+		case "openai":
+			return "OPENAI_API_KEY";
+		case "anthropic":
+			return "ANTHROPIC_API_KEY";
+		case "google":
+			return "GEMINI_API_KEY";
+		case "groq":
+			return "GROQ_API_KEY";
+		case "together":
+			return "TOGETHER_API_KEY";
+		default:
+			return null;
 	}
 }

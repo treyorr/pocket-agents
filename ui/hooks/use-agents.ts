@@ -1,139 +1,136 @@
 /**
  * React hooks for Agents API — list, get, create, update, delete.
- * Uses simple useState/useEffect; no heavy data-fetching library needed.
+ * Uses TanStack Query for caching, invalidation, and request state.
  */
 
-import { useCallback, useEffect, useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
 	AgentRow,
 	CreateAgentInput,
 	UpdateAgentInput,
 } from "../../engine/shared/types";
 import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/api";
+import { queryKeys } from "../lib/query-keys";
+
+function errorMessage(error: unknown): string | null {
+	if (!error) return null;
+	return error instanceof Error ? error.message : String(error);
+}
 
 // ── List all agents ─────────────────────────────────────────
 
 export function useAgents() {
-	const [agents, setAgents] = useState<AgentRow[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
+	const query = useQuery({
+		queryKey: queryKeys.agents,
+		queryFn: () => apiGet<AgentRow[]>("/agents"),
+	});
 
-	const refresh = useCallback(async () => {
-		setLoading(true);
-		setError(null);
-		try {
-			const data = await apiGet<AgentRow[]>("/agents");
-			setAgents(data);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
-		} finally {
-			setLoading(false);
-		}
-	}, []);
-
-	useEffect(() => {
-		refresh();
-	}, [refresh]);
-
-	return { agents, loading, error, refresh };
+	return {
+		agents: query.data ?? [],
+		loading: query.isLoading,
+		error: errorMessage(query.error),
+		refresh: query.refetch,
+	};
 }
 
 // ── Get a single agent by ID ────────────────────────────────
 
 export function useAgent(id: string | undefined) {
-	const [agent, setAgent] = useState<AgentRow | null>(null);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
+	const query = useQuery({
+		queryKey: queryKeys.agent(id),
+		queryFn: () => apiGet<AgentRow>(`/agents/${id}`),
+		enabled: Boolean(id),
+	});
 
-	const refresh = useCallback(async () => {
-		if (!id) return;
-		setLoading(true);
-		setError(null);
-		try {
-			const data = await apiGet<AgentRow>(`/agents/${id}`);
-			setAgent(data);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
-		} finally {
-			setLoading(false);
-		}
-	}, [id]);
-
-	useEffect(() => {
-		refresh();
-	}, [refresh]);
-
-	return { agent, loading, error, refresh };
+	return {
+		agent: query.data ?? null,
+		loading: query.isLoading,
+		error: errorMessage(query.error),
+		refresh: query.refetch,
+	};
 }
 
 // ── Create agent ────────────────────────────────────────────
 
 export function useCreateAgent() {
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (input: CreateAgentInput) =>
+			apiPost<AgentRow>("/agents", input),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.agents });
+		},
+	});
 
-	const create = useCallback(async (input: CreateAgentInput) => {
-		setLoading(true);
-		setError(null);
+	const create = async (input: CreateAgentInput) => {
 		try {
-			const agent = await apiPost<AgentRow>("/agents", input);
-			return agent;
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e);
-			setError(msg);
+			return await mutation.mutateAsync(input);
+		} catch {
 			return null;
-		} finally {
-			setLoading(false);
 		}
-	}, []);
+	};
 
-	return { create, loading, error };
+	return {
+		create,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
 }
 
 // ── Update agent ────────────────────────────────────────────
 
 export function useUpdateAgent() {
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: ({ id, input }: { id: string; input: UpdateAgentInput }) =>
+			apiPatch<AgentRow>(`/agents/${id}`, input),
+		onSuccess: (_data, variables) => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.agents });
+			queryClient.invalidateQueries({
+				queryKey: queryKeys.agent(variables.id),
+			});
+		},
+	});
 
-	const update = useCallback(async (id: string, input: UpdateAgentInput) => {
-		setLoading(true);
-		setError(null);
+	const update = async (id: string, input: UpdateAgentInput) => {
 		try {
-			const agent = await apiPatch<AgentRow>(`/agents/${id}`, input);
-			return agent;
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e);
-			setError(msg);
+			return await mutation.mutateAsync({ id, input });
+		} catch {
 			return null;
-		} finally {
-			setLoading(false);
 		}
-	}, []);
+	};
 
-	return { update, loading, error };
+	return {
+		update,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
 }
 
 // ── Delete agent ────────────────────────────────────────────
 
 export function useDeleteAgent() {
-	const [loading, setLoading] = useState(false);
-	const [error, setError] = useState<string | null>(null);
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (id: string) => apiDelete(`/agents/${id}`),
+		onSuccess: (_data, id) => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.agents });
+			queryClient.invalidateQueries({ queryKey: queryKeys.agent(id) });
+		},
+	});
 
-	const remove = useCallback(async (id: string) => {
-		setLoading(true);
-		setError(null);
+	const remove = async (id: string) => {
 		try {
-			await apiDelete(`/agents/${id}`);
+			await mutation.mutateAsync(id);
 			return true;
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e);
-			setError(msg);
+		} catch {
 			return false;
-		} finally {
-			setLoading(false);
 		}
-	}, []);
+	};
 
-	return { remove, loading, error };
+	return {
+		remove,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
 }

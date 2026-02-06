@@ -18,6 +18,7 @@ const PROVIDER_BASE_URLS: Record<string, string> = {
 	ollama: "http://localhost:11434/v1",
 	groq: "https://api.groq.com/openai/v1",
 	together: "https://api.together.xyz/v1",
+	google: "https://generativelanguage.googleapis.com/v1beta",
 };
 
 // ── Public Interface ────────────────────────────────────────
@@ -40,6 +41,9 @@ export interface LLMCallParams {
 export async function callLLM(params: LLMCallParams): Promise<ChatResponse> {
 	if (params.provider === "anthropic") {
 		return callAnthropic(params);
+	}
+	if (params.provider === "google") {
+		return callGoogle(params);
 	}
 	return callOpenAICompatible(params);
 }
@@ -172,6 +176,85 @@ async function callAnthropic(params: LLMCallParams): Promise<ChatResponse> {
 					prompt_tokens: data.usage.input_tokens,
 					completion_tokens: data.usage.output_tokens,
 					total_tokens: data.usage.input_tokens + data.usage.output_tokens,
+				}
+			: undefined,
+	};
+}
+
+// ── Google Gemini ───────────────────────────────────────────
+
+async function callGoogle(params: LLMCallParams): Promise<ChatResponse> {
+	const baseUrl = params.baseUrl || PROVIDER_BASE_URLS.google;
+	const url = `${baseUrl}/models/${params.model}:generateContent`;
+	const query = params.apiKey ? `?key=${params.apiKey}` : "";
+
+	const headers: Record<string, string> = {
+		"Content-Type": "application/json",
+	};
+
+	// Convert messages to Gemini format
+	const contents = params.messages.map((msg) => ({
+		role: msg.role === "assistant" ? "model" : "user",
+		parts: [{ text: msg.content }],
+	}));
+
+	const body: {
+		contents: unknown[];
+		generationConfig?: {
+			temperature?: number;
+			maxOutputTokens?: number;
+		};
+	} = {
+		contents,
+	};
+	if (params.temperature !== undefined || params.maxTokens !== undefined) {
+		body.generationConfig = {};
+		if (params.temperature !== undefined) body.generationConfig.temperature = params.temperature;
+		if (params.maxTokens !== undefined) body.generationConfig.maxOutputTokens = params.maxTokens;
+	}
+
+	const res = await fetch(`${url}${query}`, {
+		method: "POST",
+		headers,
+		body: JSON.stringify(body),
+	});
+
+	if (!res.ok) {
+		const errBody = await res.text();
+		throw new Error(
+			`Google Gemini call failed (${res.status}): ${errBody.slice(0, 500)}`,
+		);
+	}
+
+	const data = (await res.json()) as {
+		candidates: {
+			content: { parts: { text: string }[] };
+			finishReason: string;
+		}[];
+		model: string;
+		usageMetadata?: {
+			promptTokenCount: number;
+			candidatesTokenCount: number;
+			totalTokenCount: number;
+		};
+	};
+
+	const candidate = data.candidates[0];
+	if (!candidate) throw new Error("Gemini returned no candidates");
+
+	const text = candidate.content.parts.map((p) => p.text).join("");
+
+	return {
+		message: {
+			role: "assistant",
+			content: text,
+		},
+		model: data.model,
+		usage: data.usageMetadata
+			? {
+					prompt_tokens: data.usageMetadata.promptTokenCount,
+					completion_tokens: data.usageMetadata.candidatesTokenCount,
+					total_tokens: data.usageMetadata.totalTokenCount,
 				}
 			: undefined,
 	};

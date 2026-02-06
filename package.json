@@ -11,6 +11,12 @@
 		"typecheck": "bunx tsc --noEmit"
 	},
 	"dependencies": {
+		"@tanstack/ai": "latest",
+		"@tanstack/ai-anthropic": "latest",
+		"@tanstack/ai-gemini": "latest",
+		"@tanstack/ai-ollama": "latest",
+		"@tanstack/ai-openai": "latest",
+		"@tanstack/react-query": "^5.66.0",
 		"@tanstack/react-router": "^1.120.0",
 		"class-variance-authority": "^0.7.1",
 		"clsx": "^2.1.1",

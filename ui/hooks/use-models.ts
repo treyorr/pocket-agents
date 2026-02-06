@@ -1,35 +1,83 @@
 /**
- * React hooks for Models API — list available models for use in agent creation.
+ * React hooks for Models API — list, create, delete.
+ * Uses TanStack Query for caching and invalidation.
  */
 
-import { useCallback, useEffect, useState } from "react";
-import type { ModelRow } from "../../engine/shared/types";
-import { apiGet } from "../lib/api";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { CreateModelInput, ModelRow } from "../../engine/shared/types";
+import { apiDelete, apiGet, apiPost } from "../lib/api";
+import { queryKeys } from "../lib/query-keys";
+
+function errorMessage(error: unknown): string | null {
+	if (!error) return null;
+	return error instanceof Error ? error.message : String(error);
+}
 
 export function useModels() {
-	const [models, setModels] = useState<ModelRow[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
-
-	const refresh = useCallback(async () => {
-		setLoading(true);
-		setError(null);
-		try {
-			const data = await apiGet<ModelRow[]>("/models");
-			setModels(data);
-		} catch (e) {
-			setError(e instanceof Error ? e.message : String(e));
-		} finally {
-			setLoading(false);
-		}
-	}, []);
-
-	useEffect(() => {
-		refresh();
-	}, [refresh]);
+	const query = useQuery({
+		queryKey: queryKeys.models,
+		queryFn: () => apiGet<ModelRow[]>("/models"),
+	});
 
 	/** Only chat-type models (used by agent chat_model_id) */
+	const models = query.data ?? [];
 	const chatModels = models.filter((m) => m.type === "chat");
 
-	return { models, chatModels, loading, error, refresh };
+	return {
+		models,
+		chatModels,
+		loading: query.isLoading,
+		error: errorMessage(query.error),
+		refresh: query.refetch,
+	};
+}
+
+export function useCreateModel() {
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (input: CreateModelInput) =>
+			apiPost<ModelRow>("/models", input),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.models });
+		},
+	});
+
+	const create = async (input: CreateModelInput) => {
+		try {
+			return await mutation.mutateAsync(input);
+		} catch {
+			return null;
+		}
+	};
+
+	return {
+		create,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
+}
+
+export function useDeleteModel() {
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (id: string) => apiDelete(`/models/${id}`),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.models });
+		},
+	});
+
+	const remove = async (id: string) => {
+		try {
+			await mutation.mutateAsync(id);
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	return {
+		remove,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
 }

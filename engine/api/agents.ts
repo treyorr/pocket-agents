@@ -12,6 +12,7 @@ import type {
 	CreateAgentInput,
 	UpdateAgentInput,
 } from "../shared/types";
+import { logger } from "../utils/logger";
 import { ModelService } from "./models";
 
 // ── Service ─────────────────────────────────────────────────
@@ -111,7 +112,9 @@ export const AgentService = {
 
 /** GET /api/agents */
 export function list(): Response {
-	return Response.json(AgentService.list());
+	const agents = AgentService.list();
+	logger.debug("Listed agents", { count: agents.length });
+	return Response.json(agents);
 }
 
 /** POST /api/agents */
@@ -119,12 +122,14 @@ export async function create(req: Request): Promise<Response> {
 	const body = await req.json();
 
 	if (!body.name || typeof body.name !== "string") {
+		logger.warn("Agent create rejected: missing or invalid name");
 		return Response.json(
 			{ error: "name is required and must be a string" },
 			{ status: 400 },
 		);
 	}
 	if (!body.chat_model_id || typeof body.chat_model_id !== "string") {
+		logger.warn("Agent create rejected: missing or invalid chat_model_id");
 		return Response.json(
 			{ error: "chat_model_id is required and must be a string" },
 			{ status: 400 },
@@ -134,6 +139,9 @@ export async function create(req: Request): Promise<Response> {
 	// Verify the referenced chat model actually exists
 	const model = ModelService.getById(body.chat_model_id);
 	if (!model) {
+		logger.warn("Agent create rejected: model not found", {
+			modelId: body.chat_model_id,
+		});
 		return Response.json(
 			{ error: `Model not found: ${body.chat_model_id}` },
 			{ status: 400 },
@@ -148,9 +156,11 @@ export async function create(req: Request): Promise<Response> {
 			knowledge_collection_id: body.knowledge_collection_id,
 			config: body.config,
 		});
+		logger.info("Agent created", { id: agent.id, name: agent.name });
 		return Response.json(agent, { status: 201 });
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
+		logger.error("Agent creation failed", { error: msg });
 		return Response.json({ error: msg }, { status: 500 });
 	}
 }
@@ -159,8 +169,10 @@ export async function create(req: Request): Promise<Response> {
 export function get(_req: Request, params: { id: string }): Response {
 	const agent = AgentService.getById(params.id);
 	if (!agent) {
+		logger.warn("Agent not found", { id: params.id });
 		return Response.json({ error: "Agent not found" }, { status: 404 });
 	}
+	logger.debug("Agent retrieved", { id: params.id });
 	return Response.json(agent);
 }
 
@@ -174,6 +186,9 @@ export async function update(
 	if (body.chat_model_id) {
 		const model = ModelService.getById(body.chat_model_id);
 		if (!model) {
+			logger.warn("Agent update rejected: model not found", {
+				modelId: body.chat_model_id,
+			});
 			return Response.json(
 				{ error: `Model not found: ${body.chat_model_id}` },
 				{ status: 400 },
@@ -190,11 +205,14 @@ export async function update(
 			config: body.config,
 		});
 		if (!agent) {
+			logger.warn("Agent not found for update", { id: params.id });
 			return Response.json({ error: "Agent not found" }, { status: 404 });
 		}
+		logger.info("Agent updated", { id: agent.id, name: agent.name });
 		return Response.json(agent);
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
+		logger.error("Agent update failed", { id: params.id, error: msg });
 		return Response.json({ error: msg }, { status: 500 });
 	}
 }
@@ -202,7 +220,9 @@ export async function update(
 /** DELETE /api/agents/:id */
 export function remove(_req: Request, params: { id: string }): Response {
 	if (!AgentService.deleteById(params.id)) {
+		logger.warn("Agent not found for deletion", { id: params.id });
 		return Response.json({ error: "Agent not found" }, { status: 404 });
 	}
+	logger.info("Agent deleted", { id: params.id });
 	return Response.json({ ok: true });
 }

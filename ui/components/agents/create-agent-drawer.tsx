@@ -32,6 +32,7 @@ import {
 	SheetTitle,
 } from "../ui/sheet";
 import { Textarea } from "../ui/textarea";
+import { Link } from "@tanstack/react-router";
 
 interface CreateAgentDrawerProps {
 	open: boolean;
@@ -107,7 +108,7 @@ export function CreateAgentDrawer({
 					</SheetTitle>
 					<SheetDescription>
 						Configure a new AI agent. You'll need at least one chat model
-						registered in Settings first.
+						registered in <Link to="/settings">Settings</Link> first.
 					</SheetDescription>
 				</SheetHeader>
 

@@ -10,6 +10,7 @@
  *   3. If it needs path params, add a pattern to dynamicRoutes
  */
 
+import { logger } from "../utils/logger";
 import * as agents from "./agents";
 import * as chat from "./chat";
 import * as models from "./models";
@@ -64,6 +65,20 @@ const dynamicRoutes: DynamicRoute[] = [
 			DELETE: (req, p) => agents.remove(req, p as { id: string }),
 		},
 	},
+	// /api/models/:id — delete
+	{
+		pattern: /^\/api\/models\/([^/]+)$/,
+		methods: {
+			DELETE: (req, p) => models.remove(req, p as { id: string }),
+		},
+	},
+	// /api/secrets/:id — delete
+	{
+		pattern: /^\/api\/secrets\/([^/]+)$/,
+		methods: {
+			DELETE: (req, p) => secrets.remove(req, p as { id: string }),
+		},
+	},
 ];
 
 /**
@@ -80,9 +95,17 @@ export function matchDynamic(
 
 		const handler = route.methods[req.method];
 		if (!handler) {
+			logger.warn("Method not allowed", {
+				method: req.method,
+				path: url.pathname,
+			});
 			return Response.json({ error: "Method not allowed" }, { status: 405 });
 		}
 
+		logger.debug("Matched dynamic route", {
+			method: req.method,
+			path: url.pathname,
+		});
 		// First capture group → id (extend if needed for multi-param routes)
 		return handler(req, { id: match[1] as string });
 	}
