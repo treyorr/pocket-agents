@@ -1,5 +1,3 @@
 export function KnowledgePage() {
-	return (
-		<h1 className="text-2xl font-bold">Knowledge</h1>
-	);
+	return <h1 className="text-2xl font-bold">Knowledge</h1>;
 }

@@ -1,17 +1,17 @@
 import {
-	createRouter,
-	createRoute,
 	createRootRoute,
+	createRoute,
+	createRouter,
 	Outlet,
 } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout/app-layout";
-import { DashboardPage } from "./pages/dashboard";
 import { AgentsPage } from "./pages/agents";
-import { MemoryPage } from "./pages/memory";
+import { DashboardPage } from "./pages/dashboard";
 import { KnowledgePage } from "./pages/knowledge";
-import { ToolsPage } from "./pages/tools";
+import { MemoryPage } from "./pages/memory";
 import { MonitoringPage } from "./pages/monitoring";
 import { SettingsPage } from "./pages/settings";
+import { ToolsPage } from "./pages/tools";
 
 // ── Root route with layout shell ────────────────────────────
 const rootRoute = createRootRoute({

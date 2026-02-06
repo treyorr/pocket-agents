@@ -4,8 +4,8 @@
  * a knowledge collection, and can be configured with system prompts, etc.
  */
 
-import { randomUUID } from "node:crypto";
 import type { SQLQueryBindings } from "bun:sqlite";
+import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import type {
 	AgentRow,
