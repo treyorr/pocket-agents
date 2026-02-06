@@ -5,7 +5,7 @@
  * Parameterized routes (e.g. /api/agents/:id) are handled by `matchDynamic()`.
  *
  * To add a new resource:
- *   1. Create src/api/foo.ts with service + handlers
+ *   1. Create engine/api/foo.ts with service + handlers
  *   2. Add static routes below
  *   3. If it needs path params, add a pattern to dynamicRoutes
  */

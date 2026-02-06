@@ -6,11 +6,12 @@ import {
 } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout/app-layout";
 import { DashboardPage } from "./pages/dashboard";
-import { ModelsPage } from "./pages/models";
 import { AgentsPage } from "./pages/agents";
-import { RunsPage } from "./pages/runs";
-import { ToolsPage } from "./pages/tools";
 import { MemoryPage } from "./pages/memory";
+import { KnowledgePage } from "./pages/knowledge";
+import { ToolsPage } from "./pages/tools";
+import { MonitoringPage } from "./pages/monitoring";
+import { SettingsPage } from "./pages/settings";
 
 // ── Root route with layout shell ────────────────────────────
 const rootRoute = createRootRoute({
@@ -28,28 +29,10 @@ const indexRoute = createRoute({
 	component: DashboardPage,
 });
 
-const modelsRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/models",
-	component: ModelsPage,
-});
-
 const agentsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agents",
 	component: AgentsPage,
-});
-
-const runsRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/runs",
-	component: RunsPage,
-});
-
-const toolsRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/tools",
-	component: ToolsPage,
 });
 
 const memoryRoute = createRoute({
@@ -58,14 +41,39 @@ const memoryRoute = createRoute({
 	component: MemoryPage,
 });
 
+const knowledgeRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/knowledge",
+	component: KnowledgePage,
+});
+
+const toolsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/tools",
+	component: ToolsPage,
+});
+
+const monitoringRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/monitoring",
+	component: MonitoringPage,
+});
+
+const settingsRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/settings",
+	component: SettingsPage,
+});
+
 // ── Route tree ──────────────────────────────────────────────
 const routeTree = rootRoute.addChildren([
 	indexRoute,
-	modelsRoute,
 	agentsRoute,
-	runsRoute,
-	toolsRoute,
 	memoryRoute,
+	knowledgeRoute,
+	toolsRoute,
+	monitoringRoute,
+	settingsRoute,
 ]);
 
 // ── Router instance ─────────────────────────────────────────
