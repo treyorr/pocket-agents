@@ -198,9 +198,9 @@ We standardize tooling and runtime commands so contributors and automated agents
 > Tip: `bun run check` should be the single command used by CI to validate formatting, linting, and basic static analysis.
 
 ### Runtime commands (local development & production)
-- Dev server (watch + HMR): `bun run dev` → `bun --watch src/index.ts serve`
-- Start server: `bun run start` → `NODE_ENV=production bun src/index.ts serve`
-- Build single-binary (production): `bun run build` → `bun build --compile src/index.ts -o pocket-agents`
+- Dev server (watch + HMR): `bun run dev` → `bun --watch engine/index.ts serve`
+- Start server: `bun run start` → `NODE_ENV=production bun engine/index.ts serve`
+- Build single-binary (production): `bun run build` → `bun build --compile engine/index.ts -o pocket-agents`
 
 ### Maintenance commands (future/optional)
 - `pocket-agents init --data-dir ./data` — bootstrap a data directory and generate an encryption key (planned).

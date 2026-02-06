@@ -31,7 +31,7 @@ bun run build        # → ./pocket-agents binary
 ## Project Structure
 
 ```
-src/
+engine/
   index.ts              ← Bun.serve() entry — API routes + HTML import
   cli/index.ts          ← CLI argument parser
   config.ts             ← Global config singleton
@@ -85,6 +85,6 @@ POST /api/secrets         → create secret
 
 ## Architecture
 
-- **Dev**: `bun --watch src/index.ts serve` — Bun's fullstack dev server bundles the HTML import on each request, serves with HMR and sourcemaps.
-- **Build**: `bun build --compile src/index.ts --outfile pocket-agents` — Bun follows the HTML import, bundles all frontend assets, and embeds everything into one binary.
+- **Dev**: `bun --watch engine/index.ts serve` — Bun's fullstack dev server bundles the HTML import on each request, serves with HMR and sourcemaps.
+- **Build**: `bun build --compile engine/index.ts --outfile pocket-agents` — Bun follows the HTML import, bundles all frontend assets, and embeds everything into one binary.
 - **Run**: `./pocket-agents serve` — single file, no Node, no Bun install needed. Ships the runtime, server, API, UI, and SQLite in one executable.

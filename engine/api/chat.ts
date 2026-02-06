@@ -10,13 +10,13 @@
  * For durable, logged runs use POST /api/agents/:id/runs (future).
  */
 
+import { callLLM } from "../llm";
 import type {
 	AgentConfig,
 	ChatMessage,
 	ChatRequest,
 	ModelConfig,
 } from "../shared/types";
-import { callLLM } from "../llm";
 import { AgentService } from "./agents";
 import { ModelService } from "./models";
 import { SecretService } from "./secrets";

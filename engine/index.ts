@@ -36,7 +36,7 @@ const server = Bun.serve({
 				}),
 		},
 
-		// ── Resource APIs (registered in src/api/routes.ts) ─
+		// ── Resource APIs (registered in engine/api/routes.ts) ─
 		...staticRoutes,
 	},
 

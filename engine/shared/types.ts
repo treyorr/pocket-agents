@@ -1,5 +1,5 @@
 /**
- * Shared type definitions used by both the backend (src/) and frontend (ui/).
+ * Shared type definitions used by both the backend (engine/) and frontend (ui/).
  * This is the single source of truth — never duplicate these in module-specific files.
  */
 
