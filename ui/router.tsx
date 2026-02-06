@@ -5,6 +5,7 @@ import {
 	Outlet,
 } from "@tanstack/react-router";
 import { AppLayout } from "./components/layout/app-layout";
+import { AgentDetailPage } from "./pages/agent-detail";
 import { AgentsPage } from "./pages/agents";
 import { DashboardPage } from "./pages/dashboard";
 import { KnowledgePage } from "./pages/knowledge";
@@ -33,6 +34,12 @@ const agentsRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/agents",
 	component: AgentsPage,
+});
+
+const agentDetailRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/agents/$agentId",
+	component: AgentDetailPage,
 });
 
 const memoryRoute = createRoute({
@@ -69,6 +76,7 @@ const settingsRoute = createRoute({
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	agentsRoute,
+	agentDetailRoute,
 	memoryRoute,
 	knowledgeRoute,
 	toolsRoute,
