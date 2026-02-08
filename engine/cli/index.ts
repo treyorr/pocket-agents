@@ -7,6 +7,8 @@ export interface CLIConfig {
 	port: number;
 	dataDir: string;
 	encryptionKey: string;
+	/** When set, enables prod-mode auth. Omit for open dev mode. */
+	adminKey?: string;
 }
 
 export type ParseResult = {
@@ -28,6 +30,7 @@ export async function parseCli(): Promise<ParseResult> {
 				port: { type: "string" },
 				"data-dir": { type: "string" },
 				"encryption-key": { type: "string" },
+				"admin-key": { type: "string" },
 				help: { type: "boolean" },
 			},
 			strict: true,
@@ -125,12 +128,22 @@ export async function parseCli(): Promise<ParseResult> {
 
 	const encryptionKey = await getEncryptionKey();
 
+	const adminKey =
+		(values["admin-key"] as string) || (values.adminKey as string) || undefined;
+
+	if (adminKey) {
+		logger.info("Admin key provided — production auth mode enabled.");
+	} else {
+		logger.warn("No --admin-key — all routes are unprotected (dev mode).");
+	}
+
 	return {
 		command,
 		config: {
 			port,
 			dataDir,
 			encryptionKey,
+			adminKey,
 		},
 		values,
 		positionals,
@@ -147,6 +160,7 @@ Options:
   --port <number>         Port to listen on (default: 4631)
   --data-dir <path>       Data directory (default: ./pa_data)
   --encryption-key <key>  Provide an encryption key (auto-generated if omitted)
+  --admin-key <key>       Enable prod auth (omit for open dev mode)
   --help                  Show this help message
 `);
 	process.exit(code);

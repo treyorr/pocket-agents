@@ -20,14 +20,27 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Agents CRUD endpoints (admin-only creation in prod)
 - [x] Ephemeral chat endpoint (/api/agents/:id/chat)
 
+**Auth complete:**
+- [x] PocketBase-style authentication (admin key + client key scoping)
+- [x] api_keys table + SHA-256 hashed key storage
+- [x] Admin bootstrap key (--admin-key CLI flag)
+- [x] Admin/client key CRUD (POST/GET/DELETE /api/admin/keys)
+- [x] Auth middleware (requireAdmin, requireAgentAccess guards)
+- [x] Route protection (mutating routes admin-only, chat agent-scoped)
+
+**Collections + Memory complete:**
+- [x] sqlite-vec loaded via Database.setCustomSQLite (cross-platform path resolution)
+- [x] collections, memory_items, files, memory_vectors tables
+- [x] CollectionService (CRUD + batch insert + vector search)
+- [x] Embedding client (OpenAI-compatible, Google, Ollama)
+- [x] Ingestion pipeline (text chunking → embed → store in batches)
+- [x] Collections CRUD API + file upload + document listing + search endpoint
+
 **In progress:**
-- [ ] PocketBase-style authentication (admin key + client key scoping)
-- [ ] Collections + memory tables (schema + service layer)
+- [ ] Tool registry + HTTP proxy execution
 - [ ] Runs (durable run tracking + event timeline)
-- [ ] Tools registry + attachment
-- [ ] Tool Playground (test any tool in isolation)
-- [ ] RAG Search Tester (validate retrieval quality)
 - [ ] Human-in-the-Loop approval workflow
+- [ ] UI: Collections, RAG Tester, Agent config
 
 ---
 
@@ -53,12 +66,14 @@ This document tracks **execution goals**, **milestones**, and **current status**
 ## Milestone 2 — Agents + Memory + RAG Tester (2–3 weeks)
 **Goal:** Durable agents + collections + embeddings + **verifiable retrieval quality**.
 
-- [ ] collections, memory_items tables + FKs
-- [ ] sqlite-vec integration + memory_vectors table
-- [ ] Embedding client (model-aware)
-- [ ] POST /api/collections → creates with embedding model
-- [ ] POST /api/files (multipart) → ingestion pipeline (chunk → embed → store)
-- [ ] POST /api/collections/:id/search → RAG search endpoint
+- [x] collections, memory_items, files tables + FKs + ON DELETE CASCADE
+- [x] sqlite-vec integration + memory_vectors virtual table (via Database.setCustomSQLite)
+- [x] Embedding client (model-aware: OpenAI, Google, Ollama)
+- [x] POST /api/collections → creates with embedding model + auto-detected dimensions
+- [x] GET /api/collections, GET /api/collections/:id, DELETE /api/collections/:id
+- [x] POST /api/files (multipart) → ingestion pipeline (chunk → embed → store)
+- [x] GET /api/collections/:id/documents → files + memory items
+- [x] POST /api/collections/:id/search → RAG search endpoint (vector similarity)
 - [ ] Agent config UI (system prompt, temperature, etc.)
 - [ ] Collections UI (list + drag-and-drop upload)
 - [ ] **RAG Search Tester UI** — query input → top-k results with similarity scores
@@ -100,22 +115,23 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 ## Milestone 4 — Security + Production Polish (1–2 weeks)
 **Goal:** Admin-only agent creation (PocketBase-style) + API key scoping + async callbacks.
 
-### Authentication Architecture (PocketBase Model)
+### Authentication Architecture (PocketBase Model) ✅
 **Philosophy:** Admins manage system; clients run agents.
 
-- [ ] Admin key → full dashboard access (create/edit/delete agents, models, tools, secrets)
-- [ ] Admin key → create/revoke API keys (admin or client scoped)
-- [ ] Client key (scoped) → run agents only (specific agent_ids)
-- [ ] Dev mode (no --admin-key) → all routes unprotected (testing only)
-- [ ] Prod mode (--admin-key set) → strict authentication + key scoping
+- [x] Admin key → full dashboard access (create/edit/delete agents, models, tools, secrets)
+- [x] Admin key → create/revoke API keys (admin or client scoped)
+- [x] Client key (scoped) → run agents only (specific agent_ids)
+- [x] Dev mode (no --admin-key) → all routes unprotected (testing only)
+- [x] Prod mode (--admin-key set) → strict authentication + key scoping
 
 ### Implementation Steps
-- [ ] api_keys + run_callbacks table migrations
-- [ ] POST /api/admin/keys → generate admin key (with raw key shown once)
-- [ ] POST /api/client-keys → generate client key with agent scope restriction
-- [ ] Bun.serve middleware: extract + validate key from Authorization header
-- [ ] Apply key checks to protected routes (POST /api/agents, /api/admin/*)
-- [ ] Client key enforcement: restrict GET /api/agents/:id/runs to scoped agents
+- [x] api_keys table migration (run_callbacks deferred to async callbacks step)
+- [x] POST /api/admin/keys → generate admin/client key (raw key shown once)
+- [x] GET /api/admin/keys → list keys, GET /api/admin/keys/:id → single key
+- [x] DELETE /api/admin/keys/:id → revoke key (soft delete)
+- [x] Bun.serve middleware: extract + validate key from Authorization header
+- [x] Apply key checks to protected routes (POST /api/agents, /api/admin/*)
+- [x] Client key enforcement: requireAgentAccess for /api/agents/:id/chat
 - [ ] Settings UI: API key management (list, create, revoke, copy-on-create)
 
 ### Async Callbacks ("Fire-and-Forget" Integration)
@@ -155,11 +171,11 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 The order below prioritizes **security + testability**: verify auth works,
 then build operations on top of authenticated foundation.
 
-1. **PocketBase-style auth** — admin key, client key generation, route protection
-2. **Collections + memory schema** — tables, FKs, sqlite-vec setup
-3. **Ingestion pipeline** — chunk → embed → store (Bun.file + embedding client)
-4. **RAG Search Tester** — `/api/collections/:id/search` + UI (validate retrieval *before* agent wiring)
-5. **Tool registry + HTTP proxy** — tools table + JSON Schema validation + Network Inspector
+1. ~~**PocketBase-style auth** — admin key, client key generation, route protection~~ ✅
+2. ~~**Collections + memory schema** — tables, FKs, sqlite-vec setup~~ ✅
+3. ~~**Ingestion pipeline** — chunk → embed → store (Bun.file + embedding client)~~ ✅
+4. ~~**RAG Search Tester** — `/api/collections/:id/search` + UI~~ ✅ (API done, UI remaining)
+5. **Tool registry + HTTP proxy** — tools table + JSON Schema validation + Network Inspector ← **NEXT**
 6. **Tool Playground** — `/api/tools/:id/test` + auto-form UI
 7. **Runs table + state machine** — including `awaiting_approval` status from day one
 8. **HITL with payload editor** — `requires_approval` flag → pause → admin edits JSON → approve/reject

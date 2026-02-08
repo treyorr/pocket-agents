@@ -118,3 +118,110 @@ export interface ServerInfo {
 	version: string;
 	status: string;
 }
+
+// ── API Keys (PocketBase-style auth) ────────────────────────
+
+export type ApiKeyScope = "admin" | "client";
+
+export interface CreateApiKeyInput {
+	name: string;
+	scope: ApiKeyScope;
+	/** For client-scoped keys: restrict to these agent IDs */
+	agent_ids?: string[];
+}
+
+export interface ApiKeyRow {
+	id: string;
+	name: string;
+	key_hash: string;
+	key_prefix: string;
+	scope: ApiKeyScope;
+	agent_ids_json: string | null;
+	created_at: number;
+	last_used_at: number | null;
+	revoked_at: number | null;
+}
+
+/** Returned to clients — never includes the hash */
+export interface ApiKeyPublic {
+	id: string;
+	name: string;
+	key_prefix: string;
+	scope: ApiKeyScope;
+	agent_ids: string[] | null;
+	created_at: number;
+	last_used_at: number | null;
+}
+
+/** Returned only once at creation time — includes the raw key */
+export interface ApiKeyCreated extends ApiKeyPublic {
+	raw_key: string;
+}
+
+/** Resolved identity from auth middleware */
+export interface AuthIdentity {
+	type: "admin-bootstrap" | "admin-key" | "client-key";
+	keyId?: string;
+	/** For client keys: which agent IDs are allowed */
+	agentIds?: string[];
+}
+
+// ── Collections (Knowledge Bases) ───────────────────────────
+
+export interface CreateCollectionInput {
+	name: string;
+	description?: string;
+	embedding_model_id: string;
+}
+
+export interface CollectionRow {
+	id: string;
+	name: string;
+	description: string | null;
+	embedding_model_id: string;
+	embedding_dimensions: number;
+	item_count: number;
+	created_at: number;
+}
+
+// ── Memory Items (chunks stored in a collection) ────────────
+
+export interface MemoryItemRow {
+	id: number;
+	collection_id: string;
+	content: string;
+	metadata_json: string | null;
+	file_id: string | null;
+	created_at: number;
+}
+
+// ── Files (uploaded documents) ──────────────────────────────
+
+export type IngestionStatus = "pending" | "processing" | "completed" | "failed";
+
+export interface FileRow {
+	id: string;
+	filename: string;
+	mime_type: string;
+	collection_id: string;
+	storage_path: string;
+	metadata_json: string | null;
+	ingestion_status: IngestionStatus;
+	chunk_count: number;
+	error_message: string | null;
+	created_at: number;
+}
+
+// ── Search (RAG) ────────────────────────────────────────────
+
+export interface SearchRequest {
+	query: string;
+	k?: number;
+}
+
+export interface SearchResult {
+	content: string;
+	score: number;
+	metadata: Record<string, unknown> | null;
+	memory_item_id: number;
+}

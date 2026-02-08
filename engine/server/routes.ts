@@ -4,6 +4,10 @@
  * Follows Bun fullstack docs: per-method handlers, :param routes,
  * Response.json() everywhere. Each route delegates to its service layer.
  *
+ * Auth rules (PocketBase-style):
+ * - Dev mode (no --admin-key): all routes open, no auth checks.
+ * - Prod mode: mutating routes require admin key; chat requires admin or scoped client key.
+ *
  * Spread into Bun.serve({ routes: { "/": homepage, ...routes } })
  *
  * @module server/routes
@@ -11,9 +15,17 @@
 
 import { AgentService } from "../api/agents";
 import * as chat from "../api/chat";
+import { CollectionService } from "../api/collections";
+import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
 import { SecretService } from "../api/secrets";
+import { getConfig } from "../config";
+import { db } from "../db";
+import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
+import { ingestFile } from "../runtime/ingestion";
+import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
+import { requireAdmin, requireAgentAccess } from "./auth";
 
 export const routes = {
   "/health": () => Response.json({ status: "ok" }),
@@ -35,6 +47,9 @@ export const routes = {
     },
 
     async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const body = await req.json();
 
       if (!body.name || typeof body.name !== "string") {
@@ -66,7 +81,10 @@ export const routes = {
   },
 
   "/api/models/:id": {
-    DELETE(req: Request) {
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const { id } = (req as any).params;
       if (!ModelService.deleteById(id)) {
         return Response.json({ error: "Model not found" }, { status: 404 });
@@ -85,6 +103,9 @@ export const routes = {
     },
 
     async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const body = await req.json();
 
       if (!body.name || typeof body.name !== "string") {
@@ -111,7 +132,10 @@ export const routes = {
   },
 
   "/api/secrets/:id": {
-    DELETE(req: Request) {
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const { id } = (req as any).params;
       if (!SecretService.deleteById(id)) {
         return Response.json({ error: "Secret not found" }, { status: 404 });
@@ -130,6 +154,9 @@ export const routes = {
     },
 
     async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const body = await req.json();
 
       if (!body.name || typeof body.name !== "string") {
@@ -173,6 +200,9 @@ export const routes = {
     },
 
     async PATCH(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const { id } = (req as any).params;
       const body = await req.json();
 
@@ -203,7 +233,10 @@ export const routes = {
       }
     },
 
-    DELETE(req: Request) {
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
       const { id } = (req as any).params;
       if (!AgentService.deleteById(id)) {
         return Response.json({ error: "Agent not found" }, { status: 404 });
@@ -215,9 +248,278 @@ export const routes = {
 
   // ── Chat (ephemeral) ────────────────────────────────────
   "/api/agents/:id/chat": {
-    POST(req: Request) {
+    async POST(req: Request) {
       const { id } = (req as any).params;
+      const auth = await requireAgentAccess(req, id);
+      if (auth instanceof Response) return auth;
+
       return chat.chat(req, { id });
+    },
+  },
+
+  // ── API Key Management (admin-only) ─────────────────────
+  "/api/admin/keys": {
+    async GET(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const keys = KeyService.list();
+      logger.debug("Listed API keys", { count: keys.length });
+      return Response.json(keys);
+    },
+
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const body = await req.json();
+
+      if (!body.name || typeof body.name !== "string") {
+        return Response.json({ error: "name is required" }, { status: 400 });
+      }
+      if (body.scope !== "admin" && body.scope !== "client") {
+        return Response.json(
+          { error: 'scope must be "admin" or "client"' },
+          { status: 400 },
+        );
+      }
+      if (body.scope === "client" && body.agent_ids) {
+        if (!Array.isArray(body.agent_ids) || !body.agent_ids.every((id: unknown) => typeof id === "string")) {
+          return Response.json(
+            { error: "agent_ids must be an array of strings" },
+            { status: 400 },
+          );
+        }
+      }
+
+      try {
+        const key = await KeyService.create({
+          name: body.name,
+          scope: body.scope,
+          agent_ids: body.agent_ids,
+        });
+        logger.info("API key created", { id: key.id, scope: key.scope, name: key.name });
+        return Response.json(key, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("API key creation failed", { error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  "/api/admin/keys/:id": {
+    async GET(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      const key = KeyService.getById(id);
+      if (!key) {
+        return Response.json({ error: "API key not found" }, { status: 404 });
+      }
+      return Response.json(key);
+    },
+
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      if (!KeyService.revoke(id)) {
+        return Response.json({ error: "API key not found" }, { status: 404 });
+      }
+      logger.info("API key revoked", { id });
+      return Response.json({ ok: true });
+    },
+  },
+
+  // ── Collections (Knowledge Bases) ─────────────────────────
+  "/api/collections": {
+    GET() {
+      const collections = CollectionService.list();
+      logger.debug("Listed collections", { count: collections.length });
+      return Response.json(collections);
+    },
+
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const body = await req.json();
+
+      if (!body.name || typeof body.name !== "string") {
+        return Response.json({ error: "name is required" }, { status: 400 });
+      }
+      if (!body.embedding_model_id || typeof body.embedding_model_id !== "string") {
+        return Response.json({ error: "embedding_model_id is required" }, { status: 400 });
+      }
+
+      const model = ModelService.getById(body.embedding_model_id);
+      if (!model) {
+        return Response.json(
+          { error: `Embedding model not found: ${body.embedding_model_id}` },
+          { status: 400 },
+        );
+      }
+      if (model.type !== "embedding") {
+        return Response.json(
+          { error: `Model "${model.name}" is type "${model.type}", expected "embedding"` },
+          { status: 400 },
+        );
+      }
+
+      try {
+        const dimensions = getEmbeddingDimensions(model.name);
+        const collection = CollectionService.create(
+          {
+            name: body.name,
+            description: body.description,
+            embedding_model_id: body.embedding_model_id,
+          },
+          dimensions,
+        );
+        logger.info("Collection created", { id: collection.id, name: collection.name });
+        return Response.json(collection, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Collection creation failed", { error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  "/api/collections/:id": {
+    GET(req: Request) {
+      const { id } = (req as any).params;
+      const collection = CollectionService.getById(id);
+      if (!collection) {
+        return Response.json({ error: "Collection not found" }, { status: 404 });
+      }
+      return Response.json(collection);
+    },
+
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      if (!CollectionService.deleteById(id)) {
+        return Response.json({ error: "Collection not found" }, { status: 404 });
+      }
+      logger.info("Collection deleted", { id });
+      return Response.json({ ok: true });
+    },
+  },
+
+  // ── Collection Documents ──────────────────────────────────
+  "/api/collections/:id/documents": {
+    GET(req: Request) {
+      const { id } = (req as any).params;
+      const collection = CollectionService.getById(id);
+      if (!collection) {
+        return Response.json({ error: "Collection not found" }, { status: 404 });
+      }
+
+      const files = CollectionService.listFiles(id);
+      const items = CollectionService.listItems(id);
+      return Response.json({ files, items });
+    },
+  },
+
+  // ── Collection Search (RAG Tester) ────────────────────────
+  "/api/collections/:id/search": {
+    async POST(req: Request) {
+      const { id } = (req as any).params;
+      const collection = CollectionService.getById(id);
+      if (!collection) {
+        return Response.json({ error: "Collection not found" }, { status: 404 });
+      }
+
+      const body = await req.json();
+      if (!body.query || typeof body.query !== "string") {
+        return Response.json({ error: "query is required" }, { status: 400 });
+      }
+
+      const k = typeof body.k === "number" && body.k > 0 ? body.k : 5;
+
+      try {
+        // Embed the query using the collection's embedding model
+        const embedResult = await embed(collection.embedding_model_id, [body.query]);
+        const queryEmbedding = embedResult.embeddings[0];
+        if (!queryEmbedding) {
+          return Response.json({ error: "Failed to generate query embedding" }, { status: 500 });
+        }
+
+        // Vector similarity search
+        const results = CollectionService.search(id, queryEmbedding, k);
+        return Response.json({ results });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Collection search failed", { collectionId: id, error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  // ── File Upload ───────────────────────────────────────────
+  "/api/files": {
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const formData = await req.formData();
+      const file = formData.get("file") as File | null;
+      const collectionId = formData.get("collection_id") as string | null;
+
+      if (!file || !(file instanceof File)) {
+        return Response.json({ error: "file is required (multipart form)" }, { status: 400 });
+      }
+      if (!collectionId) {
+        return Response.json({ error: "collection_id is required" }, { status: 400 });
+      }
+
+      const collection = CollectionService.getById(collectionId);
+      if (!collection) {
+        return Response.json(
+          { error: `Collection not found: ${collectionId}` },
+          { status: 400 },
+        );
+      }
+
+      try {
+        const config = getConfig();
+        const fileId = `file_${crypto.randomUUID()}`;
+        const storagePath = `${config.dataDir}/files/${fileId}`;
+
+        // Ensure files directory exists and write file
+        const filesDir = `${config.dataDir}/files`;
+        await Bun.write(`${filesDir}/.keep`, ""); // ensures dir exists
+        await Bun.write(storagePath, file);
+
+        // Insert file record
+        db.prepare(
+          `INSERT INTO files (id, filename, mime_type, collection_id, storage_path, created_at)
+           VALUES (?, ?, ?, ?, ?, ?)`,
+        ).run(fileId, file.name, file.type || "application/octet-stream", collectionId, storagePath, Date.now());
+
+        logger.info("File uploaded", { fileId, filename: file.name, collectionId });
+
+        // Start ingestion (async — don't block the response)
+        ingestFile(fileId, collection.embedding_model_id).catch((e) => {
+          logger.error("Background ingestion failed", {
+            fileId,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        });
+
+        const fileRow = db.prepare("SELECT * FROM files WHERE id = ?").get(fileId) as FileRow;
+        return Response.json(fileRow, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("File upload failed", { error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
     },
   },
 } as const;
