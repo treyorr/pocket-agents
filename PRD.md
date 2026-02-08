@@ -41,18 +41,22 @@ wget pocket-agents
 
 ```
 Runtime: Bun + TypeScript (single binary via `bun build --compile`)
-API: Bun.serve() routes (native HTTP, zero dependencies)
+Server: Bun.serve() with Bun's fullstack dev server (auto-reload on file changes)
 DB: bun:sqlite + sqlite-vec (embedded vectors)
 Agent Engine: TanStack AI (provider adapters), runtime-owned tool calling
-UI: React SPA (HTML import, bundled by Bun's fullstack compiler)
+UI: React SPA (TypeScript), bundled as static assets in executable
 UI Routing: TanStack Router (client-side)
 UI Data: lightweight hooks (custom `use*`), TanStack Query optional later
-Tool Execution: HTTP fetch() + internal TS functions + MCP (v1.1)
-Packaging: Bun executable bundler — HTML imports auto-embed all assets
+Tool Execution: HTTP fetch() + Bun.spawn() local scripts + internal TS functions + MCP (v1.1)
+Packaging: Bun's native executable bundler — all assets (HTML, CSS, JS) embed into single binary
 ```
 
-**Key Constraint**: Everything bundles into one executable. No external services for v1.
-**UI Constraint**: shadcn/ui for component library. React client-side routing only (no SSR).
+**Key Constraints**:
+- Everything bundles into **one executable** (no external services for v1)
+- **Bun.serve() is exclusive** — native HTTP, Bun's fullstack dev server for HMR
+- **No application framework** (Elysia removed per v1 scope) — pure Bun.serve route handlers
+- **React client-side only** — no SSR, TanStack Router for navigation
+- **shadcn/ui** for component library
 
 ***
 
@@ -116,7 +120,8 @@ runs (
   agent_id TEXT NOT NULL REFERENCES agents(id),
   input_json TEXT NOT NULL,
   output_json TEXT,
-  status TEXT NOT NULL,           -- pending, running, waiting, completed, failed
+  status TEXT NOT NULL,           -- pending, running, waiting, awaiting_approval, completed, failed
+  pending_tool_call_json TEXT,    -- HITL: serialized tool call awaiting human approval
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
@@ -137,8 +142,9 @@ tools (
   name TEXT UNIQUE NOT NULL,
   description TEXT NOT NULL,
   parameters_json TEXT NOT NULL,  -- JSON Schema (OpenAI function calling)
-  type TEXT NOT NULL,             -- "http", "internal", "mcp"
-  config_json TEXT NOT NULL,
+  type TEXT NOT NULL,             -- "http", "local_script", "internal", "mcp"
+  config_json TEXT NOT NULL,      -- http: {url, method, headers}  local_script: {path, interpreter?}
+  requires_approval BOOLEAN DEFAULT 0,  -- HITL: pause run before execution
   created_at INTEGER NOT NULL
 );
 
@@ -173,7 +179,22 @@ files (
 
 -- Vectors (sqlite-vec)
 memory_vectors USING vec0(embedding float[1536]);
+
+-- API Keys (PocketBase-Style Admin/Client Roles)
+api_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,              -- "dashboard_admin", "support_bot_client"
+  key_hash TEXT UNIQUE NOT NULL,   -- SHA-256 hash of the raw key (never stored plain)
+  key_type TEXT NOT NULL,          -- "admin" or "client"
+  scope_json TEXT,                 -- client: {"agent_ids": ["agent_123"]}, admin: null
+  last_used_at INTEGER,
+  created_at INTEGER NOT NULL
+);
 ```
+
+**Key Types**:
+- **admin**: Full dashboard access (create/edit/delete agents, models, tools, secrets, collections)
+- **client**: Scoped access to run agents only (restricted by agent_ids in scope_json)
 
 ***
 
@@ -219,15 +240,25 @@ GET /api/collections/:id/documents → searchable list
 ```
 
 ### 4.3 Agents
+**Admin only: Create/update/delete agents. Clients can only run agents.**
+
 ```
-POST /api/agents
+# ADMIN ONLY (dashboard)
+POST /api/agents (ADMIN KEY REQUIRED)
 {
   "name": "support_assistant",
   "chat_model_id": "model_gpt-4.1-turbo",
   "knowledge_collection_id": "collection_support_docs"
 } → { agentId }
 
-POST /api/agents/:id/chat
+PATCH /api/agents/:id (ADMIN KEY REQUIRED)
+DELETE /api/agents/:id (ADMIN KEY REQUIRED)
+
+# CLIENT OR ADMIN (via API key or unprotected in dev mode)
+GET /api/agents → list visible to key scope
+GET /api/agents/:id → detail + metrics
+
+POST /api/agents/:id/chat (CLIENT KEY REQUIRED if --admin-key set)
 {
   "messages": [
     { "role": "user", "content": "User asked about billing" }
@@ -237,16 +268,12 @@ POST /api/agents/:id/chat
 Note: `/api/agents/:id/chat` is **ephemeral** (not persisted). It is intended
 for UI debugging and quick interactions. Durable, logged runs use `/runs`.
 
-POST /api/agents/:id/runs
+POST /api/agents/:id/runs (CLIENT KEY REQUIRED if --admin-key set)
 {
   "input": "User asked about billing issue"
 } → { runId, output }
 
-GET /api/agents → paginated list
-GET /api/agents/:id → detail + metrics
-PATCH /api/agents/:id
-DELETE /api/agents/:id
-GET /api/runs/:id → full timeline
+GET /api/runs/:id → full timeline (CLIENT KEY REQUIRED if --admin-key set)
 ```
 
 ### 4.4 Tools
@@ -271,6 +298,97 @@ POST /api/agents/:id/tools { "toolId": "tool_123" }
 GET /api/agents/:id/tools → attached tools
 ```
 
+### 4.5 Tool Testing (Playground)
+```
+POST /api/tools/:id/test
+{
+  "parameters": { "userId": 42 }    -- matches tool's JSON Schema
+} → { result, duration_ms, error? }
+
+Note: Executes the tool in isolation (http → fetch, local_script → Bun.spawn)
+and returns raw output. No agent context, no run created.
+```
+
+### 4.6 Collection Search (RAG Tester)
+```
+POST /api/collections/:id/search
+{
+  "query": "How does billing work?",
+  "k": 5                            -- top-k results
+} → { results: [{ content, score, metadata }] }
+
+Note: Embeds the query using the collection's embedding model,
+then performs sqlite-vec MATCH. Returned scores are cosine similarity.
+```
+
+### 4.7 Run Approvals (Human-in-the-Loop)
+```
+GET /api/runs?status=awaiting_approval → runs needing human review
+
+POST /api/runs/:id/approve
+→ { status: "running" }            -- resumes tool execution
+
+POST /api/runs/:id/reject
+{
+  "reason": "Too dangerous"        -- optional
+} → { status: "failed" }
+```
+
+### 4.8 API Keys & Authentication (PocketBase-Style)
+
+**Philosophy:** Strict by default (dev mode) → strict in prod (requires --admin-key)
+
+```
+# ADMIN KEY OPERATIONS (Dashboard CRUD)
+POST /api/admin/keys (ADMIN KEY REQUIRED)
+{
+  "name": "dashboard_admin_2",
+  "description": "Dashboard access for Jane"
+} → { keyId, rawKey }              -- rawKey shown ONCE
+
+POST /api/client-keys (ADMIN KEY REQUIRED)
+{
+  "name": "support_bot_external",
+  "description": "External service running support agent",
+  "scope": { "agent_ids": ["agent_123"] }  -- client can only call these agents
+} → { keyId, rawKey }
+
+GET /api/admin/keys → list (values masked) (ADMIN KEY REQUIRED)
+DELETE /api/admin/keys/:id (ADMIN KEY REQUIRED)
+GET /api/client-keys → list (ADMIN KEY REQUIRED)
+DELETE /api/client-keys/:id (ADMIN KEY REQUIRED)
+
+# AGENT RUN OPERATIONS (Client or Admin)
+POST /api/agents/:id/runs (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
+POST /api/agents/:id/chat (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
+GET /api/runs/:id (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
+```
+
+**Route Protection Rules**:
+```
+Dev Mode (--admin-key not set):
+  All routes → unprotected (testing only)
+
+Production (--admin-key set):
+  POST /api/agents, PATCH /api/agents/:id, DELETE /api/agents/:id
+    → ADMIN KEY REQUIRED
+  
+  POST /api/secrets, DELETE /api/secrets/:id
+  POST /api/models, DELETE /api/models/:id
+  POST /api/tools, DELETE /api/tools/:id
+  POST /api/collections, DELETE /api/collections/:id
+    → ADMIN KEY REQUIRED (admin dashboard CRUD)
+  
+  GET /api/agents, GET /api/agents/:id
+  POST /api/agents/:id/chat
+  POST /api/agents/:id/runs
+  GET /api/runs/:id
+    → ADMIN KEY or CLIENT KEY (if key's agent scope allows it)
+  
+  /api/admin/* → ADMIN KEY REQUIRED
+  /api/client-keys/* → ADMIN KEY REQUIRED
+```
+
 ***
 
 ## 5. BUILT-IN TOOLS (v1 - Internal)
@@ -282,6 +400,7 @@ GET /api/agents/:id/tools → attached tools
 | `list_files` | List uploaded files | `{collectionId?}` | Query `files` |
 | `http_request` | Generic HTTP | `{method, url, body?, headers?}` | `fetch()` + secrets |
 | `list_tools` | List agent tools | `{agentId?}` | Query `agent_tools` |
+| `run_script` | Execute local script | `{path, args?, timeout?}` | `Bun.spawn()` sandboxed |
 
 ***
 
@@ -308,27 +427,43 @@ Quick links: Agents | Runs | Tools | Memory | Models
 
 ### 6.4 Runs (List + Timeline)
 **Filters**: agent, status, date  
+**Approval Queue**: Badge count of `awaiting_approval` runs. Each shows:
+- Tool name + arguments the agent wants to call
+- **Approve** / **Reject** buttons
+- Agent context (run input, prior steps)
+
 **Timeline** (vertical events):
 ```
 [12:01] Input: "User billing question"
 [12:01] LLM: claude-3.5-sonnet (2.3s)
 [12:01] Tool: get_user({userId:123}) → ✅ 78ms
+[12:01] ⏸ Tool: delete_account({userId:123}) → Awaiting Approval
+[12:02] ✅ Approved by admin
 [12:02] Memory: support_docs → 3 docs (42ms)
 [12:02] Output: "Here's the billing info..."
 ```
 
-### 6.5 Tools (List + Detail)
-**List**: name, type, error rate, usage  
-**Detail**: schema viewer, recent calls, config editor
+### 6.5 Tools (List + Detail + Playground)
+**List**: name, type (http/local_script/internal/mcp), error rate, usage, approval badge  
+**Detail**: schema viewer, recent calls, config editor, "Requires Approval" toggle  
+**Playground**: Auto-generated form from tool's JSON Schema parameters.
+- Fill in test values → click "Test" → POST `/api/tools/:id/test`
+- Shows raw JSON response, duration, HTTP status
+- Works for all tool types (http, local_script, internal)
 
 ### 6.6 Memory (Collections + Documents)
+**Collections**: name, embedding model, item count, agents using  
+**Collection detail**: drag-and-drop upload zone, document list, ingestion status  
+**RAG Search Tester** (per-collection tab):
+- Query input → POST `/api/collections/:id/search`
+- Returns top-k chunks with **similarity scores** (0.0–1.0)
+- Helps users validate retrieval quality *before* wiring to an agent
+
 ### 6.7 Additional Console Pages (Current UI)
 - Chat (ephemeral agent chat UI)
 - Knowledge (collection-centric view)
 - Monitoring (system status + recent activity)
-- Settings (runtime configuration)
-**Collections**: name, embedding model, item count, agents using  
-**Collection detail**: upload zone, document search, ingestion jobs
+- Settings (runtime configuration, embedding engine selector, API key management)
 
 ***
 
@@ -368,12 +503,26 @@ The implementation plan, milestones, and current status are maintained in
 
 ### 9.1 CLI Flags
 ```
+# Development mode (all routes unprotected, testing only)
+./agent-runtime serve \
+  --data-dir ./data \
+  --port 8080 \
+  --log-level debug
+
+# Production mode (admin key required for dashboard + key generation)
 ./agent-runtime serve \
   --data-dir ./data \
   --port 8080 \
   --encryption-key mysecret123 \
+  --admin-key myadminkey123xyz \
   --log-level info
 ```
+
+**Admin Key Behavior**:
+- If `--admin-key` is NOT set: all routes are unprotected (dev mode only)
+- If `--admin-key` IS set: dashboard CRUD + key generation require the admin key
+  - Users must generate client API keys to access agent runs
+  - See Section 4.8 for detailed route protection rules
 
 ### 9.2 Environment Variables
 ```
@@ -393,11 +542,11 @@ MAX_CONCURRENT_RUNS=5
 - Multi-node clustering
 - External DB integrations
 - Full MCP server (HTTP tools only)
-- Complex auth/RBAC
-- Streaming responses
+- Complex RBAC (v1 has admin/client key split, not per-resource permissions)
+- SSE/WebSocket streaming (HITL uses polling, chat is request/response)
 - Workflow DSL
 
-**v1 Focus**: "Run 1-10 serious agents reliably with memory/tools/logging"
+**v1 Focus**: "Run 1-10 serious agents reliably with memory/tools/logging + testability + human oversight"
 
 ***
 

@@ -1,2 +1,3 @@
+# Tailwind plugin for Bun's bundler (used by bun build for UI)
 [serve.static]
 plugins = ["bun-plugin-tailwind"]
