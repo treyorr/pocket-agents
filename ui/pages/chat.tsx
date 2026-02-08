@@ -349,12 +349,12 @@ function EmptyState({
 					<CardContent className="flex justify-center gap-2">
 						{!hasModels && (
 							<Button variant="outline" size="sm" asChild>
-								<a href="/settings">Go to Settings</a>
+								<Link to="/settings">Go to Settings</Link>
 							</Button>
 						)}
 						{hasModels && !hasAgents && (
 							<Button variant="outline" size="sm" asChild>
-								<a href="/agents">Create Agent</a>
+								<Link to="/agents">Create Agent</Link>
 							</Button>
 						)}
 					</CardContent>

@@ -136,14 +136,14 @@ events (
   created_at INTEGER NOT NULL
 );
 
--- Tools
+-- Tools (Webhook-Only: HTTP or Internal)
 tools (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
   description TEXT NOT NULL,
   parameters_json TEXT NOT NULL,  -- JSON Schema (OpenAI function calling)
-  type TEXT NOT NULL,             -- "http", "local_script", "internal", "mcp"
-  config_json TEXT NOT NULL,      -- http: {url, method, headers}  local_script: {path, interpreter?}
+  type TEXT NOT NULL,             -- "http" or "internal" (no local scripts)
+  config_json TEXT NOT NULL,      -- http: {url, method, headers, timeout_ms?}
   requires_approval BOOLEAN DEFAULT 0,  -- HITL: pause run before execution
   created_at INTEGER NOT NULL
 );
@@ -189,6 +189,20 @@ api_keys (
   scope_json TEXT,                 -- client: {"agent_ids": ["agent_123"]}, admin: null
   last_used_at INTEGER,
   created_at INTEGER NOT NULL
+);
+
+-- Run Callbacks (Async "Fire-and-Forget" Integration)
+run_callbacks (
+  id TEXT PRIMARY KEY,
+  run_id TEXT NOT NULL REFERENCES runs(id),
+  callback_url TEXT NOT NULL,      -- URL to POST result when run completes
+  include_full_timeline BOOLEAN DEFAULT 0,  -- POST full events array or just output?
+  retry_count INTEGER DEFAULT 0,   -- attempts so far
+  retry_max INTEGER DEFAULT 3,     -- max retries before giving up
+  status TEXT DEFAULT 'pending',   -- pending, succeeded, failed
+  error_message TEXT,              -- if failed
+  created_at INTEGER NOT NULL,
+  completed_at INTEGER            -- when callback was delivered
 );
 ```
 
@@ -248,7 +262,8 @@ POST /api/agents (ADMIN KEY REQUIRED)
 {
   "name": "support_assistant",
   "chat_model_id": "model_gpt-4.1-turbo",
-  "knowledge_collection_id": "collection_support_docs"
+  "knowledge_collection_id": "collection_support_docs",
+  "callback_url": "https://my-app.example.com/webhooks/agent-complete"  -- optional async callback
 } → { agentId }
 
 PATCH /api/agents/:id (ADMIN KEY REQUIRED)
@@ -270,43 +285,57 @@ for UI debugging and quick interactions. Durable, logged runs use `/runs`.
 
 POST /api/agents/:id/runs (CLIENT KEY REQUIRED if --admin-key set)
 {
-  "input": "User asked about billing issue"
+  "input": "User asked about billing issue",
+  "callback_url": "https://my-app.example.com/webhooks/run-complete"  -- optional: override agent default
 } → { runId, output }
 
 GET /api/runs/:id → full timeline (CLIENT KEY REQUIRED if --admin-key set)
 ```
 
-### 4.4 Tools
+### 4.4 Tools (HTTP Webhooks + Internal)
+**Tooling Model:** PocketAgents acts as a **secure API Gateway** for all agent tool calls.
+
 ```
-POST /api/tools
+POST /api/tools (ADMIN KEY REQUIRED)
 {
   "name": "get_user",
   "description": "Fetch user by ID",
   "parameters": {
     "type": "object",
-    "properties": { "userId": { "type": "number" } }
+    "properties": { "userId": { "type": "number" } },
+    "required": ["userId"]
   },
   "type": "http",
   "config": {
     "url": "https://api.example.com/users/{userId}",
     "method": "GET",
-    "headers": { "Authorization": "${secrets.crm_key}" }
-  }
-}
+    "headers": { "Authorization": "${secrets.crm_key}" },
+    "timeout_ms": 30000
+  },
+  "requires_approval": false
+} → { toolId }
 
-POST /api/agents/:id/tools { "toolId": "tool_123" }
+POST /api/agents/:id/tools (ADMIN KEY REQUIRED)
+{ "toolId": "tool_123" }
+
 GET /api/agents/:id/tools → attached tools
 ```
 
+**Tool Execution Guarantee:**
+Before executing any HTTP tool, the runtime performs **strict JSON Schema validation** of the LLM's arguments against `parameters_json`. If validation fails, a `schema-error` is returned to the agent immediately **without contacting the external URL**. This prevents wasted API calls and agent confusion.
+
+**API Gateway Security:**
+All tool calls are proxied through PocketAgents. The backend injects required secrets (API keys) into headers before forwarding the request to the destination URL, ensuring the LLM never sees actual credentials. This enables a **Network Inspector** feature in the UI: see exact request/response headers and bodies for every tool call.
+
 ### 4.5 Tool Testing (Playground)
 ```
-POST /api/tools/:id/test
+POST /api/tools/:id/test (ADMIN KEY REQUIRED)
 {
   "parameters": { "userId": 42 }    -- matches tool's JSON Schema
-} → { result, duration_ms, error? }
+} → { result, duration_ms, error?, request_headers?, response_headers? }
 
-Note: Executes the tool in isolation (http → fetch, local_script → Bun.spawn)
-and returns raw output. No agent context, no run created.
+Note: Executes the tool in isolation and returns raw output. No agent context,
+no run created. Includes request/response details for Network Inspector.
 ```
 
 ### 4.6 Collection Search (RAG Tester)
@@ -321,18 +350,27 @@ Note: Embeds the query using the collection's embedding model,
 then performs sqlite-vec MATCH. Returned scores are cosine similarity.
 ```
 
-### 4.7 Run Approvals (Human-in-the-Loop)
+### 4.7 Run Approvals (Human-in-the-Loop with Payload Editing)
 ```
 GET /api/runs?status=awaiting_approval → runs needing human review
 
-POST /api/runs/:id/approve
-→ { status: "running" }            -- resumes tool execution
+POST /api/runs/:id/approve (ADMIN KEY REQUIRED)
+{
+  "payload_json": { "userId": 123 }  -- optional: modified payload (fixes hallucinations)
+} → { status: "running" }           -- resumes tool execution with edited payload
 
-POST /api/runs/:id/reject
+POST /api/runs/:id/reject (ADMIN KEY REQUIRED)
 {
   "reason": "Too dangerous"        -- optional
 } → { status: "failed" }
 ```
+
+**Approval Queue Workflow:**
+When a tool is marked `requires_approval`, the run pauses and displays the pending tool call to admins. The UI shows:
+- Tool name + description
+- **JSON payload editor** — admin can modify arguments (fix incorrect IDs, dates, etc.)
+- Approve/Reject buttons + reason field
+- Agent context (run input, prior steps, memory search results)
 
 ### 4.8 API Keys & Authentication (PocketBase-Style)
 
@@ -391,16 +429,16 @@ Production (--admin-key set):
 
 ***
 
-## 5. BUILT-IN TOOLS (v1 - Internal)
+## 5. BUILT-IN TOOLS (v1 - Internal Only)
 
 | Name | Description | Parameters | Implementation |
-|------|-------------|------------|---------------|
-| `search_memory` | Search collection | `{collectionId, query, k}` | `memory_vectors MATCH` |
-| `list_collections` | List memory collections | `{}` | Query `collections` |
-| `list_files` | List uploaded files | `{collectionId?}` | Query `files` |
-| `http_request` | Generic HTTP | `{method, url, body?, headers?}` | `fetch()` + secrets |
-| `list_tools` | List agent tools | `{agentId?}` | Query `agent_tools` |
-| `run_script` | Execute local script | `{path, args?, timeout?}` | `Bun.spawn()` sandboxed |
+|------|-------------|------------|-----------------|
+| `search_memory` | Search knowledge collection by embedding | `{collectionId, query, k}` | `memory_vectors MATCH` + similarity scores |
+| `list_collections` | List all memory collections | `{}` | Query `collections` table |
+| `list_files` | List uploaded files in a collection | `{collectionId?}` | Query `files` table |
+| `list_tools` | List tools attached to an agent | `{agentId?}` | Query `agent_tools` table |
+
+**Note:** No local script execution. All external integrations use HTTP webhooks (Section 4.4).
 
 ***
 
@@ -538,6 +576,7 @@ MAX_CONCURRENT_RUNS=5
 ## 10. NON-GOALS (v1)
 
 ❌ **NOT building**:
+- Local script execution (Bun.spawn sandboxing complexity)
 - Visual agent builder
 - Multi-node clustering
 - External DB integrations

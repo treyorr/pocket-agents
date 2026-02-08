@@ -85,10 +85,9 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			const adapter = createOpenaiChat(params.apiKey, {
+			return createOpenaiChat(params.model, params.apiKey, {
 				baseURL: resolvedBaseUrl,
 			});
-			return adapter(params.model);
 		}
 		case "anthropic": {
 			if (!params.apiKey && !baseUrl) {
@@ -100,10 +99,9 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			const adapter = createAnthropicChat(params.apiKey, {
+			return createAnthropicChat(params.model, params.apiKey, {
 				baseURL: baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL,
 			});
-			return adapter(params.model);
 		}
 		case "google": {
 			if (!params.apiKey && !baseUrl) {
@@ -115,17 +113,15 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			const adapter = createGeminiChat(params.apiKey, {
+			return createGeminiChat(params.model, params.apiKey, {
 				baseURL: baseUrl ?? GEMINI_DEFAULT_BASE_URL,
 			});
-			return adapter(params.model);
 		}
 		case "ollama": {
 			if (!baseUrl) {
 				return ollamaText(params.model);
 			}
-			const adapter = createOllamaChat(baseUrl ?? OLLAMA_DEFAULT_HOST);
-			return adapter(params.model);
+			return createOllamaChat(params.model, baseUrl ?? OLLAMA_DEFAULT_HOST);
 		}
 		default:
 			throw new Error(`Unsupported provider: ${params.provider}`);

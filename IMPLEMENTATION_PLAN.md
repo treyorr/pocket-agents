@@ -70,22 +70,25 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 ---
 
 ## Milestone 3 — Runs + Tools + HITL (2–3 weeks)
-**Goal:** Durable runs + tool execution + **testable tools** + **human oversight**.
+**Goal:** Durable runs + HTTP tool execution + **testable tools** + **human oversight with payload editing**.
 
-### Tool Registry & Playground
+### Tool Registry & Proxy Gateway
 - [ ] runs table + run state machine (including `awaiting_approval` status)
-- [ ] Tool registry (tools, agent_tools) with `type` = http | local_script | internal | mcp
-- [ ] HTTP tool executor (fetch + secrets injection)
-- [ ] Local script executor (Bun.spawn + path-based tools)
+- [ ] Tool registry (tools, agent_tools) with `type` = http | internal only
+- [ ] **JSON Schema validation** before HTTP execution (fail fast, no external calls)
+- [ ] HTTP tool executor (fetch + secrets injection + timeout handling)
 - [ ] POST /api/tools/:id/test → **Tool Playground** (execute in isolation)
 - [ ] Tool Playground UI — auto-generated form from JSON Schema, raw response viewer
-- [ ] Built-in internal tools (search_memory, list_files, list_tools, run_script)
+- [ ] **Network Inspector UI** — request/response headers + body for each tool call
+- [ ] Built-in internal tools (search_memory, list_files, list_tools, list_collections)
 
-### Human-in-the-Loop (HITL)
+### Human-in-the-Loop (HITL) with Payload Editing
 - [ ] `requires_approval` flag on tools table
 - [ ] Run pause logic: detect flag → set status `awaiting_approval` → serialize pending call
-- [ ] POST /api/runs/:id/approve + /reject endpoints
-- [ ] Approval Queue UI — badge count, tool args review, approve/reject buttons
+- [ ] POST /api/runs/:id/approve (with optional `payload_json` override)
+- [ ] POST /api/runs/:id/reject endpoints
+- [ ] **Approval Queue UI with JSON editor** — admin can fix agent hallucinations before execution
+- [ ] Context display: run input, prior steps, memory results, tool name + args
 
 ### Observability
 - [ ] Run timeline events (LLM call, tool call, memory search, approval events)
@@ -95,7 +98,7 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 ---
 
 ## Milestone 4 — Security + Production Polish (1–2 weeks)
-**Goal:** Admin-only agent creation (PocketBase-style) + API key scoping.
+**Goal:** Admin-only agent creation (PocketBase-style) + API key scoping + async callbacks.
 
 ### Authentication Architecture (PocketBase Model)
 **Philosophy:** Admins manage system; clients run agents.
@@ -107,13 +110,20 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 - [ ] Prod mode (--admin-key set) → strict authentication + key scoping
 
 ### Implementation Steps
-- [ ] api_keys table migration (add `key_type` = admin|client, `scope_json`)
+- [ ] api_keys + run_callbacks table migrations
 - [ ] POST /api/admin/keys → generate admin key (with raw key shown once)
 - [ ] POST /api/client-keys → generate client key with agent scope restriction
 - [ ] Bun.serve middleware: extract + validate key from Authorization header
 - [ ] Apply key checks to protected routes (POST /api/agents, /api/admin/*)
 - [ ] Client key enforcement: restrict GET /api/agents/:id/runs to scoped agents
 - [ ] Settings UI: API key management (list, create, revoke, copy-on-create)
+
+### Async Callbacks ("Fire-and-Forget" Integration)
+- [ ] `callback_url` field on agents + runs (optional)
+- [ ] When run completes (success/failure), POST result to callback_url
+- [ ] Retry logic: exponential backoff, max 3 retries
+- [ ] run_callbacks table tracks delivery status + errors
+- [ ] POST body: { run_id, output, status, events?: [...] }
 
 ### Production Hardening
 - [ ] Rate limiting (per-key), input validation, error boundaries
@@ -149,13 +159,17 @@ then build operations on top of authenticated foundation.
 2. **Collections + memory schema** — tables, FKs, sqlite-vec setup
 3. **Ingestion pipeline** — chunk → embed → store (Bun.file + embedding client)
 4. **RAG Search Tester** — `/api/collections/:id/search` + UI (validate retrieval *before* agent wiring)
-5. **Tool registry + Playground** — tools table + `/api/tools/:id/test` + auto-form UI
-6. **Runs table + state machine** — including `awaiting_approval` status from day one
-7. **HITL approval flow** — `requires_approval` flag → pause → approve/reject
-8. **Wire chat/runs to tools + memory** — full agent loop with observability
+5. **Tool registry + HTTP proxy** — tools table + JSON Schema validation + Network Inspector
+6. **Tool Playground** — `/api/tools/:id/test` + auto-form UI
+7. **Runs table + state machine** — including `awaiting_approval` status from day one
+8. **HITL with payload editor** — `requires_approval` flag → pause → admin edits JSON → approve/reject
+9. **Async callbacks** — `callback_url` support for fire-and-forget integration
+10. **Wire chat/runs to tools + memory** — full agent loop with observability
 
 ### Why This Order
 - **Auth first:** Build all subsequent features on top of authenticated foundation (admin/client separation).
 - **RAG before chat:** If retrieval is bad, the agent will be bad. Test search first.
-- **Tool playground before runs:** Verify webhook/script logic in isolation before agents call tools.
-- **HITL in state machine:** Retrofitting approval states is painful; bake it in from the start.
+- **JSON Schema validation before tools:** Validate arguments before hitting external URLs (fail fast).
+- **Tool playground before runs:** Verify webhook logic in isolation before agents call tools.
+- **HITL + payload editor:** Allows admins to fix agent hallucinations in real-time (safety first).
+- **Async callbacks last:** Integration layer once core agent execution is solid.

@@ -3,7 +3,7 @@
  * Reached via /agents/:agentId.
  */
 
-import { Link, useParams } from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
 	ArrowLeft,
 	Bot,
@@ -64,12 +64,14 @@ export function AgentDetailPage() {
 		}
 	}, [agent]);
 
+	const navigate = useNavigate();
+
 	const handleDelete = async () => {
 		if (!agent) return;
 		const ok = await remove(agent.id);
 		if (ok) {
 			// Navigate back to agents list
-			window.location.href = "/agents";
+			await navigate({ to: "/agents" });
 		}
 	};
 
