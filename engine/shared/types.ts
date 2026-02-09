@@ -276,3 +276,59 @@ export interface SearchResult {
 	metadata: Record<string, unknown> | null;
 	memory_item_id: number;
 }
+
+// ── Runs (durable agent execution) ──────────────────────────
+
+export type RunStatus =
+	| "pending"
+	| "running"
+	| "waiting"
+	| "awaiting_approval"
+	| "completed"
+	| "failed";
+
+export interface CreateRunInput {
+	agent_id: string;
+	input: Record<string, unknown>;
+	callback_url?: string;
+}
+
+export interface RunRow {
+	id: string;
+	agent_id: string;
+	input_json: string;
+	output_json: string | null;
+	status: RunStatus;
+	pending_tool_call_json: string | null;
+	created_at: number;
+	updated_at: number;
+}
+
+export interface RunApprovalInput {
+	/** Optional payload override — admin can fix agent hallucinations */
+	payload_json?: Record<string, unknown>;
+}
+
+// ── Events (append-only timeline) ───────────────────────────
+
+export type EventType =
+	| "llm_call"
+	| "tool_call"
+	| "tool_result"
+	| "memory_search"
+	| "approval_requested"
+	| "approval_approved"
+	| "approval_rejected"
+	| "run_started"
+	| "run_completed"
+	| "run_failed"
+	| "error";
+
+export interface EventRow {
+	id: number;
+	run_id: string | null;
+	type: EventType;
+	level: string;
+	payload_json: string;
+	created_at: number;
+}

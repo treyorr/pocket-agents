@@ -11,6 +11,7 @@
  */
 
 import { runAgentChat } from "../agent-engine";
+import { buildAgentTools } from "../runtime/tools";
 import type {
 	AgentConfig,
 	ChatMessage,
@@ -112,7 +113,27 @@ export async function chat(
 	}
 	messages.push(...body.messages);
 
-	// 6. Call LLM via TanStack AI
+	// 6. Resolve agent's attached tools → TanStack AI server tools
+	// biome-ignore lint: dynamic tool array from DB
+	let tools: any[] = [];
+	try {
+		tools = await buildAgentTools(params.id);
+		if (tools.length > 0) {
+			logger.debug("Chat loaded agent tools", {
+				agentId: params.id,
+				toolCount: tools.length,
+			});
+		}
+	} catch (e) {
+		const msg = e instanceof Error ? e.message : String(e);
+		logger.warn("Failed to load agent tools, proceeding without", {
+			agentId: params.id,
+			error: msg,
+		});
+		tools = [];
+	}
+
+	// 7. Call LLM via TanStack AI (with tools if available)
 	try {
 		const response = await runAgentChat({
 			provider: model.provider,
@@ -121,11 +142,13 @@ export async function chat(
 			agentConfig,
 			modelConfig,
 			apiKey,
+			tools: tools.length > 0 ? tools : undefined,
 		});
 		logger.info("Chat completed", {
 			agentId: params.id,
 			model: model.name,
 			provider: model.provider,
+			toolsAvailable: tools.length,
 		});
 		return Response.json(response);
 	} catch (e) {

@@ -15,9 +15,13 @@ import {
 	Loader2,
 	MessageSquare,
 	Pencil,
+	Play,
+	Plus,
 	Send,
 	Settings2,
 	Trash2,
+	Wrench,
+	X,
 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -40,7 +44,10 @@ import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useAgent, useDeleteAgent } from "../hooks/use-agents";
 import { useModels } from "../hooks/use-models";
+import { useAgentRuns } from "../hooks/use-runs";
+import { useAgentTools, useAttachTool, useDetachTool, useTools } from "../hooks/use-tools";
 import { apiPost } from "../lib/api";
+import { Badge as BadgeUI } from "../components/ui/badge";
 
 /** Format a unix-ms timestamp to locale date string */
 function formatDate(ms: number): string {
@@ -174,12 +181,16 @@ export function AgentDetailPage() {
 				</div>
 			</div>
 
-			{/* Tabs: Overview + Chat */}
+			{/* Tabs: Chat + Tools + Overview */}
 			<Tabs defaultValue="chat" className="w-full">
 				<TabsList>
 					<TabsTrigger value="chat">
 						<MessageSquare className="size-3.5 mr-1.5" />
 						Chat
+					</TabsTrigger>
+					<TabsTrigger value="tools">
+						<Wrench className="size-3.5 mr-1.5" />
+						Tools
 					</TabsTrigger>
 					<TabsTrigger value="overview">
 						<Settings2 className="size-3.5 mr-1.5" />
@@ -194,6 +205,11 @@ export function AgentDetailPage() {
 						agentName={agent.name}
 						missingKey={missingKey}
 					/>
+				</TabsContent>
+
+				{/* ── Tools Tab ─────────────────────────────────── */}
+				<TabsContent value="tools" className="mt-4">
+					<AgentToolsTab agentId={agent.id} />
 				</TabsContent>
 
 				{/* ── Overview Tab ──────────────────────────────── */}
@@ -509,6 +525,123 @@ function MessageBubble({
 			>
 				<p className="whitespace-pre-wrap break-words">{message.content}</p>
 			</div>
+		</div>
+	);
+}
+
+// ── Agent Tools Tab ─────────────────────────────────────────
+
+function AgentToolsTab({ agentId }: { agentId: string }) {
+	const { tools: agentTools, loading } = useAgentTools(agentId);
+	const { tools: allTools } = useTools();
+	const { attach, loading: attaching } = useAttachTool();
+	const { detach } = useDetachTool();
+
+	const attachedIds = new Set(agentTools.map((t) => t.id));
+	const available = allTools.filter((t) => !attachedIds.has(t.id));
+
+	const handleAttach = async (toolId: string) => {
+		await attach(agentId, toolId);
+	};
+
+	const handleDetach = async (toolId: string) => {
+		await detach(agentId, toolId);
+	};
+
+	return (
+		<div className="flex flex-col gap-6">
+			{/* Attached tools */}
+			<div>
+				<h3 className="text-sm font-medium mb-3">Attached Tools</h3>
+				{loading ? (
+					<div className="flex gap-3">
+						<Skeleton className="h-16 w-full" />
+						<Skeleton className="h-16 w-full" />
+					</div>
+				) : agentTools.length === 0 ? (
+					<Card>
+						<CardContent className="py-8 text-center">
+							<Wrench className="size-8 text-muted-foreground mx-auto mb-2" />
+							<p className="text-sm text-muted-foreground">
+								No tools attached. Add tools below to enable function calling.
+							</p>
+						</CardContent>
+					</Card>
+				) : (
+					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+						{agentTools.map((tool) => (
+							<Card key={tool.id}>
+								<CardContent className="flex items-center justify-between py-3 px-4">
+									<div className="flex items-center gap-3">
+										<Wrench className="size-4 text-muted-foreground" />
+										<div>
+											<p className="text-sm font-medium">{tool.name}</p>
+											<p className="text-xs text-muted-foreground line-clamp-1">
+												{tool.description}
+											</p>
+										</div>
+									</div>
+									<div className="flex items-center gap-2">
+										{tool.requires_approval ? (
+											<Badge variant="secondary" className="text-xs">HITL</Badge>
+										) : null}
+										<Badge variant="outline" className="text-xs capitalize">
+											{tool.type}
+										</Badge>
+										<Button
+											variant="ghost"
+											size="icon"
+											className="size-7"
+											onClick={() => handleDetach(tool.id)}
+										>
+											<X className="size-3.5" />
+										</Button>
+									</div>
+								</CardContent>
+							</Card>
+						))}
+					</div>
+				)}
+			</div>
+
+			{/* Available tools to attach */}
+			{available.length > 0 && (
+				<div>
+					<h3 className="text-sm font-medium mb-3">Available Tools</h3>
+					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+						{available.map((tool) => (
+							<Card key={tool.id} className="border-dashed">
+								<CardContent className="flex items-center justify-between py-3 px-4">
+									<div className="flex items-center gap-3">
+										<Wrench className="size-4 text-muted-foreground" />
+										<div>
+											<p className="text-sm font-medium">{tool.name}</p>
+											<p className="text-xs text-muted-foreground line-clamp-1">
+												{tool.description}
+											</p>
+										</div>
+									</div>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => handleAttach(tool.id)}
+										disabled={attaching}
+									>
+										<Plus className="size-3.5" />
+										Attach
+									</Button>
+								</CardContent>
+							</Card>
+						))}
+					</div>
+				</div>
+			)}
+
+			{allTools.length === 0 && (
+				<p className="text-sm text-muted-foreground text-center py-4">
+					No tools registered yet. Create tools in the Tools page first.
+				</p>
+			)}
 		</div>
 	);
 }

@@ -18,13 +18,14 @@ import * as chat from "../api/chat";
 import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
+import { RunService, EventService } from "../api/runs";
 import { SecretService } from "../api/secrets";
 import { ToolService } from "../api/tools";
 import { getConfig } from "../config";
 import { db } from "../db";
 import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
 import { ingestFile } from "../runtime/ingestion";
-import type { FileRow, ToolRow } from "../shared/types";
+import type { FileRow, RunRow, ToolRow } from "../shared/types";
 import { logger } from "../utils/logger";
 import { requireAdmin, requireAgentAccess } from "./auth";
 
@@ -693,6 +694,184 @@ export const routes = {
       await ToolService.detachFromAgent(id, toolId);
       logger.info("Tool detached from agent", { agentId: id, toolId });
       return Response.json({ ok: true });
+    },
+  },
+
+  // ── Runs (durable agent execution) ──────────────────────
+  "/api/runs": {
+    async GET() {
+      const runs = await RunService.list();
+      logger.debug("Listed runs", { count: runs.length });
+      return Response.json(runs);
+    },
+  },
+
+  "/api/runs/:id": {
+    async GET(req: Request) {
+      const { id } = (req as any).params;
+      const run = await RunService.getById(id);
+      if (!run) {
+        return Response.json({ error: "Run not found" }, { status: 404 });
+      }
+      return Response.json(run);
+    },
+
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      if (!(await RunService.deleteById(id))) {
+        return Response.json({ error: "Run not found" }, { status: 404 });
+      }
+      logger.info("Run deleted", { id });
+      return Response.json({ ok: true });
+    },
+  },
+
+  "/api/runs/:id/events": {
+    async GET(req: Request) {
+      const { id } = (req as any).params;
+      const run = await RunService.getById(id);
+      if (!run) {
+        return Response.json({ error: "Run not found" }, { status: 404 });
+      }
+      const events = await EventService.listForRun(id);
+      return Response.json(events);
+    },
+  },
+
+  // ── HITL: Approve / Reject pending tool calls ───────────
+  "/api/runs/:id/approve": {
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      const run = await RunService.getById(id);
+      if (!run) {
+        return Response.json({ error: "Run not found" }, { status: 404 });
+      }
+      if (run.status !== "awaiting_approval") {
+        return Response.json(
+          { error: `Run is "${run.status}", not "awaiting_approval"` },
+          { status: 409 },
+        );
+      }
+
+      const body = await req.json().catch(() => ({}));
+
+      // Allow payload override for admin to fix agent hallucinations
+      let pendingCall = run.pending_tool_call_json
+        ? JSON.parse(run.pending_tool_call_json)
+        : null;
+      if (body.payload_json && pendingCall) {
+        pendingCall = { ...pendingCall, arguments: body.payload_json };
+      }
+
+      await EventService.log(id, "approval_approved", {
+        original_call: run.pending_tool_call_json ? JSON.parse(run.pending_tool_call_json) : null,
+        overridden: Boolean(body.payload_json),
+        approved_call: pendingCall,
+      });
+
+      // Transition back to running — the run executor will pick up
+      const updated = await RunService.updateStatus(id, "running", {
+        pending_tool_call_json: pendingCall ? JSON.stringify(pendingCall) : null,
+      });
+      logger.info("Run approved", { runId: id });
+      return Response.json(updated);
+    },
+  },
+
+  "/api/runs/:id/reject": {
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      const run = await RunService.getById(id);
+      if (!run) {
+        return Response.json({ error: "Run not found" }, { status: 404 });
+      }
+      if (run.status !== "awaiting_approval") {
+        return Response.json(
+          { error: `Run is "${run.status}", not "awaiting_approval"` },
+          { status: 409 },
+        );
+      }
+
+      const body = await req.json().catch(() => ({}));
+      const reason = body.reason || "Rejected by admin";
+
+      await EventService.log(id, "approval_rejected", {
+        pending_call: run.pending_tool_call_json ? JSON.parse(run.pending_tool_call_json) : null,
+        reason,
+      });
+
+      const updated = await RunService.updateStatus(id, "failed", {
+        output_json: JSON.stringify({ error: "Tool call rejected", reason }),
+        pending_tool_call_json: null,
+      });
+      logger.info("Run rejected", { runId: id, reason });
+      return Response.json(updated);
+    },
+  },
+
+  // ── Agent Runs ──────────────────────────────────────────
+  "/api/agents/:id/runs": {
+    async GET(req: Request) {
+      const { id } = (req as any).params;
+      const agent = await AgentService.getById(id);
+      if (!agent) {
+        return Response.json({ error: "Agent not found" }, { status: 404 });
+      }
+      const runs = await RunService.listForAgent(id);
+      return Response.json(runs);
+    },
+
+    async POST(req: Request) {
+      const { id } = (req as any).params;
+      const auth = await requireAgentAccess(req, id);
+      if (auth instanceof Response) return auth;
+
+      const agent = await AgentService.getById(id);
+      if (!agent) {
+        return Response.json({ error: "Agent not found" }, { status: 404 });
+      }
+
+      const body = await req.json();
+      if (!body.input || typeof body.input !== "object") {
+        return Response.json({ error: "input object is required" }, { status: 400 });
+      }
+
+      try {
+        const run = await RunService.create({
+          agent_id: id,
+          input: body.input,
+          callback_url: body.callback_url,
+        });
+
+        await EventService.log(run.id, "run_started", {
+          agent_id: id,
+          input: body.input,
+        });
+
+        logger.info("Run created", { runId: run.id, agentId: id });
+        return Response.json(run, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Run creation failed", { agentId: id, error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  // ── Events ──────────────────────────────────────────────
+  "/api/events": {
+    async GET() {
+      const events = await EventService.listRecent();
+      return Response.json(events);
     },
   },
 } as const;

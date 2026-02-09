@@ -6,6 +6,10 @@ export const queryKeys = {
 		id
 			? (["agents", id, "tools"] as const)
 			: (["agents", "unknown", "tools"] as const),
+	agentRuns: (id: string | undefined) =>
+		id
+			? (["agents", id, "runs"] as const)
+			: (["agents", "unknown", "runs"] as const),
 	models: ["models"] as const,
 	secrets: ["secrets"] as const,
 	collections: ["collections"] as const,
@@ -20,4 +24,12 @@ export const queryKeys = {
 	tools: ["tools"] as const,
 	tool: (id: string | undefined) =>
 		id ? (["tools", id] as const) : (["tools", "unknown"] as const),
+	runs: ["runs"] as const,
+	run: (id: string | undefined) =>
+		id ? (["runs", id] as const) : (["runs", "unknown"] as const),
+	runEvents: (id: string | undefined) =>
+		id
+			? (["runs", id, "events"] as const)
+			: (["runs", "unknown", "events"] as const),
+	events: ["events"] as const,
 };

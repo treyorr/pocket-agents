@@ -212,7 +212,7 @@ async function resolveSecretPlaceholders(value: string): Promise<string> {
 
   let resolved = value;
   for (const match of matches) {
-    const secretName = match[1];
+    const secretName = match[1] as string;
     // Find secret by name
     const secrets = await db.execute({
       sql: "SELECT id FROM secrets WHERE name = ?",

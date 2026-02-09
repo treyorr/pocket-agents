@@ -1,46 +1,185 @@
-import { Cpu, KeyRound, Monitor, ShieldCheck } from "lucide-react";
-import { useMemo } from "react";
+/**
+ * MonitoringPage — runs list, run detail, event timeline, HITL approval queue.
+ * Shows all runs with status badges, click to view timeline + approve/reject.
+ */
+
+import {
+	ArrowLeft,
+	CheckCircle2,
+	Clock,
+	Cpu,
+	KeyRound,
+	Loader2,
+	Monitor,
+	Play,
+	ShieldAlert,
+	ShieldCheck,
+	Trash2,
+	XCircle,
+} from "lucide-react";
+import { useMemo, useState } from "react";
+import type { EventRow, RunRow, RunStatus } from "../../engine/shared/types";
 import { Badge } from "../components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
+import { Button } from "../components/ui/button";
+import {
+	Card,
+	CardContent,
+	CardDescription,
+	CardHeader,
+	CardTitle,
+} from "../components/ui/card";
 import { Separator } from "../components/ui/separator";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { Textarea } from "../components/ui/textarea";
+import { useAgents } from "../hooks/use-agents";
 import { useModels } from "../hooks/use-models";
 import { useSecrets } from "../hooks/use-secrets";
+import {
+	useApproveRun,
+	useDeleteRun,
+	useRejectRun,
+	useRunEvents,
+	useRuns,
+} from "../hooks/use-runs";
+
+/** Map run status → visual style */
+function statusBadge(status: RunStatus) {
+	switch (status) {
+		case "pending":
+			return (
+				<Badge variant="outline">
+					<Clock className="size-3 mr-1" />
+					Pending
+				</Badge>
+			);
+		case "running":
+			return (
+				<Badge variant="secondary">
+					<Loader2 className="size-3 mr-1 animate-spin" />
+					Running
+				</Badge>
+			);
+		case "awaiting_approval":
+			return (
+				<Badge className="bg-amber-500/15 text-amber-700 border-amber-300">
+					<ShieldAlert className="size-3 mr-1" />
+					Awaiting Approval
+				</Badge>
+			);
+		case "completed":
+			return (
+				<Badge className="bg-emerald-500/15 text-emerald-700 border-emerald-300">
+					<CheckCircle2 className="size-3 mr-1" />
+					Completed
+				</Badge>
+			);
+		case "failed":
+			return (
+				<Badge variant="destructive">
+					<XCircle className="size-3 mr-1" />
+					Failed
+				</Badge>
+			);
+		default:
+			return <Badge variant="outline">{status}</Badge>;
+	}
+}
+
+function formatTime(ms: number): string {
+	return new Date(ms).toLocaleString(undefined, {
+		month: "short",
+		day: "numeric",
+		hour: "2-digit",
+		minute: "2-digit",
+		second: "2-digit",
+	});
+}
 
 export function MonitoringPage() {
+	const { runs, loading: runsLoading } = useRuns();
+	const { agents } = useAgents();
 	const { models, loading: modelsLoading } = useModels();
 	const { secrets, loading: secretsLoading } = useSecrets();
+	const { remove: deleteRun } = useDeleteRun();
+
+	const [selectedRunId, setSelectedRunId] = useState<string | null>(null);
+
+	const agentMap = useMemo(() => {
+		const m = new Map<string, string>();
+		for (const a of agents) m.set(a.id, a.name);
+		return m;
+	}, [agents]);
 
 	const providers = useMemo(() => {
 		const set = new Set(models.map((m) => m.provider));
 		return Array.from(set).sort();
 	}, [models]);
 
-	const chatModels = models.filter((m) => m.type === "chat");
-	const embeddingModels = models.filter((m) => m.type === "embedding");
+	const awaitingApproval = runs.filter(
+		(r) => r.status === "awaiting_approval",
+	);
 
+	// ── Run Detail View ───────────────────────────────────
+	if (selectedRunId) {
+		return (
+			<RunDetailView
+				runId={selectedRunId}
+				agentMap={agentMap}
+				onBack={() => setSelectedRunId(null)}
+			/>
+		);
+	}
+
+	// ── Main View ─────────────────────────────────────────
 	return (
 		<div className="flex flex-col gap-6">
 			<div>
 				<h1 className="text-2xl font-bold tracking-tight">Monitoring</h1>
 				<p className="text-muted-foreground text-sm mt-1">
-					Understand LLM connectivity and runtime readiness.
+					Runs, event timelines, and HITL approval queue.
 				</p>
 			</div>
 
-			<div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+			{/* Summary cards */}
+			<div className="grid grid-cols-1 gap-4 lg:grid-cols-4">
+				<Card>
+					<CardHeader className="pb-3">
+						<CardTitle className="text-sm font-medium flex items-center gap-2">
+							<Play className="size-4 text-primary" />
+							Total Runs
+						</CardTitle>
+					</CardHeader>
+					<CardContent>
+						<div className="text-2xl font-semibold">
+							{runsLoading ? "—" : runs.length}
+						</div>
+					</CardContent>
+				</Card>
+
+				<Card>
+					<CardHeader className="pb-3">
+						<CardTitle className="text-sm font-medium flex items-center gap-2">
+							<ShieldAlert className="size-4 text-amber-600" />
+							Awaiting Approval
+						</CardTitle>
+					</CardHeader>
+					<CardContent>
+						<div className="text-2xl font-semibold text-amber-600">
+							{awaitingApproval.length}
+						</div>
+					</CardContent>
+				</Card>
+
 				<Card>
 					<CardHeader className="pb-3">
 						<CardTitle className="text-sm font-medium flex items-center gap-2">
 							<Cpu className="size-4 text-primary" />
-							Models Registered
+							Models
 						</CardTitle>
 					</CardHeader>
-					<CardContent className="flex flex-col gap-2">
+					<CardContent>
 						<div className="text-2xl font-semibold">
 							{modelsLoading ? "—" : models.length}
-						</div>
-						<div className="text-xs text-muted-foreground">
-							Chat: {chatModels.length} · Embedding: {embeddingModels.length}
 						</div>
 					</CardContent>
 				</Card>
@@ -49,63 +188,450 @@ export function MonitoringPage() {
 					<CardHeader className="pb-3">
 						<CardTitle className="text-sm font-medium flex items-center gap-2">
 							<KeyRound className="size-4 text-primary" />
-							API Keys
+							Secrets
 						</CardTitle>
 					</CardHeader>
-					<CardContent className="flex flex-col gap-2">
+					<CardContent>
 						<div className="text-2xl font-semibold">
 							{secretsLoading ? "—" : secrets.length}
 						</div>
-						<div className="text-xs text-muted-foreground">
-							Encrypted at rest, never returned by the API.
-						</div>
-					</CardContent>
-				</Card>
-
-				<Card>
-					<CardHeader className="pb-3">
-						<CardTitle className="text-sm font-medium flex items-center gap-2">
-							<Monitor className="size-4 text-primary" />
-							LLM Providers
-						</CardTitle>
-					</CardHeader>
-					<CardContent className="flex flex-wrap gap-2">
-						{providers.length === 0 ? (
-							<span className="text-xs text-muted-foreground">
-								No providers configured yet.
-							</span>
-						) : (
-							providers.map((provider) => (
-								<Badge key={provider} variant="outline" className="capitalize">
-									{provider}
-								</Badge>
-							))
-						)}
 					</CardContent>
 				</Card>
 			</div>
 
+			{/* HITL Approval Queue */}
+			{awaitingApproval.length > 0 && (
+				<Card className="border-amber-300 bg-amber-50/30">
+					<CardHeader>
+						<CardTitle className="text-sm flex items-center gap-2">
+							<ShieldAlert className="size-4 text-amber-600" />
+							Approval Queue ({awaitingApproval.length})
+						</CardTitle>
+						<CardDescription>
+							These runs are paused, waiting for human approval before
+							executing a tool call.
+						</CardDescription>
+					</CardHeader>
+					<CardContent className="flex flex-col gap-2">
+						{awaitingApproval.map((run) => (
+							<div
+								key={run.id}
+								className="flex items-center justify-between rounded-md border bg-background p-3 cursor-pointer hover:bg-muted/50"
+								onClick={() => setSelectedRunId(run.id)}
+								onKeyDown={(e) => {
+									if (e.key === "Enter") setSelectedRunId(run.id);
+								}}
+							>
+								<div>
+									<p className="text-sm font-medium">
+										{agentMap.get(run.agent_id) ?? run.agent_id}
+									</p>
+									<p className="text-xs text-muted-foreground font-mono">
+										{run.id}
+									</p>
+								</div>
+								{statusBadge(run.status as RunStatus)}
+							</div>
+						))}
+					</CardContent>
+				</Card>
+			)}
+
+			{/* Runs list */}
+			<Card>
+				<CardHeader>
+					<CardTitle className="text-base flex items-center gap-2">
+						<Monitor className="size-4 text-primary" />
+						Recent Runs
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					{runsLoading ? (
+						<div className="flex items-center justify-center py-8">
+							<Loader2 className="size-5 animate-spin text-muted-foreground" />
+						</div>
+					) : runs.length === 0 ? (
+						<p className="text-sm text-muted-foreground text-center py-8">
+							No runs yet. Create a run via POST /api/agents/:id/runs.
+						</p>
+					) : (
+						<div className="flex flex-col gap-2">
+							{runs.map((run) => (
+								<div
+									key={run.id}
+									className="flex items-center justify-between rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
+									onClick={() => setSelectedRunId(run.id)}
+									onKeyDown={(e) => {
+										if (e.key === "Enter") setSelectedRunId(run.id);
+									}}
+								>
+									<div className="flex items-center gap-4">
+										<div>
+											<p className="text-sm font-medium">
+												{agentMap.get(run.agent_id) ?? run.agent_id}
+											</p>
+											<p className="text-xs text-muted-foreground font-mono">
+												{run.id}
+											</p>
+										</div>
+									</div>
+									<div className="flex items-center gap-3">
+										{statusBadge(run.status as RunStatus)}
+										<span className="text-xs text-muted-foreground">
+											{formatTime(run.created_at)}
+										</span>
+										<Button
+											variant="ghost"
+											size="icon"
+											className="size-7"
+											onClick={(e) => {
+												e.stopPropagation();
+												deleteRun(run.id);
+											}}
+										>
+											<Trash2 className="size-3.5" />
+										</Button>
+									</div>
+								</div>
+							))}
+						</div>
+					)}
+				</CardContent>
+			</Card>
+
+			{/* Provider info */}
 			<Card>
 				<CardHeader>
 					<CardTitle className="text-base flex items-center gap-2">
 						<ShieldCheck className="size-4 text-primary" />
-						LLM Integration Overview
+						LLM Providers
 					</CardTitle>
 				</CardHeader>
-				<CardContent className="text-sm text-muted-foreground leading-relaxed">
-					<p>
-						Pocket Agents uses TanStack AI adapters internally. Models map to
-						providers, secrets supply API keys, and each request is executed by the
-						agent engine.
-					</p>
-					<Separator className="my-3" />
-					<p>
-						To verify connectivity, create a model + API key in Settings and run
-						a quick chat from the Chat page. Tool calls and run timelines will appear
-						here once durable runs are enabled.
-					</p>
+				<CardContent className="flex flex-wrap gap-2">
+					{providers.length === 0 ? (
+						<span className="text-xs text-muted-foreground">
+							No providers configured yet.
+						</span>
+					) : (
+						providers.map((provider) => (
+							<Badge key={provider} variant="outline" className="capitalize">
+								{provider}
+							</Badge>
+						))
+					)}
 				</CardContent>
 			</Card>
+		</div>
+	);
+}
+
+// ── Run Detail View ─────────────────────────────────────────
+
+function RunDetailView({
+	runId,
+	agentMap,
+	onBack,
+}: {
+	runId: string;
+	agentMap: Map<string, string>;
+	onBack: () => void;
+}) {
+	const { runs } = useRuns();
+	const run = runs.find((r) => r.id === runId) ?? null;
+	const { events, loading: eventsLoading } = useRunEvents(runId);
+	const { approve, loading: approving } = useApproveRun();
+	const { reject, loading: rejecting } = useRejectRun();
+
+	const [payloadEdit, setPayloadEdit] = useState("");
+	const [rejectReason, setRejectReason] = useState("");
+
+	if (!run) {
+		return (
+			<div className="text-center py-20">
+				<p className="text-muted-foreground">Run not found.</p>
+				<Button variant="link" onClick={onBack}>
+					Back to monitoring
+				</Button>
+			</div>
+		);
+	}
+
+	const isAwaiting = run.status === "awaiting_approval";
+	const pendingCall = run.pending_tool_call_json
+		? JSON.parse(run.pending_tool_call_json)
+		: null;
+
+	const handleApprove = async () => {
+		let payload: Record<string, unknown> | undefined;
+		if (payloadEdit.trim()) {
+			try {
+				payload = JSON.parse(payloadEdit);
+			} catch {
+				return;
+			}
+		}
+		await approve(runId, payload);
+	};
+
+	return (
+		<div className="flex flex-col gap-6">
+			{/* Header */}
+			<div className="flex items-center gap-3">
+				<Button variant="ghost" size="icon" onClick={onBack}>
+					<ArrowLeft className="size-4" />
+				</Button>
+				<div>
+					<h1 className="text-xl font-bold">
+						{agentMap.get(run.agent_id) ?? "Run"} — {run.id}
+					</h1>
+					<div className="flex items-center gap-2 mt-1">
+						{statusBadge(run.status as RunStatus)}
+						<span className="text-xs text-muted-foreground">
+							Created {formatTime(run.created_at)}
+						</span>
+					</div>
+				</div>
+			</div>
+
+			<Tabs defaultValue={isAwaiting ? "approval" : "timeline"}>
+				<TabsList>
+					{isAwaiting && (
+						<TabsTrigger value="approval">
+							<ShieldAlert className="size-3.5 mr-1.5" />
+							Approval
+						</TabsTrigger>
+					)}
+					<TabsTrigger value="timeline">
+						<Clock className="size-3.5 mr-1.5" />
+						Timeline
+					</TabsTrigger>
+					<TabsTrigger value="details">
+						<Cpu className="size-3.5 mr-1.5" />
+						Details
+					</TabsTrigger>
+				</TabsList>
+
+				{/* Approval tab */}
+				{isAwaiting && (
+					<TabsContent value="approval" className="mt-4">
+						<Card className="border-amber-300">
+							<CardHeader>
+								<CardTitle className="text-sm flex items-center gap-2">
+									<ShieldAlert className="size-4 text-amber-600" />
+									Pending Tool Call
+								</CardTitle>
+								<CardDescription>
+									Review and approve/reject this tool call. You can edit the
+									payload to fix hallucinations.
+								</CardDescription>
+							</CardHeader>
+							<CardContent className="flex flex-col gap-4">
+								{pendingCall && (
+									<div>
+										<p className="text-sm font-medium mb-1">
+											Tool: {pendingCall.name ?? "unknown"}
+										</p>
+										<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-48">
+											{JSON.stringify(
+												pendingCall.arguments ?? pendingCall,
+												null,
+												2,
+											)}
+										</pre>
+									</div>
+								)}
+
+								<div className="flex flex-col gap-2">
+									<label
+										className="text-sm font-medium"
+										htmlFor="payload-edit"
+									>
+										Override Payload (optional JSON)
+									</label>
+									<Textarea
+										id="payload-edit"
+										className="font-mono text-xs min-h-20"
+										value={payloadEdit}
+										onChange={(e) => setPayloadEdit(e.target.value)}
+										placeholder='{"key": "fixed_value"}'
+										spellCheck={false}
+									/>
+								</div>
+
+								<div className="flex flex-col gap-2">
+									<label
+										className="text-sm font-medium"
+										htmlFor="reject-reason"
+									>
+										Rejection Reason (optional)
+									</label>
+									<Textarea
+										id="reject-reason"
+										className="text-sm min-h-12"
+										value={rejectReason}
+										onChange={(e) => setRejectReason(e.target.value)}
+										placeholder="Reason for rejection"
+									/>
+								</div>
+
+								<div className="flex gap-3">
+									<Button
+										onClick={handleApprove}
+										disabled={approving || rejecting}
+										className="bg-emerald-600 hover:bg-emerald-700"
+									>
+										{approving ? (
+											<Loader2 className="size-4 animate-spin" />
+										) : (
+											<CheckCircle2 className="size-4" />
+										)}
+										Approve
+									</Button>
+									<Button
+										variant="destructive"
+										onClick={() =>
+											reject(runId, rejectReason || undefined)
+										}
+										disabled={approving || rejecting}
+									>
+										{rejecting ? (
+											<Loader2 className="size-4 animate-spin" />
+										) : (
+											<XCircle className="size-4" />
+										)}
+										Reject
+									</Button>
+								</div>
+							</CardContent>
+						</Card>
+					</TabsContent>
+				)}
+
+				{/* Timeline tab */}
+				<TabsContent value="timeline" className="mt-4">
+					<Card>
+						<CardHeader>
+							<CardTitle className="text-sm">Event Timeline</CardTitle>
+						</CardHeader>
+						<CardContent>
+							{eventsLoading ? (
+								<div className="flex items-center justify-center py-8">
+									<Loader2 className="size-5 animate-spin text-muted-foreground" />
+								</div>
+							) : events.length === 0 ? (
+								<p className="text-sm text-muted-foreground text-center py-8">
+									No events recorded for this run.
+								</p>
+							) : (
+								<div className="flex flex-col gap-3">
+									{events.map((event) => (
+										<EventEntry key={event.id} event={event} />
+									))}
+								</div>
+							)}
+						</CardContent>
+					</Card>
+				</TabsContent>
+
+				{/* Details tab */}
+				<TabsContent value="details" className="mt-4">
+					<div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+						<Card>
+							<CardHeader>
+								<CardTitle className="text-sm">Input</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-64">
+									{run.input_json
+										? JSON.stringify(
+												JSON.parse(run.input_json),
+												null,
+												2,
+											)
+										: "null"}
+								</pre>
+							</CardContent>
+						</Card>
+
+						<Card>
+							<CardHeader>
+								<CardTitle className="text-sm">Output</CardTitle>
+							</CardHeader>
+							<CardContent>
+								<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-64">
+									{run.output_json
+										? JSON.stringify(
+												JSON.parse(run.output_json),
+												null,
+												2,
+											)
+										: "null"}
+								</pre>
+							</CardContent>
+						</Card>
+					</div>
+				</TabsContent>
+			</Tabs>
+		</div>
+	);
+}
+
+// ── Event Entry ─────────────────────────────────────────────
+
+function eventIcon(type: string) {
+	switch (type) {
+		case "llm_call":
+			return <Cpu className="size-3.5 text-blue-500" />;
+		case "tool_call":
+		case "tool_result":
+			return <Play className="size-3.5 text-purple-500" />;
+		case "memory_search":
+			return <Monitor className="size-3.5 text-cyan-500" />;
+		case "approval_requested":
+			return <ShieldAlert className="size-3.5 text-amber-500" />;
+		case "approval_approved":
+			return <CheckCircle2 className="size-3.5 text-emerald-500" />;
+		case "approval_rejected":
+			return <XCircle className="size-3.5 text-red-500" />;
+		case "run_started":
+			return <Play className="size-3.5 text-blue-500" />;
+		case "run_completed":
+			return <CheckCircle2 className="size-3.5 text-emerald-500" />;
+		case "run_failed":
+			return <XCircle className="size-3.5 text-red-500" />;
+		default:
+			return <Clock className="size-3.5 text-muted-foreground" />;
+	}
+}
+
+function EventEntry({ event }: { event: EventRow }) {
+	const [expanded, setExpanded] = useState(false);
+	const payload = event.payload_json
+		? JSON.parse(event.payload_json)
+		: null;
+
+	return (
+		<div
+			className="flex gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
+			onClick={() => setExpanded(!expanded)}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") setExpanded(!expanded);
+			}}
+		>
+			<div className="mt-0.5">{eventIcon(event.type)}</div>
+			<div className="flex-1 min-w-0">
+				<div className="flex items-center justify-between">
+					<p className="text-sm font-medium">{event.type}</p>
+					<span className="text-xs text-muted-foreground">
+						{formatTime(event.created_at)}
+					</span>
+				</div>
+				{expanded && payload && (
+					<pre className="text-xs font-mono bg-muted p-2 rounded mt-2 overflow-auto max-h-48">
+						{JSON.stringify(payload, null, 2)}
+					</pre>
+				)}
+			</div>
 		</div>
 	);
 }

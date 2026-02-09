@@ -118,6 +118,28 @@ export async function initDb(dataDir: string): Promise<Client> {
 				tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
 				PRIMARY KEY (agent_id, tool_id)
 			)`,
+			`CREATE TABLE IF NOT EXISTS runs (
+				id TEXT PRIMARY KEY,
+				agent_id TEXT NOT NULL REFERENCES agents(id),
+				input_json TEXT NOT NULL,
+				output_json TEXT,
+				status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'waiting', 'awaiting_approval', 'completed', 'failed')),
+				pending_tool_call_json TEXT,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)`,
+			`CREATE TABLE IF NOT EXISTS run_callbacks (
+				id TEXT PRIMARY KEY,
+				run_id TEXT NOT NULL REFERENCES runs(id),
+				callback_url TEXT NOT NULL,
+				include_full_timeline INTEGER DEFAULT 0,
+				retry_count INTEGER DEFAULT 0,
+				retry_max INTEGER DEFAULT 3,
+				status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
+				error_message TEXT,
+				created_at INTEGER NOT NULL,
+				completed_at INTEGER
+			)`,
 		],
 		"write",
 	);

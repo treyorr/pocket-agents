@@ -11,6 +11,7 @@
 		"typecheck": "bunx tsc --noEmit"
 	},
 	"dependencies": {
+		"@libsql/client": "^0.15.0",
 		"@tanstack/ai": "latest",
 		"@tanstack/ai-anthropic": "latest",
 		"@tanstack/ai-gemini": "latest",
@@ -22,7 +23,6 @@
 		"clsx": "^2.1.1",
 		"lucide-react": "^0.563.0",
 		"radix-ui": "^1.4.3",
-		"@libsql/client": "^0.15.0",
 		"tailwind-merge": "^3.4.0"
 	},
 	"devDependencies": {
