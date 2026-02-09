@@ -12,15 +12,13 @@ import type { CreateModelInput, ModelRow } from "../shared/types";
 // ── Service ─────────────────────────────────────────────────
 
 export const ModelService = {
-  create(data: CreateModelInput): ModelRow {
+  async create(data: CreateModelInput): Promise<ModelRow> {
     const id = `model_${randomUUID()}`;
-    return db
-      .prepare(
-        `INSERT INTO models (id, name, provider, type, secret_id, config_json, created_at)
+    const result = await db.execute({
+      sql: `INSERT INTO models (id, name, provider, type, secret_id, config_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
-      )
-      .get(
+      args: [
         id,
         data.name,
         data.provider,
@@ -28,23 +26,31 @@ export const ModelService = {
         data.secret_id || null,
         data.config ? JSON.stringify(data.config) : null,
         Date.now(),
-      ) as ModelRow;
+      ],
+    });
+    return result.rows[0] as unknown as ModelRow;
   },
 
-  list(): ModelRow[] {
-    return db
-      .prepare("SELECT * FROM models ORDER BY created_at DESC")
-      .all() as ModelRow[];
-  },
-
-  getById(id: string): ModelRow | null {
-    return (
-      (db.prepare("SELECT * FROM models WHERE id = ?").get(id) as ModelRow) ??
-      null
+  async list(): Promise<ModelRow[]> {
+    const result = await db.execute(
+      "SELECT * FROM models ORDER BY created_at DESC",
     );
+    return result.rows as unknown as ModelRow[];
   },
 
-  deleteById(id: string): boolean {
-    return db.prepare("DELETE FROM models WHERE id = ?").run(id).changes > 0;
+  async getById(id: string): Promise<ModelRow | null> {
+    const result = await db.execute({
+      sql: "SELECT * FROM models WHERE id = ?",
+      args: [id],
+    });
+    return (result.rows[0] as unknown as ModelRow) ?? null;
+  },
+
+  async deleteById(id: string): Promise<boolean> {
+    const result = await db.execute({
+      sql: "DELETE FROM models WHERE id = ?",
+      args: [id],
+    });
+    return result.rowsAffected > 0;
   },
 };

@@ -30,7 +30,7 @@ export async function chat(
 	logger.debug("Chat request received", { agentId: params.id });
 
 	// 1. Resolve agent
-	const agent = AgentService.getById(params.id);
+	const agent = await AgentService.getById(params.id);
 	if (!agent) {
 		logger.warn("Chat failed: agent not found", { agentId: params.id });
 		return Response.json({ error: "Agent not found" }, { status: 404 });
@@ -53,7 +53,7 @@ export async function chat(
 	}
 
 	// 3. Resolve model
-	const model = ModelService.getById(agent.chat_model_id);
+	const model = await ModelService.getById(agent.chat_model_id);
 	if (!model) {
 		logger.error("Chat failed: agent's model not found", {
 			agentId: params.id,
@@ -68,7 +68,7 @@ export async function chat(
 	// 4. Resolve API key from model's linked secret
 	let apiKey: string | undefined;
 	if (model.secret_id) {
-		apiKey = SecretService.getDecryptedValue(model.secret_id) ?? undefined;
+		apiKey = (await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
 	}
 	const envKey = resolveProviderEnvKey(model.provider);
 	const hasEnvKey = envKey ? Boolean(process.env[envKey]) : false;

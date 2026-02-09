@@ -42,7 +42,8 @@ wget pocket-agents
 ```
 Runtime: Bun + TypeScript (single binary via `bun build --compile`)
 Server: Bun.serve() with Bun's fullstack dev server (auto-reload on file changes)
-DB: bun:sqlite + sqlite-vec (embedded vectors)
+DB: @libsql/client (local SQLite file mode via libSQL, async API)
+Vector Search: JS-side cosine similarity (embeddings stored as BLOBs)
 Agent Engine: TanStack AI (provider adapters), runtime-owned tool calling
 UI: React SPA (TypeScript), bundled as static assets in executable
 UI Routing: TanStack Router (client-side)
@@ -54,6 +55,7 @@ Packaging: Bun's native executable bundler — all assets (HTML, CSS, JS) embed 
 **Key Constraints**:
 - Everything bundles into **one executable** (no external services for v1)
 - **Bun.serve() is exclusive** — native HTTP, Bun's fullstack dev server for HMR
+- **@libsql/client** in local file mode (`file:` URL) — fully async DB API, no native addon hassle
 - **No application framework** (Elysia removed per v1 scope) — pure Bun.serve route handlers
 - **React client-side only** — no SSR, TanStack Router for navigation
 - **shadcn/ui** for component library
@@ -177,8 +179,12 @@ files (
   created_at INTEGER NOT NULL
 );
 
--- Vectors (sqlite-vec)
-memory_vectors USING vec0(embedding float[1536]);
+-- Vectors (BLOB storage, JS-side cosine similarity)
+memory_vectors (
+  rowid INTEGER PRIMARY KEY,
+  memory_item_id INTEGER NOT NULL REFERENCES memory_items(id),
+  embedding BLOB NOT NULL           -- Float32Array serialised to BLOB
+);
 
 -- API Keys (PocketBase-Style Admin/Client Roles)
 api_keys (
@@ -347,7 +353,8 @@ POST /api/collections/:id/search
 } → { results: [{ content, score, metadata }] }
 
 Note: Embeds the query using the collection's embedding model,
-then performs sqlite-vec MATCH. Returned scores are cosine similarity.
+then performs JS-side cosine similarity over stored BLOB vectors.
+Returned scores are cosine similarity (0.0–1.0).
 ```
 
 ### 4.7 Run Approvals (Human-in-the-Loop with Payload Editing)
@@ -433,7 +440,7 @@ Production (--admin-key set):
 
 | Name | Description | Parameters | Implementation |
 |------|-------------|------------|-----------------|
-| `search_memory` | Search knowledge collection by embedding | `{collectionId, query, k}` | `memory_vectors MATCH` + similarity scores |
+| `search_memory` | Search knowledge collection by embedding | `{collectionId, query, k}` | JS-side cosine similarity over BLOB vectors |
 | `list_collections` | List all memory collections | `{}` | Query `collections` table |
 | `list_files` | List uploaded files in a collection | `{collectionId?}` | Query `files` table |
 | `list_tools` | List tools attached to an agent | `{agentId?}` | Query `agent_tools` table |
@@ -455,13 +462,13 @@ Quick links: Agents | Runs | Tools | Memory | Models
 **Models list**: name, provider, type (chat/embedding), usage count  
 **Secrets list**: name (masked), description, last used
 
-### 6.3 Agents (List + Detail)
-**List**: name, chat model, memory collection, runs 24h, error rate  
-**Detail tabs**:
-- Overview (models, config, metrics)
-- Recent runs → timeline
-- Tools (attach/detach)
-- Memory collection used
+### 6.3 Agents (List + Detail with Inline Chat)
+**List**: name, chat model, model provider badge, description, create drawer  
+**Detail** (HuggingFace-style tabs):
+- **Chat** (default tab) — ephemeral inline conversation, messages not persisted
+- **Overview** — model card, configuration (temperature, max_tokens, top_p), system prompt, activity status, timestamps
+- Recent runs → timeline (Milestone 3)
+- Tools (attach/detach) (Milestone 3)
 
 ### 6.4 Runs (List + Timeline)
 **Filters**: agent, status, date  
@@ -489,19 +496,20 @@ Quick links: Agents | Runs | Tools | Memory | Models
 - Shows raw JSON response, duration, HTTP status
 - Works for all tool types (http, local_script, internal)
 
-### 6.6 Memory (Collections + Documents)
-**Collections**: name, embedding model, item count, agents using  
-**Collection detail**: drag-and-drop upload zone, document list, ingestion status  
-**RAG Search Tester** (per-collection tab):
-- Query input → POST `/api/collections/:id/search`
-- Returns top-k chunks with **similarity scores** (0.0–1.0)
-- Helps users validate retrieval quality *before* wiring to an agent
+### 6.6 Knowledge (Collections + Documents + RAG Tester) ✅
+**Sidebar nav**: Agents → Knowledge → Tools → Monitoring → Settings  
+**Collections grid**: name, embedding model badge, dimension badge, chunk count, create + delete  
+**Collection detail** (two tabs):
+- **Documents tab** — drag-and-drop upload zone, file list with ingestion status (pending/processing/completed/failed), chunk counts
+- **RAG Search Tester tab** — query input + top-k selector (3/5/10/20), result cards with similarity score badges (color-coded), metadata display
 
-### 6.7 Additional Console Pages (Current UI)
-- Chat (ephemeral agent chat UI)
-- Knowledge (collection-centric view)
-- Monitoring (system status + recent activity)
-- Settings (runtime configuration, embedding engine selector, API key management)
+Helps users validate retrieval quality *before* wiring to an agent.
+
+### 6.7 Other Console Pages
+- Monitoring (system status: model/secret/provider counts, LLM integration overview)
+- Settings (Secrets CRUD + Models CRUD with chat/embedding type support)
+- Dashboard (stub — stats to come with Runs in Milestone 3)
+- Tools (stub — built in Milestone 3)
 
 ***
 

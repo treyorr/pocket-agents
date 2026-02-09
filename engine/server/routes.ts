@@ -40,8 +40,8 @@ export const routes = {
 
   // ── Models ──────────────────────────────────────────────
   "/api/models": {
-    GET() {
-      const models = ModelService.list();
+    async GET() {
+      const models = await ModelService.list();
       logger.debug("Listed models", { count: models.length });
       return Response.json(models);
     },
@@ -63,7 +63,7 @@ export const routes = {
       }
 
       try {
-        const model = ModelService.create({
+        const model = await ModelService.create({
           name: body.name,
           provider: body.provider,
           type: body.type,
@@ -86,7 +86,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      if (!ModelService.deleteById(id)) {
+      if (!(await ModelService.deleteById(id))) {
         return Response.json({ error: "Model not found" }, { status: 404 });
       }
       logger.info("Model deleted", { id });
@@ -96,8 +96,8 @@ export const routes = {
 
   // ── Secrets ─────────────────────────────────────────────
   "/api/secrets": {
-    GET() {
-      const secrets = SecretService.list();
+    async GET() {
+      const secrets = await SecretService.list();
       logger.debug("Listed secrets", { count: secrets.length });
       return Response.json(secrets);
     },
@@ -116,7 +116,7 @@ export const routes = {
       }
 
       try {
-        const secret = SecretService.create({
+        const secret = await SecretService.create({
           name: body.name,
           value: body.value,
           description: body.description,
@@ -137,7 +137,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      if (!SecretService.deleteById(id)) {
+      if (!(await SecretService.deleteById(id))) {
         return Response.json({ error: "Secret not found" }, { status: 404 });
       }
       logger.info("Secret deleted", { id });
@@ -147,8 +147,8 @@ export const routes = {
 
   // ── Agents ──────────────────────────────────────────────
   "/api/agents": {
-    GET() {
-      const agents = AgentService.list();
+    async GET() {
+      const agents = await AgentService.list();
       logger.debug("Listed agents", { count: agents.length });
       return Response.json(agents);
     },
@@ -166,13 +166,13 @@ export const routes = {
         return Response.json({ error: "chat_model_id is required" }, { status: 400 });
       }
 
-      const model = ModelService.getById(body.chat_model_id);
+      const model = await ModelService.getById(body.chat_model_id);
       if (!model) {
         return Response.json({ error: `Model not found: ${body.chat_model_id}` }, { status: 400 });
       }
 
       try {
-        const agent = AgentService.create({
+        const agent = await AgentService.create({
           name: body.name,
           description: body.description,
           chat_model_id: body.chat_model_id,
@@ -190,9 +190,9 @@ export const routes = {
   },
 
   "/api/agents/:id": {
-    GET(req: Request) {
+    async GET(req: Request) {
       const { id } = (req as any).params;
-      const agent = AgentService.getById(id);
+      const agent = await AgentService.getById(id);
       if (!agent) {
         return Response.json({ error: "Agent not found" }, { status: 404 });
       }
@@ -207,14 +207,14 @@ export const routes = {
       const body = await req.json();
 
       if (body.chat_model_id) {
-        const model = ModelService.getById(body.chat_model_id);
+        const model = await ModelService.getById(body.chat_model_id);
         if (!model) {
           return Response.json({ error: `Model not found: ${body.chat_model_id}` }, { status: 400 });
         }
       }
 
       try {
-        const agent = AgentService.update(id, {
+        const agent = await AgentService.update(id, {
           name: body.name,
           description: body.description,
           chat_model_id: body.chat_model_id,
@@ -238,7 +238,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      if (!AgentService.deleteById(id)) {
+      if (!(await AgentService.deleteById(id))) {
         return Response.json({ error: "Agent not found" }, { status: 404 });
       }
       logger.info("Agent deleted", { id });
@@ -263,7 +263,7 @@ export const routes = {
       const auth = await requireAdmin(req);
       if (auth instanceof Response) return auth;
 
-      const keys = KeyService.list();
+      const keys = await KeyService.list();
       logger.debug("Listed API keys", { count: keys.length });
       return Response.json(keys);
     },
@@ -314,7 +314,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      const key = KeyService.getById(id);
+      const key = await KeyService.getById(id);
       if (!key) {
         return Response.json({ error: "API key not found" }, { status: 404 });
       }
@@ -326,7 +326,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      if (!KeyService.revoke(id)) {
+      if (!(await KeyService.revoke(id))) {
         return Response.json({ error: "API key not found" }, { status: 404 });
       }
       logger.info("API key revoked", { id });
@@ -336,8 +336,8 @@ export const routes = {
 
   // ── Collections (Knowledge Bases) ─────────────────────────
   "/api/collections": {
-    GET() {
-      const collections = CollectionService.list();
+    async GET() {
+      const collections = await CollectionService.list();
       logger.debug("Listed collections", { count: collections.length });
       return Response.json(collections);
     },
@@ -355,7 +355,7 @@ export const routes = {
         return Response.json({ error: "embedding_model_id is required" }, { status: 400 });
       }
 
-      const model = ModelService.getById(body.embedding_model_id);
+      const model = await ModelService.getById(body.embedding_model_id);
       if (!model) {
         return Response.json(
           { error: `Embedding model not found: ${body.embedding_model_id}` },
@@ -371,7 +371,7 @@ export const routes = {
 
       try {
         const dimensions = getEmbeddingDimensions(model.name);
-        const collection = CollectionService.create(
+        const collection = await CollectionService.create(
           {
             name: body.name,
             description: body.description,
@@ -390,9 +390,9 @@ export const routes = {
   },
 
   "/api/collections/:id": {
-    GET(req: Request) {
+    async GET(req: Request) {
       const { id } = (req as any).params;
-      const collection = CollectionService.getById(id);
+      const collection = await CollectionService.getById(id);
       if (!collection) {
         return Response.json({ error: "Collection not found" }, { status: 404 });
       }
@@ -404,7 +404,7 @@ export const routes = {
       if (auth instanceof Response) return auth;
 
       const { id } = (req as any).params;
-      if (!CollectionService.deleteById(id)) {
+      if (!(await CollectionService.deleteById(id))) {
         return Response.json({ error: "Collection not found" }, { status: 404 });
       }
       logger.info("Collection deleted", { id });
@@ -414,15 +414,15 @@ export const routes = {
 
   // ── Collection Documents ──────────────────────────────────
   "/api/collections/:id/documents": {
-    GET(req: Request) {
+    async GET(req: Request) {
       const { id } = (req as any).params;
-      const collection = CollectionService.getById(id);
+      const collection = await CollectionService.getById(id);
       if (!collection) {
         return Response.json({ error: "Collection not found" }, { status: 404 });
       }
 
-      const files = CollectionService.listFiles(id);
-      const items = CollectionService.listItems(id);
+      const files = await CollectionService.listFiles(id);
+      const items = await CollectionService.listItems(id);
       return Response.json({ files, items });
     },
   },
@@ -431,7 +431,7 @@ export const routes = {
   "/api/collections/:id/search": {
     async POST(req: Request) {
       const { id } = (req as any).params;
-      const collection = CollectionService.getById(id);
+      const collection = await CollectionService.getById(id);
       if (!collection) {
         return Response.json({ error: "Collection not found" }, { status: 404 });
       }
@@ -452,7 +452,7 @@ export const routes = {
         }
 
         // Vector similarity search
-        const results = CollectionService.search(id, queryEmbedding, k);
+        const results = await CollectionService.search(id, queryEmbedding, k);
         return Response.json({ results });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);
@@ -479,7 +479,7 @@ export const routes = {
         return Response.json({ error: "collection_id is required" }, { status: 400 });
       }
 
-      const collection = CollectionService.getById(collectionId);
+      const collection = await CollectionService.getById(collectionId);
       if (!collection) {
         return Response.json(
           { error: `Collection not found: ${collectionId}` },
@@ -498,10 +498,11 @@ export const routes = {
         await Bun.write(storagePath, file);
 
         // Insert file record
-        db.prepare(
-          `INSERT INTO files (id, filename, mime_type, collection_id, storage_path, created_at)
+        await db.execute({
+          sql: `INSERT INTO files (id, filename, mime_type, collection_id, storage_path, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
-        ).run(fileId, file.name, file.type || "application/octet-stream", collectionId, storagePath, Date.now());
+          args: [fileId, file.name, file.type || "application/octet-stream", collectionId, storagePath, Date.now()],
+        });
 
         logger.info("File uploaded", { fileId, filename: file.name, collectionId });
 
@@ -513,7 +514,8 @@ export const routes = {
           });
         });
 
-        const fileRow = db.prepare("SELECT * FROM files WHERE id = ?").get(fileId) as FileRow;
+        const fileResult = await db.execute({ sql: "SELECT * FROM files WHERE id = ?", args: [fileId] });
+        const fileRow = fileResult.rows[0] as unknown as FileRow;
         return Response.json(fileRow, { status: 201 });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

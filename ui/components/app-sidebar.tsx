@@ -5,8 +5,6 @@ import {
 	Activity,
 	BookOpen,
 	Bot,
-	Brain,
-	MessageSquare,
 	Settings2,
 	Wrench,
 } from "lucide-react";
@@ -29,16 +27,6 @@ const data = {
 			title: "Agents",
 			url: "/agents",
 			icon: Bot,
-		},
-		{
-			title: "Chat",
-			url: "/chat",
-			icon: MessageSquare,
-		},
-		{
-			title: "Memory",
-			url: "/memory",
-			icon: Brain,
 		},
 		{
 			title: "Knowledge",

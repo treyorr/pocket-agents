@@ -1,6 +1,8 @@
 /**
  * AgentDetailPage — shows full details for a single agent.
  * Reached via /agents/:agentId.
+ *
+ * Tabs: Overview | Chat (HuggingFace-style inline chat per agent)
  */
 
 import { Link, useNavigate, useParams } from "@tanstack/react-router";
@@ -9,13 +11,20 @@ import {
 	Bot,
 	Clock,
 	Cpu,
+	KeyRound,
+	Loader2,
 	MessageSquare,
 	Pencil,
+	Send,
 	Settings2,
 	Trash2,
 } from "lucide-react";
-import { useMemo, useState } from "react";
-import type { AgentConfig } from "../../engine/shared/types";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type {
+	AgentConfig,
+	ChatMessage,
+	ChatResponse,
+} from "../../engine/shared/types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -25,10 +34,13 @@ import {
 	CardHeader,
 	CardTitle,
 } from "../components/ui/card";
+import { ScrollArea } from "../components/ui/scroll-area";
 import { Separator } from "../components/ui/separator";
 import { Skeleton } from "../components/ui/skeleton";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
 import { useAgent, useDeleteAgent } from "../hooks/use-agents";
 import { useModels } from "../hooks/use-models";
+import { apiPost } from "../lib/api";
 
 /** Format a unix-ms timestamp to locale date string */
 function formatDate(ms: number): string {
@@ -70,7 +82,6 @@ export function AgentDetailPage() {
 		if (!agent) return;
 		const ok = await remove(agent.id);
 		if (ok) {
-			// Navigate back to agents list
 			await navigate({ to: "/agents" });
 		}
 	};
@@ -103,6 +114,9 @@ export function AgentDetailPage() {
 		);
 	}
 
+	const requiresKey = model?.provider !== "ollama";
+	const missingKey = Boolean(requiresKey && model && !model.secret_id);
+
 	return (
 		<div className="flex flex-col gap-6">
 			{/* Back link + header */}
@@ -129,6 +143,11 @@ export function AgentDetailPage() {
 				</div>
 
 				<div className="flex items-center gap-2">
+					{model && (
+						<Badge variant="outline" className="text-xs capitalize">
+							{model.provider} / {model.name}
+						</Badge>
+					)}
 					<Button variant="outline" size="sm" disabled>
 						<Pencil className="size-3.5" />
 						Edit
@@ -155,113 +174,340 @@ export function AgentDetailPage() {
 				</div>
 			</div>
 
-			{/* Info cards */}
-			<div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-				{/* Model Card */}
-				<Card>
-					<CardHeader>
-						<CardTitle className="flex items-center gap-2 text-sm">
-							<Cpu className="size-4" />
-							Chat Model
-						</CardTitle>
-					</CardHeader>
-					<CardContent>
-						{model ? (
-							<div className="flex flex-col gap-2">
-								<p className="font-medium">{model.name}</p>
-								<Badge variant="outline" className="w-fit capitalize">
-									{model.provider}
-								</Badge>
-							</div>
-						) : (
-							<p className="text-sm text-muted-foreground">
-								Model not found (may have been deleted)
-							</p>
+			{/* Tabs: Overview + Chat */}
+			<Tabs defaultValue="chat" className="w-full">
+				<TabsList>
+					<TabsTrigger value="chat">
+						<MessageSquare className="size-3.5 mr-1.5" />
+						Chat
+					</TabsTrigger>
+					<TabsTrigger value="overview">
+						<Settings2 className="size-3.5 mr-1.5" />
+						Overview
+					</TabsTrigger>
+				</TabsList>
+
+				{/* ── Chat Tab ──────────────────────────────────── */}
+				<TabsContent value="chat" className="mt-4">
+					<AgentChatTab
+						agentId={agent.id}
+						agentName={agent.name}
+						missingKey={missingKey}
+					/>
+				</TabsContent>
+
+				{/* ── Overview Tab ──────────────────────────────── */}
+				<TabsContent value="overview" className="mt-4">
+					<div className="flex flex-col gap-6">
+						{/* Info cards */}
+						<div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
+							<Card>
+								<CardHeader>
+									<CardTitle className="flex items-center gap-2 text-sm">
+										<Cpu className="size-4" />
+										Chat Model
+									</CardTitle>
+								</CardHeader>
+								<CardContent>
+									{model ? (
+										<div className="flex flex-col gap-2">
+											<p className="font-medium">{model.name}</p>
+											<Badge variant="outline" className="w-fit capitalize">
+												{model.provider}
+											</Badge>
+										</div>
+									) : (
+										<p className="text-sm text-muted-foreground">
+											Model not found (may have been deleted)
+										</p>
+									)}
+								</CardContent>
+							</Card>
+
+							<Card>
+								<CardHeader>
+									<CardTitle className="flex items-center gap-2 text-sm">
+										<Settings2 className="size-4" />
+										Configuration
+									</CardTitle>
+								</CardHeader>
+								<CardContent>
+									<div className="flex flex-col gap-2 text-sm">
+										<div className="flex justify-between">
+											<span className="text-muted-foreground">Temperature</span>
+											<span className="font-mono">
+												{config.temperature ?? 0.7}
+											</span>
+										</div>
+										<div className="flex justify-between">
+											<span className="text-muted-foreground">Max Tokens</span>
+											<span className="font-mono">
+												{config.max_tokens ?? "Default"}
+											</span>
+										</div>
+										<div className="flex justify-between">
+											<span className="text-muted-foreground">Top P</span>
+											<span className="font-mono">{config.top_p ?? 1}</span>
+										</div>
+									</div>
+								</CardContent>
+							</Card>
+
+							<Card>
+								<CardHeader>
+									<CardTitle className="flex items-center gap-2 text-sm">
+										<MessageSquare className="size-4" />
+										Activity
+									</CardTitle>
+								</CardHeader>
+								<CardContent>
+									<div className="flex flex-col gap-2 text-sm">
+										<div className="flex items-center gap-2">
+											<div className="size-2 rounded-full bg-emerald-500" />
+											<span className="font-medium">Ready</span>
+										</div>
+										<p className="text-muted-foreground text-xs">
+											Runs and event timeline coming soon.
+										</p>
+									</div>
+								</CardContent>
+							</Card>
+						</div>
+
+						{/* System Prompt */}
+						{config.system_prompt && (
+							<Card>
+								<CardHeader>
+									<CardTitle className="text-sm">System Prompt</CardTitle>
+									<CardDescription>
+										The master prompt defining this agent's personality
+									</CardDescription>
+								</CardHeader>
+								<CardContent>
+									<div className="rounded-md bg-muted/50 p-4">
+										<pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed">
+											{config.system_prompt}
+										</pre>
+									</div>
+								</CardContent>
+							</Card>
 						)}
-					</CardContent>
-				</Card>
 
-				{/* Config Card */}
-				<Card>
-					<CardHeader>
-						<CardTitle className="flex items-center gap-2 text-sm">
-							<Settings2 className="size-4" />
-							Configuration
-						</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 text-sm">
-							<div className="flex justify-between">
-								<span className="text-muted-foreground">Temperature</span>
-								<span className="font-mono">{config.temperature ?? 0.7}</span>
+						{/* Timestamps */}
+						<Separator />
+						<div className="flex items-center gap-6 text-xs text-muted-foreground">
+							<div className="flex items-center gap-1.5">
+								<Clock className="size-3" />
+								Created {formatDate(agent.created_at)}
 							</div>
-							<div className="flex justify-between">
-								<span className="text-muted-foreground">Max Tokens</span>
-								<span className="font-mono">
-									{config.max_tokens ?? "Default"}
-								</span>
+							<div className="flex items-center gap-1.5">
+								<Clock className="size-3" />
+								Updated {formatDate(agent.updated_at)}
 							</div>
-							<div className="flex justify-between">
-								<span className="text-muted-foreground">Top P</span>
-								<span className="font-mono">{config.top_p ?? 1}</span>
-							</div>
+							<div className="font-mono text-xs">{agent.id}</div>
 						</div>
-					</CardContent>
-				</Card>
+					</div>
+				</TabsContent>
+			</Tabs>
+		</div>
+	);
+}
 
-				{/* Status Card */}
-				<Card>
-					<CardHeader>
-						<CardTitle className="flex items-center gap-2 text-sm">
-							<MessageSquare className="size-4" />
-							Activity
-						</CardTitle>
-					</CardHeader>
-					<CardContent>
-						<div className="flex flex-col gap-2 text-sm">
-							<div className="flex items-center gap-2">
-								<div className="size-2 rounded-full bg-emerald-500" />
-								<span className="font-medium">Ready</span>
-							</div>
-							<p className="text-muted-foreground text-xs">
-								Runs and event timeline coming soon.
-							</p>
-						</div>
-					</CardContent>
-				</Card>
-			</div>
+// ── Agent Chat Tab (inline, HuggingFace-style) ─────────────
 
-			{/* System Prompt */}
-			{config.system_prompt && (
-				<Card>
-					<CardHeader>
-						<CardTitle className="text-sm">System Prompt</CardTitle>
-						<CardDescription>
-							The master prompt defining this agent's personality
-						</CardDescription>
-					</CardHeader>
-					<CardContent>
-						<div className="rounded-md bg-muted/50 p-4">
-							<pre className="whitespace-pre-wrap text-sm font-mono leading-relaxed">
-								{config.system_prompt}
-							</pre>
-						</div>
-					</CardContent>
-				</Card>
+interface DisplayMessage {
+	role: "user" | "assistant";
+	content: string;
+}
+
+function AgentChatTab({
+	agentId,
+	agentName,
+	missingKey,
+}: {
+	agentId: string;
+	agentName: string;
+	missingKey: boolean;
+}) {
+	const [messages, setMessages] = useState<DisplayMessage[]>([]);
+	const [input, setInput] = useState("");
+	const [sending, setSending] = useState(false);
+	const [error, setError] = useState<string | null>(null);
+	const messagesEndRef = useRef<HTMLDivElement>(null);
+	const inputRef = useRef<HTMLTextAreaElement>(null);
+
+	useEffect(() => {
+		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+	}, [messages]);
+
+	const handleSend = useCallback(async () => {
+		const text = input.trim();
+		if (!text || sending) return;
+
+		setInput("");
+		setError(null);
+
+		const userMsg: DisplayMessage = { role: "user", content: text };
+		setMessages((prev) => [...prev, userMsg]);
+
+		const apiMessages: ChatMessage[] = [
+			...messages.map((m) => ({
+				role: m.role as ChatMessage["role"],
+				content: m.content,
+			})),
+			{ role: "user" as const, content: text },
+		];
+
+		setSending(true);
+		try {
+			const response = await apiPost<ChatResponse>(
+				`/agents/${agentId}/chat`,
+				{ messages: apiMessages },
+			);
+			setMessages((prev) => [
+				...prev,
+				{ role: "assistant", content: response.message.content },
+			]);
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			setError(msg);
+		} finally {
+			setSending(false);
+			setTimeout(() => inputRef.current?.focus(), 50);
+		}
+	}, [input, agentId, sending, messages]);
+
+	const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+		if (e.key === "Enter" && !e.shiftKey) {
+			e.preventDefault();
+			handleSend();
+		}
+	};
+
+	return (
+		<div className="flex flex-col rounded-xl border bg-card" style={{ height: "calc(100vh - 16rem)" }}>
+			{missingKey && (
+				<div className="border-b bg-amber-50/50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between">
+					<div className="flex items-center gap-2">
+						<KeyRound className="size-4" />
+						<span>
+							This model has no API key linked. Add one in Settings.
+						</span>
+					</div>
+					<Link to="/settings" className="text-xs underline">
+						Open Settings
+					</Link>
+				</div>
 			)}
 
-			{/* Timestamps */}
-			<Separator />
-			<div className="flex items-center gap-6 text-xs text-muted-foreground">
-				<div className="flex items-center gap-1.5">
-					<Clock className="size-3" />
-					Created {formatDate(agent.created_at)}
+			{/* Messages */}
+			<ScrollArea className="flex-1 p-4">
+				<div className="flex flex-col gap-4">
+					{messages.length === 0 && (
+						<div className="flex flex-col items-center gap-3 py-16 text-center">
+							<Bot className="size-10 text-muted-foreground/50" />
+							<div>
+								<p className="font-medium text-muted-foreground">
+									Chat with{" "}
+									<span className="text-foreground">{agentName}</span>
+								</p>
+								<p className="text-sm text-muted-foreground mt-1">
+									Type a message below to begin. Messages are ephemeral.
+								</p>
+							</div>
+							<Badge variant="secondary" className="text-xs">
+								Ephemeral — not persisted
+							</Badge>
+						</div>
+					)}
+
+					{messages.map((msg, i) => (
+						<MessageBubble
+							key={`msg-${i}-${msg.role}`}
+							message={msg}
+							agentName={agentName}
+						/>
+					))}
+
+					{sending && (
+						<div className="flex items-center gap-2 text-sm text-muted-foreground pl-10">
+							<Loader2 className="size-4 animate-spin" />
+							<span>{agentName} is thinking…</span>
+						</div>
+					)}
+
+					{error && (
+						<div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive ml-10">
+							{error}
+						</div>
+					)}
+
+					<div ref={messagesEndRef} />
 				</div>
-				<div className="flex items-center gap-1.5">
-					<Clock className="size-3" />
-					Updated {formatDate(agent.updated_at)}
+			</ScrollArea>
+
+			{/* Input area */}
+			<div className="border-t p-4">
+				<div className="flex items-end gap-2">
+					<textarea
+						ref={inputRef}
+						value={input}
+						onChange={(e) => setInput(e.target.value)}
+						onKeyDown={handleKeyDown}
+						placeholder={`Message ${agentName}…`}
+						rows={1}
+						className="flex-1 resize-none rounded-lg border bg-background px-3 py-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[2.5rem] max-h-32 field-sizing-content"
+						disabled={sending}
+						autoFocus
+					/>
+					<Button
+						onClick={handleSend}
+						disabled={!input.trim() || sending}
+						size="icon"
+						className="shrink-0"
+					>
+						{sending ? (
+							<Loader2 className="size-4 animate-spin" />
+						) : (
+							<Send className="size-4" />
+						)}
+					</Button>
 				</div>
-				<div className="font-mono text-xs">{agent.id}</div>
+				<p className="text-xs text-muted-foreground mt-1.5">
+					Press Enter to send, Shift+Enter for new line.
+				</p>
+			</div>
+		</div>
+	);
+}
+
+// ── Message Bubble ──────────────────────────────────────────
+
+function MessageBubble({
+	message,
+	agentName,
+}: {
+	message: DisplayMessage;
+	agentName: string;
+}) {
+	const isUser = message.role === "user";
+	return (
+		<div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
+			<div
+				className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+					isUser
+						? "bg-primary text-primary-foreground"
+						: "bg-muted text-muted-foreground"
+				}`}
+			>
+				{isUser ? "You" : <Bot className="size-4" />}
+			</div>
+			<div
+				className={`rounded-xl px-4 py-2.5 max-w-[75%] text-sm leading-relaxed ${
+					isUser ? "bg-primary text-primary-foreground" : "bg-muted"
+				}`}
+			>
+				<p className="whitespace-pre-wrap break-words">{message.content}</p>
 			</div>
 		</div>
 	);

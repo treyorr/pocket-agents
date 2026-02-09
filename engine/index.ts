@@ -21,7 +21,7 @@ const { config } = await parseCli();
 const isDev = process.env.NODE_ENV !== "production";
 
 setConfig(config);
-initDb(config.dataDir);
+await initDb(config.dataDir);
 
 const server = Bun.serve({
   port: config.port,
@@ -54,7 +54,6 @@ function gracefulShutdown(signal?: string) {
   if (signal) logger.info(`Received ${signal}, shutting down…`);
   try {
     if (db) {
-      db.run("PRAGMA wal_checkpoint(FULL);");
       db.close();
       logger.info("Database connection closed safely.");
     }

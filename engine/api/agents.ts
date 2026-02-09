@@ -5,7 +5,7 @@
  * @module api/agents
  */
 
-import type { SQLQueryBindings } from "bun:sqlite";
+import type { InValue } from "@libsql/client";
 import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import type {
@@ -17,17 +17,15 @@ import type {
 // ── Service ─────────────────────────────────────────────────
 
 export const AgentService = {
-  create(data: CreateAgentInput): AgentRow {
+  async create(data: CreateAgentInput): Promise<AgentRow> {
     const id = `agent_${randomUUID()}`;
     const now = Date.now();
 
-    return db
-      .prepare(
-        `INSERT INTO agents (id, name, description, chat_model_id, knowledge_collection_id, config_json, created_at, updated_at)
+    const result = await db.execute({
+      sql: `INSERT INTO agents (id, name, description, chat_model_id, knowledge_collection_id, config_json, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
-      )
-      .get(
+      args: [
         id,
         data.name,
         data.description || null,
@@ -36,29 +34,33 @@ export const AgentService = {
         data.config ? JSON.stringify(data.config) : null,
         now,
         now,
-      ) as AgentRow;
+      ],
+    });
+    return result.rows[0] as unknown as AgentRow;
   },
 
-  list(): AgentRow[] {
-    return db
-      .prepare("SELECT * FROM agents ORDER BY created_at DESC")
-      .all() as AgentRow[];
-  },
-
-  getById(id: string): AgentRow | null {
-    return (
-      (db.prepare("SELECT * FROM agents WHERE id = ?").get(id) as AgentRow) ??
-      null
+  async list(): Promise<AgentRow[]> {
+    const result = await db.execute(
+      "SELECT * FROM agents ORDER BY created_at DESC",
     );
+    return result.rows as unknown as AgentRow[];
   },
 
-  update(id: string, data: UpdateAgentInput): AgentRow | null {
-    const existing = AgentService.getById(id);
+  async getById(id: string): Promise<AgentRow | null> {
+    const result = await db.execute({
+      sql: "SELECT * FROM agents WHERE id = ?",
+      args: [id],
+    });
+    return (result.rows[0] as unknown as AgentRow) ?? null;
+  },
+
+  async update(id: string, data: UpdateAgentInput): Promise<AgentRow | null> {
+    const existing = await AgentService.getById(id);
     if (!existing) return null;
 
     // Build SET clause from provided fields only
     const fields: string[] = [];
-    const values: SQLQueryBindings[] = [];
+    const values: InValue[] = [];
 
     if (data.name !== undefined) {
       fields.push("name = ?");
@@ -95,14 +97,18 @@ export const AgentService = {
     // Append the WHERE id
     values.push(id);
 
-    return db
-      .prepare(
-        `UPDATE agents SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
-      )
-      .get(...values) as AgentRow;
+    const result = await db.execute({
+      sql: `UPDATE agents SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
+      args: values,
+    });
+    return (result.rows[0] as unknown as AgentRow) ?? null;
   },
 
-  deleteById(id: string): boolean {
-    return db.prepare("DELETE FROM agents WHERE id = ?").run(id).changes > 0;
+  async deleteById(id: string): Promise<boolean> {
+    const result = await db.execute({
+      sql: "DELETE FROM agents WHERE id = ?",
+      args: [id],
+    });
+    return result.rowsAffected > 0;
   },
 };

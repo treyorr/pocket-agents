@@ -22,7 +22,7 @@
 		"clsx": "^2.1.1",
 		"lucide-react": "^0.563.0",
 		"radix-ui": "^1.4.3",
-		"sqlite-vec": "^0.1.7-alpha.2",
+		"@libsql/client": "^0.15.0",
 		"tailwind-merge": "^3.4.0"
 	},
 	"devDependencies": {

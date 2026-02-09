@@ -61,11 +61,11 @@ export const KeyService = {
 				? JSON.stringify(input.agent_ids)
 				: null;
 
-		db.run(
-			`INSERT INTO api_keys (id, name, key_hash, key_prefix, scope, agent_ids_json, created_at)
+		await db.execute({
+			sql: `INSERT INTO api_keys (id, name, key_hash, key_prefix, scope, agent_ids_json, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			[id, input.name, keyHash, keyPrefix, input.scope, agentIdsJson, now],
-		);
+			args: [id, input.name, keyHash, keyPrefix, input.scope, agentIdsJson, now],
+		});
 
 		return {
 			id,
@@ -80,28 +80,31 @@ export const KeyService = {
 	},
 
 	/** List all non-revoked API keys (never includes hashes). */
-	list(): ApiKeyPublic[] {
-		const rows = db
-			.query("SELECT * FROM api_keys WHERE revoked_at IS NULL ORDER BY created_at DESC")
-			.all() as ApiKeyRow[];
+	async list(): Promise<ApiKeyPublic[]> {
+		const result = await db.execute(
+			"SELECT * FROM api_keys WHERE revoked_at IS NULL ORDER BY created_at DESC",
+		);
+		const rows = result.rows as unknown as ApiKeyRow[];
 		return rows.map(rowToPublic);
 	},
 
 	/** Get a single key by ID (public fields only). */
-	getById(id: string): ApiKeyPublic | null {
-		const row = db
-			.query("SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL")
-			.get(id) as ApiKeyRow | null;
+	async getById(id: string): Promise<ApiKeyPublic | null> {
+		const result = await db.execute({
+			sql: "SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL",
+			args: [id],
+		});
+		const row = result.rows[0] as unknown as ApiKeyRow | undefined;
 		return row ? rowToPublic(row) : null;
 	},
 
 	/** Revoke a key (soft delete — sets revoked_at). */
-	revoke(id: string): boolean {
-		const result = db.run(
-			"UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
-			[Date.now(), id],
-		);
-		return result.changes > 0;
+	async revoke(id: string): Promise<boolean> {
+		const result = await db.execute({
+			sql: "UPDATE api_keys SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL",
+			args: [Date.now(), id],
+		});
+		return result.rowsAffected > 0;
 	},
 
 	/**
@@ -111,17 +114,19 @@ export const KeyService = {
 	 */
 	async validate(rawKey: string): Promise<ApiKeyRow | null> {
 		const keyHash = await hashKey(rawKey);
-		const row = db
-			.query("SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL")
-			.get(keyHash) as ApiKeyRow | null;
+		const result = await db.execute({
+			sql: "SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL",
+			args: [keyHash],
+		});
+		const row = result.rows[0] as unknown as ApiKeyRow | undefined;
 
 		if (row) {
-			db.run("UPDATE api_keys SET last_used_at = ? WHERE id = ?", [
-				Date.now(),
-				row.id,
-			]);
+			await db.execute({
+				sql: "UPDATE api_keys SET last_used_at = ? WHERE id = ?",
+				args: [Date.now(), row.id],
+			});
 		}
 
-		return row;
+		return row ?? null;
 	},
 };

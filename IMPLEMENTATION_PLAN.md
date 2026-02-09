@@ -29,18 +29,28 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Route protection (mutating routes admin-only, chat agent-scoped)
 
 **Collections + Memory complete:**
-- [x] sqlite-vec loaded via Database.setCustomSQLite (cross-platform path resolution)
+- [x] @libsql/client (local file mode) — replaced bun:sqlite + sqlite-vec
+- [x] Async DB API (`db.execute()`, `db.batch()`, `db.transaction()`)
+- [x] JS-side cosine similarity for vector search (BLOB-stored embeddings)
 - [x] collections, memory_items, files, memory_vectors tables
 - [x] CollectionService (CRUD + batch insert + vector search)
 - [x] Embedding client (OpenAI-compatible, Google, Ollama)
 - [x] Ingestion pipeline (text chunking → embed → store in batches)
 - [x] Collections CRUD API + file upload + document listing + search endpoint
 
-**In progress:**
+**UI (Milestone 2) complete:**
+- [x] Knowledge page (merged Memory + Knowledge stubs into single page)
+- [x] Collections UI (grid, create dialog, delete, embedding model picker)
+- [x] Collection detail (drag-and-drop file upload, document list, ingestion status)
+- [x] RAG Search Tester UI (query input, top-k selector, similarity score badges)
+- [x] Chat merged into Agent Detail page (HuggingFace-style tabs: Chat | Overview)
+- [x] Sidebar simplified: Agents → Knowledge → Tools → Monitoring → Settings
+- [x] TanStack Query hooks for collections (list, get, create, delete, documents, search, upload)
+
+**Next up (Milestone 3):**
 - [ ] Tool registry + HTTP proxy execution
 - [ ] Runs (durable run tracking + event timeline)
 - [ ] Human-in-the-Loop approval workflow
-- [ ] UI: Collections, RAG Tester, Agent config
 
 ---
 
@@ -67,17 +77,17 @@ This document tracks **execution goals**, **milestones**, and **current status**
 **Goal:** Durable agents + collections + embeddings + **verifiable retrieval quality**.
 
 - [x] collections, memory_items, files tables + FKs + ON DELETE CASCADE
-- [x] sqlite-vec integration + memory_vectors virtual table (via Database.setCustomSQLite)
+- [x] @libsql/client integration + memory_vectors table (BLOB embeddings, JS cosine similarity)
 - [x] Embedding client (model-aware: OpenAI, Google, Ollama)
 - [x] POST /api/collections → creates with embedding model + auto-detected dimensions
 - [x] GET /api/collections, GET /api/collections/:id, DELETE /api/collections/:id
 - [x] POST /api/files (multipart) → ingestion pipeline (chunk → embed → store)
 - [x] GET /api/collections/:id/documents → files + memory items
 - [x] POST /api/collections/:id/search → RAG search endpoint (vector similarity)
-- [ ] Agent config UI (system prompt, temperature, etc.)
-- [ ] Collections UI (list + drag-and-drop upload)
-- [ ] **RAG Search Tester UI** — query input → top-k results with similarity scores
-- [ ] Embedding engine selector in Settings page
+- [x] Agent detail tabs: Chat (ephemeral, inline) + Overview (model, config, system prompt)
+- [x] Collections UI (grid + create dialog + drag-and-drop upload + detail view)
+- [x] **RAG Search Tester UI** — query input → top-k results with similarity scores ✅
+- [x] Embedding model selector in collection creation (filters models by type=embedding)
 
 **Key validation:** Before wiring collections to agents, users can test
 retrieval quality in isolation. If search is bad, the agent will be bad.
@@ -174,7 +184,7 @@ then build operations on top of authenticated foundation.
 1. ~~**PocketBase-style auth** — admin key, client key generation, route protection~~ ✅
 2. ~~**Collections + memory schema** — tables, FKs, sqlite-vec setup~~ ✅
 3. ~~**Ingestion pipeline** — chunk → embed → store (Bun.file + embedding client)~~ ✅
-4. ~~**RAG Search Tester** — `/api/collections/:id/search` + UI~~ ✅ (API done, UI remaining)
+4. ~~**RAG Search Tester** — `/api/collections/:id/search` + UI~~ ✅
 5. **Tool registry + HTTP proxy** — tools table + JSON Schema validation + Network Inspector ← **NEXT**
 6. **Tool Playground** — `/api/tools/:id/test` + auto-form UI
 7. **Runs table + state machine** — including `awaiting_approval` status from day one

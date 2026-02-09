@@ -55,7 +55,7 @@ export async function embed(
 	modelId: string,
 	texts: string[],
 ): Promise<EmbedResult> {
-	const model = ModelService.getById(modelId);
+	const model = await ModelService.getById(modelId);
 	if (!model) throw new Error(`Embedding model not found: ${modelId}`);
 	if (model.type !== "embedding") {
 		throw new Error(
@@ -64,7 +64,7 @@ export async function embed(
 	}
 
 	const apiKey = model.secret_id
-		? SecretService.getDecryptedValue(model.secret_id) ?? undefined
+		? (await SecretService.getDecryptedValue(model.secret_id)) ?? undefined
 		: undefined;
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};

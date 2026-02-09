@@ -37,16 +37,19 @@ export async function ingestFile(
 	embeddingModelId: string,
 	options?: IngestOptions,
 ): Promise<void> {
-	const file = db
-		.prepare("SELECT * FROM files WHERE id = ?")
-		.get(fileId) as FileRow | null;
+	const fileResult = await db.execute({
+		sql: "SELECT * FROM files WHERE id = ?",
+		args: [fileId],
+	});
+	const file = (fileResult.rows[0] as unknown as FileRow) ?? null;
 
 	if (!file) throw new Error(`File not found: ${fileId}`);
 
 	// Mark as processing
-	db.prepare(
-		"UPDATE files SET ingestion_status = 'processing' WHERE id = ?",
-	).run(fileId);
+	await db.execute({
+		sql: "UPDATE files SET ingestion_status = 'processing' WHERE id = ?",
+		args: [fileId],
+	});
 
 	try {
 		// 1. Read file content
@@ -89,12 +92,13 @@ export async function ingestFile(
 			},
 			fileId: file.id,
 		}));
-		CollectionService.insertMemoryItemsBatch(file.collection_id, items);
+		await CollectionService.insertMemoryItemsBatch(file.collection_id, items);
 
 		// 5. Mark as completed
-		db.prepare(
-			"UPDATE files SET ingestion_status = 'completed', chunk_count = ? WHERE id = ?",
-		).run(chunks.length, fileId);
+		await db.execute({
+			sql: "UPDATE files SET ingestion_status = 'completed', chunk_count = ? WHERE id = ?",
+			args: [chunks.length, fileId],
+		});
 
 		logger.info("File ingestion completed", {
 			fileId,
@@ -103,9 +107,10 @@ export async function ingestFile(
 		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
-		db.prepare(
-			"UPDATE files SET ingestion_status = 'failed', error_message = ? WHERE id = ?",
-		).run(msg, fileId);
+		await db.execute({
+			sql: "UPDATE files SET ingestion_status = 'failed', error_message = ? WHERE id = ?",
+			args: [msg, fileId],
+		});
 		logger.error("File ingestion failed", { fileId, error: msg });
 		throw e;
 	}

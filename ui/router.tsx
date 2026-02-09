@@ -7,10 +7,8 @@ import {
 import { AppLayout } from "./components/layout/app-layout";
 import { AgentDetailPage } from "./pages/agent-detail";
 import { AgentsPage } from "./pages/agents";
-import { ChatPage } from "./pages/chat";
 import { DashboardPage } from "./pages/dashboard";
 import { KnowledgePage } from "./pages/knowledge";
-import { MemoryPage } from "./pages/memory";
 import { MonitoringPage } from "./pages/monitoring";
 import { SettingsPage } from "./pages/settings";
 import { ToolsPage } from "./pages/tools";
@@ -43,18 +41,6 @@ const agentDetailRoute = createRoute({
 	component: AgentDetailPage,
 });
 
-const chatRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/chat",
-	component: ChatPage,
-});
-
-const memoryRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/memory",
-	component: MemoryPage,
-});
-
 const knowledgeRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/knowledge",
@@ -84,8 +70,6 @@ const routeTree = rootRoute.addChildren([
 	indexRoute,
 	agentsRoute,
 	agentDetailRoute,
-	chatRoute,
-	memoryRoute,
 	knowledgeRoute,
 	toolsRoute,
 	monitoringRoute,
