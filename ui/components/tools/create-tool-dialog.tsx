@@ -104,7 +104,7 @@ export function CreateToolDialog({
 			description: description.trim(),
 			parameters,
 			type,
-			config: config as CreateToolInput["config"],
+			config: config as unknown as CreateToolInput["config"],
 			requires_approval: requiresApproval,
 		});
 		resetForm();
@@ -164,10 +164,7 @@ export function CreateToolDialog({
 						<Label>
 							Type <span className="text-destructive">*</span>
 						</Label>
-						<Select
-							value={type}
-							onValueChange={(v) => setType(v as ToolType)}
-						>
+						<Select value={type} onValueChange={(v) => setType(v as ToolType)}>
 							<SelectTrigger>
 								<SelectValue />
 							</SelectTrigger>
@@ -207,9 +204,8 @@ export function CreateToolDialog({
 						/>
 						<p className="text-xs text-muted-foreground">
 							For HTTP tools: url, method, headers (use{" "}
-							<code className="bg-muted px-1 rounded">
-								{"${secrets.name}"}
-							</code>{" "}
+							{/* biome-ignore lint: suspicious/noTemplateCurlyInString */}{" "}
+							<code className="bg-muted px-1 rounded">{"${secrets.name}"}</code>{" "}
 							for secret injection), timeout_ms.
 						</p>
 					</div>
@@ -229,9 +225,7 @@ export function CreateToolDialog({
 					</div>
 
 					{/* JSON error */}
-					{jsonError && (
-						<p className="text-sm text-destructive">{jsonError}</p>
-					)}
+					{jsonError && <p className="text-sm text-destructive">{jsonError}</p>}
 
 					<DialogFooter>
 						<Button

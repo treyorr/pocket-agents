@@ -1,13 +1,7 @@
 "use client";
 
 import { Link, useLocation } from "@tanstack/react-router";
-import {
-	Activity,
-	BookOpen,
-	Bot,
-	Settings2,
-	Wrench,
-} from "lucide-react";
+import { Activity, BookOpen, Bot, Settings2, Wrench } from "lucide-react";
 import type * as React from "react";
 import { SidebarTopButton } from "./sidebar-top-button";
 import {

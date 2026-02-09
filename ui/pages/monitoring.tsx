@@ -18,7 +18,7 @@ import {
 	XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
-import type { EventRow, RunRow, RunStatus } from "../../engine/shared/types";
+import type { EventRow, RunStatus } from "../../engine/shared/types";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -28,12 +28,15 @@ import {
 	CardHeader,
 	CardTitle,
 } from "../components/ui/card";
-import { Separator } from "../components/ui/separator";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "../components/ui/tabs";
 import { Textarea } from "../components/ui/textarea";
 import { useAgents } from "../hooks/use-agents";
 import { useModels } from "../hooks/use-models";
-import { useSecrets } from "../hooks/use-secrets";
 import {
 	useApproveRun,
 	useDeleteRun,
@@ -41,6 +44,7 @@ import {
 	useRunEvents,
 	useRuns,
 } from "../hooks/use-runs";
+import { useSecrets } from "../hooks/use-secrets";
 
 /** Map run status → visual style */
 function statusBadge(status: RunStatus) {
@@ -115,9 +119,7 @@ export function MonitoringPage() {
 		return Array.from(set).sort();
 	}, [models]);
 
-	const awaitingApproval = runs.filter(
-		(r) => r.status === "awaiting_approval",
-	);
+	const awaitingApproval = runs.filter((r) => r.status === "awaiting_approval");
 
 	// ── Run Detail View ───────────────────────────────────
 	if (selectedRunId) {
@@ -208,14 +210,15 @@ export function MonitoringPage() {
 							Approval Queue ({awaitingApproval.length})
 						</CardTitle>
 						<CardDescription>
-							These runs are paused, waiting for human approval before
-							executing a tool call.
+							These runs are paused, waiting for human approval before executing
+							a tool call.
 						</CardDescription>
 					</CardHeader>
 					<CardContent className="flex flex-col gap-2">
 						{awaitingApproval.map((run) => (
-							<div
+							<button
 								key={run.id}
+								type="button"
 								className="flex items-center justify-between rounded-md border bg-background p-3 cursor-pointer hover:bg-muted/50"
 								onClick={() => setSelectedRunId(run.id)}
 								onKeyDown={(e) => {
@@ -231,7 +234,7 @@ export function MonitoringPage() {
 									</p>
 								</div>
 								{statusBadge(run.status as RunStatus)}
-							</div>
+							</button>
 						))}
 					</CardContent>
 				</Card>
@@ -257,8 +260,9 @@ export function MonitoringPage() {
 					) : (
 						<div className="flex flex-col gap-2">
 							{runs.map((run) => (
-								<div
+								<button
 									key={run.id}
+									type="button"
 									className="flex items-center justify-between rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
 									onClick={() => setSelectedRunId(run.id)}
 									onKeyDown={(e) => {
@@ -292,7 +296,7 @@ export function MonitoringPage() {
 											<Trash2 className="size-3.5" />
 										</Button>
 									</div>
-								</div>
+								</button>
 							))}
 						</div>
 					)}
@@ -442,10 +446,7 @@ function RunDetailView({
 								)}
 
 								<div className="flex flex-col gap-2">
-									<label
-										className="text-sm font-medium"
-										htmlFor="payload-edit"
-									>
+									<label className="text-sm font-medium" htmlFor="payload-edit">
 										Override Payload (optional JSON)
 									</label>
 									<Textarea
@@ -489,9 +490,7 @@ function RunDetailView({
 									</Button>
 									<Button
 										variant="destructive"
-										onClick={() =>
-											reject(runId, rejectReason || undefined)
-										}
+										onClick={() => reject(runId, rejectReason || undefined)}
 										disabled={approving || rejecting}
 									>
 										{rejecting ? (
@@ -543,11 +542,7 @@ function RunDetailView({
 							<CardContent>
 								<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-64">
 									{run.input_json
-										? JSON.stringify(
-												JSON.parse(run.input_json),
-												null,
-												2,
-											)
+										? JSON.stringify(JSON.parse(run.input_json), null, 2)
 										: "null"}
 								</pre>
 							</CardContent>
@@ -560,11 +555,7 @@ function RunDetailView({
 							<CardContent>
 								<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-64">
 									{run.output_json
-										? JSON.stringify(
-												JSON.parse(run.output_json),
-												null,
-												2,
-											)
+										? JSON.stringify(JSON.parse(run.output_json), null, 2)
 										: "null"}
 								</pre>
 							</CardContent>
@@ -606,12 +597,11 @@ function eventIcon(type: string) {
 
 function EventEntry({ event }: { event: EventRow }) {
 	const [expanded, setExpanded] = useState(false);
-	const payload = event.payload_json
-		? JSON.parse(event.payload_json)
-		: null;
+	const payload = event.payload_json ? JSON.parse(event.payload_json) : null;
 
 	return (
-		<div
+		<button
+			type="button"
 			className="flex gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
 			onClick={() => setExpanded(!expanded)}
 			onKeyDown={(e) => {
@@ -632,6 +622,6 @@ function EventEntry({ event }: { event: EventRow }) {
 					</pre>
 				)}
 			</div>
-		</div>
+		</button>
 	);
 }

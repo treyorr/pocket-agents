@@ -54,9 +54,7 @@ export function ToolCard({ tool, onSelect, onDelete }: ToolCardProps) {
 							)}
 						</div>
 						<div>
-							<CardTitle className="text-sm font-medium">
-								{tool.name}
-							</CardTitle>
+							<CardTitle className="text-sm font-medium">{tool.name}</CardTitle>
 							<CardDescription className="text-xs mt-0.5 line-clamp-2">
 								{tool.description}
 							</CardDescription>

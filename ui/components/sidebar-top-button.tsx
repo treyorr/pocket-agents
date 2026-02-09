@@ -1,7 +1,6 @@
 "use client";
 
 import { Link } from "@tanstack/react-router";
-import { Bot } from "lucide-react";
 import {
 	SidebarMenu,
 	SidebarMenuButton,

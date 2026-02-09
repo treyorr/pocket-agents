@@ -38,8 +38,8 @@ function cosineSimilarity(a: Float32Array, b: Float32Array): number {
 	let normB = 0;
 	const len = Math.min(a.length, b.length);
 	for (let i = 0; i < len; i++) {
-		const ai = a[i]!;
-		const bi = b[i]!;
+		const ai = a[i] as number;
+		const bi = b[i] as number;
 		dot += ai * bi;
 		normA += ai * ai;
 		normB += bi * bi;
@@ -49,7 +49,10 @@ function cosineSimilarity(a: Float32Array, b: Float32Array): number {
 }
 
 export const CollectionService = {
-	async create(input: CreateCollectionInput, dimensions: number): Promise<CollectionRow> {
+	async create(
+		input: CreateCollectionInput,
+		dimensions: number,
+	): Promise<CollectionRow> {
 		const id = `col_${crypto.randomUUID()}`;
 		const now = Date.now();
 
@@ -132,7 +135,11 @@ export const CollectionService = {
 	},
 
 	/** List memory items in a collection. */
-	async listItems(collectionId: string, limit = 100, offset = 0): Promise<MemoryItemRow[]> {
+	async listItems(
+		collectionId: string,
+		limit = 100,
+		offset = 0,
+	): Promise<MemoryItemRow[]> {
 		const result = await db.execute({
 			sql: "SELECT * FROM memory_items WHERE collection_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
 			args: [collectionId, limit, offset],
@@ -204,7 +211,13 @@ export const CollectionService = {
 					sql: `INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
 					 VALUES (?, ?, ?, ?, ?)
 					 RETURNING *`,
-					args: [collectionId, item.content, metadataJson, item.fileId || null, now],
+					args: [
+						collectionId,
+						item.content,
+						metadataJson,
+						item.fileId || null,
+						now,
+					],
 				});
 				const row = itemResult.rows[0] as unknown as MemoryItemRow;
 
@@ -245,12 +258,14 @@ export const CollectionService = {
 			args: [collectionId],
 		});
 
-		const scored = (result.rows as unknown as Array<{
-			memory_item_id: number;
-			content: string;
-			metadata_json: string | null;
-			embedding: ArrayBuffer;
-		}>).map((row) => {
+		const scored = (
+			result.rows as unknown as Array<{
+				memory_item_id: number;
+				content: string;
+				metadata_json: string | null;
+				embedding: ArrayBuffer;
+			}>
+		).map((row) => {
 			const embeddingVec = bufferToFloat32(row.embedding);
 			const score = cosineSimilarity(queryEmbedding, embeddingVec);
 			return {

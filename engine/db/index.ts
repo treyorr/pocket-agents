@@ -5,8 +5,8 @@
  * @module db
  */
 
-import { type Client, createClient } from "@libsql/client";
 import { join } from "node:path";
+import { type Client, createClient } from "@libsql/client";
 
 export let db: Client;
 

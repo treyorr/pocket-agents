@@ -66,7 +66,7 @@ export async function parseCli(): Promise<ParseResult> {
 	try {
 		const s = await stat(dataDir);
 		dataDirExists = s.isDirectory();
-	} catch (e) {
+	} catch (_e) {
 		// Does not exist
 	}
 

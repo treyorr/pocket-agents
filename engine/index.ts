@@ -10,12 +10,12 @@
  * @module index
  */
 
+import homepage from "../ui/index.html";
 import parseCli from "./cli";
 import { setConfig } from "./config";
 import { db, initDb } from "./db";
 import { routes } from "./server/routes";
 import { logger } from "./utils/logger";
-import homepage from "../ui/index.html";
 
 const { config } = await parseCli();
 const isDev = process.env.NODE_ENV !== "production";
@@ -24,26 +24,26 @@ setConfig(config);
 await initDb(config.dataDir);
 
 const server = Bun.serve({
-  port: config.port,
+	port: config.port,
 
-  development: isDev ? { hmr: true, console: true } : false,
+	development: isDev ? { hmr: true, console: true } : false,
 
-  routes: {
-    // SPA entrypoint
-    "/": homepage,
-    // API routes
-    ...routes,
-  },
+	routes: {
+		// SPA entrypoint
+		"/": homepage,
+		// API routes
+		...routes,
+	},
 
-  fetch(req) {
-    // Any other unmatched route → 404
-    return new Response("Not Found", { status: 404 });
-  },
+	fetch(_req) {
+		// Any other unmatched route → 404
+		return new Response("Not Found", { status: 404 });
+	},
 
-  error(error) {
-    logger.error("Unhandled server error", { error: error.message });
-    return Response.json({ error: "Internal server error" }, { status: 500 });
-  },
+	error(error) {
+		logger.error("Unhandled server error", { error: error.message });
+		return Response.json({ error: "Internal server error" }, { status: 500 });
+	},
 });
 
 logger.info(`🚀 Server running at ${server.url}`);
@@ -51,18 +51,18 @@ logger.info(`📁 Data directory: ${config.dataDir}`);
 
 // ── Graceful shutdown ───────────────────────────────────────
 function gracefulShutdown(signal?: string) {
-  if (signal) logger.info(`Received ${signal}, shutting down…`);
-  try {
-    if (db) {
-      db.close();
-      logger.info("Database connection closed safely.");
-    }
-    server.stop();
-  } catch (e) {
-    logger.warn("Error during shutdown:", e);
-  } finally {
-    process.exit(0);
-  }
+	if (signal) logger.info(`Received ${signal}, shutting down…`);
+	try {
+		if (db) {
+			db.close();
+			logger.info("Database connection closed safely.");
+		}
+		server.stop();
+	} catch (e) {
+		logger.warn("Error during shutdown:", e);
+	} finally {
+		process.exit(0);
+	}
 }
 
 process.once("SIGINT", () => gracefulShutdown("SIGINT"));

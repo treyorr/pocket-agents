@@ -11,7 +11,12 @@ import { anthropicText, createAnthropicChat } from "@tanstack/ai-anthropic";
 import { createGeminiChat, geminiText } from "@tanstack/ai-gemini";
 import { createOllamaChat, ollamaText } from "@tanstack/ai-ollama";
 import { createOpenaiChat, openaiText } from "@tanstack/ai-openai";
-import type { AgentConfig, ChatMessage, ChatResponse, ModelConfig } from "./shared/types";
+import type {
+	AgentConfig,
+	ChatMessage,
+	ChatResponse,
+	ModelConfig,
+} from "./shared/types";
 
 const OPENAI_COMPATIBLE_BASE_URLS: Record<string, string> = {
 	openai: "https://api.openai.com/v1",
@@ -20,7 +25,8 @@ const OPENAI_COMPATIBLE_BASE_URLS: Record<string, string> = {
 };
 
 const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
-const GEMINI_DEFAULT_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
+const GEMINI_DEFAULT_BASE_URL =
+	"https://generativelanguage.googleapis.com/v1beta";
 const OLLAMA_DEFAULT_HOST = "http://localhost:11434";
 
 type ChatOptions = Parameters<typeof chat>[0];
@@ -45,14 +51,12 @@ export async function runAgentChat(
 	const systemPrompts = params.agentConfig.system_prompt
 		? [params.agentConfig.system_prompt]
 		: undefined;
-	const modelOptions = buildModelOptions(
-		params.provider,
-		params.agentConfig,
-	);
+	const modelOptions = buildModelOptions(params.provider, params.agentConfig);
 
 	const responseText = await chat({
 		adapter,
-		messages: params.messages,
+		// biome-ignore lint: suspicious/noExplicitAny
+		messages: params.messages as any,
 		systemPrompts,
 		modelOptions,
 		tools: params.tools,
@@ -75,9 +79,11 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 		case "openai":
 		case "groq":
 		case "together": {
-			const resolvedBaseUrl = baseUrl ?? OPENAI_COMPATIBLE_BASE_URLS[params.provider];
+			const resolvedBaseUrl =
+				baseUrl ?? OPENAI_COMPATIBLE_BASE_URLS[params.provider];
 			if (params.provider === "openai" && !params.apiKey && !baseUrl) {
-				return openaiText(params.model);
+				// biome-ignore lint/suspicious/noExplicitAny
+				return openaiText(params.model as any);
 			}
 			if (!params.apiKey) {
 				throw new Error(
@@ -85,35 +91,40 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			return createOpenaiChat(params.model, params.apiKey, {
+			// biome-ignore lint/suspicious/noExplicitAny
+			return createOpenaiChat(params.model as any, params.apiKey, {
 				baseURL: resolvedBaseUrl,
 			});
 		}
 		case "anthropic": {
 			if (!params.apiKey && !baseUrl) {
-				return anthropicText(params.model);
+				// biome-ignore lint/suspicious/noExplicitAny
+				return anthropicText(params.model as any);
 			}
 			if (!params.apiKey) {
 				throw new Error(
-					"Missing API key for provider \"anthropic\". " +
+					'Missing API key for provider "anthropic". ' +
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			return createAnthropicChat(params.model, params.apiKey, {
+			// biome-ignore lint/suspicious/noExplicitAny
+			return createAnthropicChat(params.model as any, params.apiKey, {
 				baseURL: baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL,
 			});
 		}
 		case "google": {
 			if (!params.apiKey && !baseUrl) {
-				return geminiText(params.model);
+				// biome-ignore lint/suspicious/noExplicitAny
+				return geminiText(params.model as any);
 			}
 			if (!params.apiKey) {
 				throw new Error(
-					"Missing API key for provider \"google\". " +
+					'Missing API key for provider "google". ' +
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			return createGeminiChat(params.model, params.apiKey, {
+			// biome-ignore lint/suspicious/noExplicitAny
+			return createGeminiChat(params.model as any, params.apiKey, {
 				baseURL: baseUrl ?? GEMINI_DEFAULT_BASE_URL,
 			});
 		}
@@ -157,10 +168,6 @@ function buildModelOptions(
 				num_predict: maxTokens,
 				top_p: topP,
 			});
-		case "anthropic":
-		case "openai":
-		case "groq":
-		case "together":
 		default:
 			return compactModelOptions({
 				temperature,
@@ -173,7 +180,9 @@ function buildModelOptions(
 function compactModelOptions(
 	options: Record<string, unknown>,
 ): ChatModelOptions {
-	const entries = Object.entries(options).filter(([, value]) => value !== undefined);
+	const entries = Object.entries(options).filter(
+		([, value]) => value !== undefined,
+	);
 	if (entries.length === 0) return undefined;
 	return Object.fromEntries(entries) as ChatModelOptions;
 }

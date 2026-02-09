@@ -14,9 +14,7 @@ export const queryKeys = {
 	secrets: ["secrets"] as const,
 	collections: ["collections"] as const,
 	collection: (id: string | undefined) =>
-		id
-			? (["collections", id] as const)
-			: (["collections", "unknown"] as const),
+		id ? (["collections", id] as const) : (["collections", "unknown"] as const),
 	collectionDocuments: (id: string | undefined) =>
 		id
 			? (["collections", id, "documents"] as const)

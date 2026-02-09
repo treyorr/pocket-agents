@@ -3,7 +3,16 @@
  * Users must configure at least one secret + one model here before creating agents.
  */
 
-import { Cpu, KeyRound, Plus, ShieldCheck, Trash2, Copy, Shield, Check } from "lucide-react";
+import {
+	Check,
+	Copy,
+	Cpu,
+	KeyRound,
+	Plus,
+	Shield,
+	ShieldCheck,
+	Trash2,
+} from "lucide-react";
 import { useState } from "react";
 import type {
 	CreateApiKeyInput,
@@ -44,18 +53,18 @@ import {
 	TabsList,
 	TabsTrigger,
 } from "../components/ui/tabs";
+import { useAgents } from "../hooks/use-agents";
+import {
+	useApiKeys,
+	useCreateApiKey,
+	useRevokeApiKey,
+} from "../hooks/use-api-keys";
 import { useCreateModel, useDeleteModel, useModels } from "../hooks/use-models";
 import {
 	useCreateSecret,
 	useDeleteSecret,
 	useSecrets,
 } from "../hooks/use-secrets";
-import {
-	useApiKeys,
-	useCreateApiKey,
-	useRevokeApiKey,
-} from "../hooks/use-api-keys";
-import { useAgents } from "../hooks/use-agents";
 
 // ── Known providers for convenience ─────────────────────────
 
@@ -382,7 +391,13 @@ function AuthKeysTab() {
 						runs.
 					</p>
 				</div>
-				<Button onClick={() => { resetForm(); setDialogOpen(true); }} size="sm">
+				<Button
+					onClick={() => {
+						resetForm();
+						setDialogOpen(true);
+					}}
+					size="sm"
+				>
 					<Plus className="size-4" />
 					Create Key
 				</Button>
@@ -408,11 +423,15 @@ function AuthKeysTab() {
 						<div className="text-center">
 							<p className="font-medium">No authentication keys</p>
 							<p className="text-muted-foreground text-sm mt-1">
-								In dev mode, all routes are open. Create keys for production use.
+								In dev mode, all routes are open. Create keys for production
+								use.
 							</p>
 						</div>
 						<Button
-							onClick={() => { resetForm(); setDialogOpen(true); }}
+							onClick={() => {
+								resetForm();
+								setDialogOpen(true);
+							}}
 							variant="outline"
 							size="sm"
 						>
@@ -436,7 +455,9 @@ function AuthKeysTab() {
 										<CardTitle className="text-sm">{key.name}</CardTitle>
 										<div className="flex items-center gap-2 mt-0.5">
 											<Badge
-												variant={key.scope === "admin" ? "default" : "secondary"}
+												variant={
+													key.scope === "admin" ? "default" : "secondary"
+												}
 												className="text-xs capitalize"
 											>
 												{key.scope}
@@ -446,7 +467,8 @@ function AuthKeysTab() {
 											</span>
 											{key.agent_ids && key.agent_ids.length > 0 && (
 												<span className="text-xs text-muted-foreground">
-													{key.agent_ids.length} agent{key.agent_ids.length !== 1 ? "s" : ""}
+													{key.agent_ids.length} agent
+													{key.agent_ids.length !== 1 ? "s" : ""}
 												</span>
 											)}
 										</div>
@@ -743,7 +765,7 @@ function ModelsTab() {
 							? (JSON.parse(model.config_json) as {
 									base_url?: string;
 									api_version?: string;
-							  })
+								})
 							: null;
 					} catch {
 						modelConfig = null;

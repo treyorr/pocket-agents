@@ -4,6 +4,7 @@
  * Messages are kept client-side only (not persisted — matches the ephemeral chat API).
  */
 
+import { Link } from "@tanstack/react-router";
 import { Bot, KeyRound, Loader2, MessageSquare, Send } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -12,7 +13,6 @@ import type {
 	ChatResponse,
 	ModelRow,
 } from "../../engine/shared/types";
-import { Link } from "@tanstack/react-router";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -65,12 +65,14 @@ export function ChatPage() {
 		[models, selectedAgent],
 	);
 	const requiresKey = selectedModel?.provider !== "ollama";
-	const missingKey = Boolean(requiresKey && selectedModel && !selectedModel.secret_id);
+	const missingKey = Boolean(
+		requiresKey && selectedModel && !selectedModel.secret_id,
+	);
 
 	// Auto-scroll to bottom on new messages
 	useEffect(() => {
 		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, [messages]);
+	}, []);
 
 	// Clear chat when switching agents
 	const handleAgentChange = useCallback((id: string) => {
@@ -250,7 +252,6 @@ export function ChatPage() {
 								rows={1}
 								className="flex-1 resize-none rounded-lg border bg-background px-3 py-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[2.5rem] max-h-32 field-sizing-content"
 								disabled={sending}
-								autoFocus
 							/>
 							<Button
 								onClick={handleSend}
@@ -279,7 +280,7 @@ export function ChatPage() {
 
 function MessageBubble({
 	message,
-	agentName,
+	agentName: _agentName,
 }: {
 	message: DisplayMessage;
 	agentName: string;

@@ -10,11 +10,11 @@
  * @module runtime/ingestion
  */
 
-import { db } from "../db";
 import { CollectionService } from "../api/collections";
-import { embed } from "./embeddings";
+import { db } from "../db";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
+import { embed } from "./embeddings";
 
 /** Default chunk size in characters (roughly ~500 tokens). */
 const DEFAULT_CHUNK_SIZE = 2000;
@@ -168,7 +168,7 @@ export function chunkText(
 	let start = 0;
 
 	while (start < text.length) {
-		let end = start + maxChunkSize;
+		const end = start + maxChunkSize;
 
 		if (end >= text.length) {
 			// Last chunk — take the rest
@@ -212,7 +212,9 @@ function findBreakPoint(text: string, start: number, end: number): number {
 	const sentenceRegex = /[.!?]\s/g;
 	let lastSentenceEnd = -1;
 	let match: RegExpExecArray | null;
-	while ((match = sentenceRegex.exec(searchWindow)) !== null) {
+	while (true) {
+		match = sentenceRegex.exec(searchWindow);
+		if (match === null) break;
 		if (match.index > searchWindow.length * 0.3) {
 			lastSentenceEnd = match.index + match[0].length;
 		}

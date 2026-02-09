@@ -15,7 +15,7 @@ import { Skeleton } from "../components/ui/skeleton";
 import { useCreateTool, useDeleteTool, useTools } from "../hooks/use-tools";
 
 export function ToolsPage() {
-	const { tools, loading, error, refresh } = useTools();
+	const { tools, loading, error } = useTools();
 	const { create, loading: creating } = useCreateTool();
 	const { remove } = useDeleteTool();
 
@@ -38,10 +38,7 @@ export function ToolsPage() {
 	// ── Tool detail view ────────────────────────────────────
 	if (selectedId) {
 		return (
-			<ToolDetailView
-				toolId={selectedId}
-				onBack={() => setSelectedId(null)}
-			/>
+			<ToolDetailView toolId={selectedId} onBack={() => setSelectedId(null)} />
 		);
 	}
 

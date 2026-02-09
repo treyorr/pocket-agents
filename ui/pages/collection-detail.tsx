@@ -32,9 +32,13 @@ import {
 	SelectTrigger,
 	SelectValue,
 } from "../components/ui/select";
-import { Separator } from "../components/ui/separator";
 import { Skeleton } from "../components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "../components/ui/tabs";
 import {
 	useCollection,
 	useCollectionDocuments,
@@ -53,10 +57,20 @@ export function CollectionDetailView({
 	onBack,
 }: CollectionDetailViewProps) {
 	const { collection, loading } = useCollection(collectionId);
-	const { files, items, loading: docsLoading, refresh: refreshDocs } = useCollectionDocuments(collectionId);
+	const {
+		files,
+		items: _items,
+		loading: docsLoading,
+		refresh: refreshDocs,
+	} = useCollectionDocuments(collectionId);
 	const { models } = useModels();
 	const { upload, loading: uploading } = useUploadFile();
-	const { search, results, loading: searching, error: searchError } = useCollectionSearch(collectionId);
+	const {
+		search,
+		results,
+		loading: searching,
+		error: searchError,
+	} = useCollectionSearch(collectionId);
 
 	const model = useMemo(
 		() => models.find((m) => m.id === collection?.embedding_model_id) ?? null,
@@ -163,7 +177,7 @@ export function CollectionDetailView({
 // ── Documents Tab ───────────────────────────────────────────
 
 function DocumentsTab({
-	collectionId,
+	collectionId: _collectionId,
 	files,
 	loading,
 	uploading,
@@ -218,12 +232,13 @@ function DocumentsTab({
 	return (
 		<div className="flex flex-col gap-4">
 			{/* Drag-and-drop upload zone */}
-			<div
+			<section
 				className={`relative flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors ${
 					dragOver
 						? "border-primary bg-primary/5"
 						: "border-muted-foreground/25 hover:border-muted-foreground/50"
 				}`}
+				aria-label="File upload zone"
 				onDragOver={(e) => {
 					e.preventDefault();
 					setDragOver(true);
@@ -259,7 +274,7 @@ function DocumentsTab({
 					className="hidden"
 					onChange={handleFileSelect}
 				/>
-			</div>
+			</section>
 
 			{/* File list */}
 			{loading ? (
@@ -409,7 +424,13 @@ function SearchTab({
 										#{i + 1}
 									</span>
 									<Badge
-										variant={result.score > 0.8 ? "default" : result.score > 0.5 ? "secondary" : "outline"}
+										variant={
+											result.score > 0.8
+												? "default"
+												: result.score > 0.5
+													? "secondary"
+													: "outline"
+										}
 										className="text-xs font-mono shrink-0"
 									>
 										{(result.score * 100).toFixed(1)}% match

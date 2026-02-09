@@ -139,10 +139,7 @@ interface SearchResponse {
 export function useCollectionSearch(collectionId: string | undefined) {
 	const mutation = useMutation({
 		mutationFn: (params: { query: string; k?: number }) =>
-			apiPost<SearchResponse>(
-				`/collections/${collectionId}/search`,
-				params,
-			),
+			apiPost<SearchResponse>(`/collections/${collectionId}/search`, params),
 	});
 
 	const search = async (query: string, k = 5) => {

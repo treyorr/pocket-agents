@@ -55,8 +55,7 @@ export function useTool(id: string | undefined) {
 export function useCreateTool() {
 	const queryClient = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: (input: CreateToolInput) =>
-			apiPost<ToolRow>("/tools", input),
+		mutationFn: (input: CreateToolInput) => apiPost<ToolRow>("/tools", input),
 		onSuccess: () => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.tools });
 		},
@@ -111,14 +110,13 @@ export function useTestTool() {
 		mutationFn: ({
 			toolId,
 			parameters,
-		}: { toolId: string; parameters: Record<string, unknown> }) =>
-			apiPost<ToolTestResult>(`/tools/${toolId}/test`, { parameters }),
+		}: {
+			toolId: string;
+			parameters: Record<string, unknown>;
+		}) => apiPost<ToolTestResult>(`/tools/${toolId}/test`, { parameters }),
 	});
 
-	const test = async (
-		toolId: string,
-		parameters: Record<string, unknown>,
-	) => {
+	const test = async (toolId: string, parameters: Record<string, unknown>) => {
 		try {
 			return await mutation.mutateAsync({ toolId, parameters });
 		} catch {
@@ -155,10 +153,7 @@ export function useAgentTools(agentId: string | undefined) {
 export function useAttachTool() {
 	const queryClient = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: ({
-			agentId,
-			toolId,
-		}: { agentId: string; toolId: string }) =>
+		mutationFn: ({ agentId, toolId }: { agentId: string; toolId: string }) =>
 			apiPost(`/agents/${agentId}/tools`, { tool_id: toolId }),
 		onSuccess: (_data, variables) => {
 			queryClient.invalidateQueries({
@@ -186,10 +181,7 @@ export function useAttachTool() {
 export function useDetachTool() {
 	const queryClient = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: ({
-			agentId,
-			toolId,
-		}: { agentId: string; toolId: string }) =>
+		mutationFn: ({ agentId, toolId }: { agentId: string; toolId: string }) =>
 			apiDelete(`/agents/${agentId}/tools/${toolId}`),
 		onSuccess: (_data, variables) => {
 			queryClient.invalidateQueries({

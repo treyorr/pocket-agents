@@ -43,7 +43,7 @@ function formatDate(ms: number): string {
 	});
 }
 
-function formatDuration(startMs: number, endMs: number): string {
+function _formatDuration(startMs: number, endMs: number): string {
 	const diff = endMs - startMs;
 	if (diff < 1000) return `${diff}ms`;
 	if (diff < 60_000) return `${(diff / 1000).toFixed(1)}s`;
@@ -66,7 +66,11 @@ export function DashboardPage() {
 	const { tools, loading: toolsLoading } = useTools();
 
 	const loading =
-		agentsLoading || runsLoading || modelsLoading || secretsLoading || toolsLoading;
+		agentsLoading ||
+		runsLoading ||
+		modelsLoading ||
+		secretsLoading ||
+		toolsLoading;
 
 	// Compute stats
 	const stats = useMemo(() => {
@@ -95,10 +99,7 @@ export function DashboardPage() {
 	}, [agents, runs, models, secrets, tools]);
 
 	// Recent runs (last 10)
-	const recentRuns = useMemo(
-		() => runs.slice(0, 10),
-		[runs],
-	);
+	const recentRuns = useMemo(() => runs.slice(0, 10), [runs]);
 
 	// Match agent names for display
 	const agentMap = useMemo(() => {
@@ -187,9 +188,17 @@ export function DashboardPage() {
 			<div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
 				{[
 					{ label: "Agents", to: "/agents", icon: <Bot className="size-4" /> },
-					{ label: "Monitoring", to: "/monitoring", icon: <Activity className="size-4" /> },
+					{
+						label: "Monitoring",
+						to: "/monitoring",
+						icon: <Activity className="size-4" />,
+					},
 					{ label: "Tools", to: "/tools", icon: <Wrench className="size-4" /> },
-					{ label: "Settings", to: "/settings", icon: <KeyRound className="size-4" /> },
+					{
+						label: "Settings",
+						to: "/settings",
+						icon: <KeyRound className="size-4" />,
+					},
 				].map((link) => (
 					<Button
 						key={link.to}
@@ -214,9 +223,7 @@ export function DashboardPage() {
 					<div className="flex items-center justify-between">
 						<div>
 							<CardTitle className="text-base">Recent Runs</CardTitle>
-							<CardDescription>
-								Latest agent execution activity
-							</CardDescription>
+							<CardDescription>Latest agent execution activity</CardDescription>
 						</div>
 						<Button variant="outline" size="sm" asChild>
 							<Link to="/monitoring">
@@ -230,16 +237,17 @@ export function DashboardPage() {
 					{loading ? (
 						<div className="flex flex-col gap-3">
 							{Array.from({ length: 5 }).map((_, i) => (
-								<Skeleton key={`skel-${i}`} className="h-12 rounded-lg" />
+								<Skeleton
+									key={`loading-skeleton-${i}`}
+									className="h-12 rounded-lg"
+								/>
 							))}
 						</div>
 					) : recentRuns.length === 0 ? (
 						<div className="flex flex-col items-center gap-3 py-8 text-center">
 							<Play className="size-8 text-muted-foreground/50" />
 							<div>
-								<p className="font-medium text-muted-foreground">
-									No runs yet
-								</p>
+								<p className="font-medium text-muted-foreground">No runs yet</p>
 								<p className="text-sm text-muted-foreground mt-1">
 									Create an agent and trigger a run to see activity here.
 								</p>
@@ -281,9 +289,18 @@ function SummaryCard({
 }) {
 	const variantStyles = {
 		default: "",
-		destructive: value > 0 ? "border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20" : "",
-		warning: value > 0 ? "border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20" : "",
-		info: value > 0 ? "border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20" : "",
+		destructive:
+			value > 0
+				? "border-red-200 bg-red-50/50 dark:border-red-900 dark:bg-red-950/20"
+				: "",
+		warning:
+			value > 0
+				? "border-amber-200 bg-amber-50/50 dark:border-amber-900 dark:bg-amber-950/20"
+				: "",
+		info:
+			value > 0
+				? "border-blue-200 bg-blue-50/50 dark:border-blue-900 dark:bg-blue-950/20"
+				: "",
 	};
 
 	const content = (
@@ -314,13 +331,7 @@ function SummaryCard({
 
 // ── Recent Run Row ──────────────────────────────────────────
 
-function RecentRunRow({
-	run,
-	agentName,
-}: {
-	run: RunRow;
-	agentName: string;
-}) {
+function RecentRunRow({ run, agentName }: { run: RunRow; agentName: string }) {
 	return (
 		<div className="flex items-center justify-between py-3 gap-4">
 			<div className="flex items-center gap-3 min-w-0">

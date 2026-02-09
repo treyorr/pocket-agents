@@ -3,6 +3,7 @@
  * Collects name, description, and embedding model.
  */
 
+import { Link } from "@tanstack/react-router";
 import { BookOpen } from "lucide-react";
 import { useState } from "react";
 import type { CreateCollectionInput } from "../../../engine/shared/types";
@@ -26,7 +27,6 @@ import {
 	SelectValue,
 } from "../ui/select";
 import { Textarea } from "../ui/textarea";
-import { Link } from "@tanstack/react-router";
 
 interface CreateCollectionDialogProps {
 	open: boolean;

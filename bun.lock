@@ -5,14 +5,14 @@
     "": {
       "name": "app",
       "dependencies": {
-        "@libsql/client": "^0.15.0",
+        "@libsql/client": "^0.15.15",
         "@tanstack/ai": "latest",
         "@tanstack/ai-anthropic": "latest",
         "@tanstack/ai-gemini": "latest",
         "@tanstack/ai-ollama": "latest",
         "@tanstack/ai-openai": "latest",
         "@tanstack/react-query": "^5.90.20",
-        "@tanstack/react-router": "^1.158.4",
+        "@tanstack/react-router": "^1.159.5",
         "class-variance-authority": "^0.7.1",
         "clsx": "^2.1.1",
         "lucide-react": "^0.563.0",

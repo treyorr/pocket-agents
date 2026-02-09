@@ -92,8 +92,10 @@ export function useApproveRun() {
 		mutationFn: ({
 			runId,
 			payload_json,
-		}: { runId: string; payload_json?: Record<string, unknown> }) =>
-			apiPost<RunRow>(`/runs/${runId}/approve`, { payload_json }),
+		}: {
+			runId: string;
+			payload_json?: Record<string, unknown>;
+		}) => apiPost<RunRow>(`/runs/${runId}/approve`, { payload_json }),
 		onSuccess: (_data, variables) => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.runs });
 			queryClient.invalidateQueries({
@@ -128,10 +130,7 @@ export function useApproveRun() {
 export function useRejectRun() {
 	const queryClient = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: ({
-			runId,
-			reason,
-		}: { runId: string; reason?: string }) =>
+		mutationFn: ({ runId, reason }: { runId: string; reason?: string }) =>
 			apiPost<RunRow>(`/runs/${runId}/reject`, { reason }),
 		onSuccess: (_data, variables) => {
 			queryClient.invalidateQueries({ queryKey: queryKeys.runs });

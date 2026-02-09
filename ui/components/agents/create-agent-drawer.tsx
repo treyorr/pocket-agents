@@ -3,6 +3,7 @@
  * Collects name, description, chat model (select), and optional config.
  */
 
+import { Link } from "@tanstack/react-router";
 import { Bot } from "lucide-react";
 import { useState } from "react";
 import type {
@@ -32,7 +33,6 @@ import {
 	SheetTitle,
 } from "../ui/sheet";
 import { Textarea } from "../ui/textarea";
-import { Link } from "@tanstack/react-router";
 
 interface CreateAgentDrawerProps {
 	open: boolean;

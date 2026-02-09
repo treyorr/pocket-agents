@@ -69,7 +69,8 @@ export async function chat(
 	// 4. Resolve API key from model's linked secret
 	let apiKey: string | undefined;
 	if (model.secret_id) {
-		apiKey = (await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
+		apiKey =
+			(await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
 	}
 	const envKey = resolveProviderEnvKey(model.provider);
 	const hasEnvKey = envKey ? Boolean(process.env[envKey]) : false;

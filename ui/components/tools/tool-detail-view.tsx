@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ToolTestResult } from "../../../engine/shared/types";
+import { useTestTool, useTool } from "../../hooks/use-tools";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -22,7 +23,6 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../ui/tabs";
 import { Textarea } from "../ui/textarea";
-import { useTool, useTestTool } from "../../hooks/use-tools";
 
 interface ToolDetailViewProps {
 	toolId: string;
@@ -71,9 +71,7 @@ export function ToolDetailView({ toolId, onBack }: ToolDetailViewProps) {
 					</div>
 					<div>
 						<h1 className="text-xl font-bold">{tool.name}</h1>
-						<p className="text-sm text-muted-foreground">
-							{tool.description}
-						</p>
+						<p className="text-sm text-muted-foreground">{tool.description}</p>
 					</div>
 				</div>
 				<div className="ml-auto flex items-center gap-2">
@@ -97,11 +95,7 @@ export function ToolDetailView({ toolId, onBack }: ToolDetailViewProps) {
 				</TabsList>
 
 				<TabsContent value="overview" className="mt-4">
-					<OverviewTab
-						config={config}
-						parameters={parameters}
-						tool={tool}
-					/>
+					<OverviewTab config={config} parameters={parameters} tool={tool} />
 				</TabsContent>
 
 				<TabsContent value="playground" className="mt-4">
@@ -194,8 +188,7 @@ function PlaygroundTab({
 	const initialValues = useMemo(() => {
 		const vals: Record<string, string> = {};
 		for (const [key, prop] of Object.entries(properties)) {
-			vals[key] =
-				prop.default !== undefined ? String(prop.default) : "";
+			vals[key] = prop.default !== undefined ? String(prop.default) : "";
 		}
 		return vals;
 	}, [properties]);
@@ -248,11 +241,7 @@ function PlaygroundTab({
 			{/* Mode toggle */}
 			<div className="flex items-center justify-between">
 				<h3 className="font-medium text-sm">Test Parameters</h3>
-				<Button
-					variant="ghost"
-					size="sm"
-					onClick={() => setRawMode(!rawMode)}
-				>
+				<Button variant="ghost" size="sm" onClick={() => setRawMode(!rawMode)}>
 					{rawMode ? "Form Mode" : "Raw JSON"}
 				</Button>
 			</div>
@@ -268,8 +257,7 @@ function PlaygroundTab({
 				/>
 			) : propertyNames.length === 0 ? (
 				<p className="text-sm text-muted-foreground">
-					No parameters defined. Switch to Raw JSON to pass custom
-					input.
+					No parameters defined. Switch to Raw JSON to pass custom input.
 				</p>
 			) : (
 				<div className="grid gap-3">
@@ -281,28 +269,24 @@ function PlaygroundTab({
 								<Label className="text-xs">
 									{key}
 									{isRequired && (
-										<span className="text-destructive ml-0.5">
-											*
-										</span>
+										<span className="text-destructive ml-0.5">*</span>
 									)}
-									{prop.type && (
+									{prop?.type && (
 										<span className="text-muted-foreground ml-1">
 											({prop.type})
 										</span>
 									)}
 								</Label>
-								{prop.description && (
+								{prop?.description && (
 									<p className="text-xs text-muted-foreground">
 										{prop.description}
 									</p>
 								)}
-								{prop.enum ? (
+								{prop?.enum ? (
 									<select
 										className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm"
 										value={formValues[key] ?? ""}
-										onChange={(e) =>
-											handleFieldChange(key, e.target.value)
-										}
+										onChange={(e) => handleFieldChange(key, e.target.value)}
 									>
 										<option value="">Select…</option>
 										{prop.enum.map((v) => (
@@ -314,10 +298,8 @@ function PlaygroundTab({
 								) : (
 									<Input
 										value={formValues[key] ?? ""}
-										onChange={(e) =>
-											handleFieldChange(key, e.target.value)
-										}
-										placeholder={prop.type === "number" ? "0" : ""}
+										onChange={(e) => handleFieldChange(key, e.target.value)}
+										placeholder={prop?.type === "number" ? "0" : ""}
 									/>
 								)}
 							</div>
@@ -374,9 +356,7 @@ function TestResultDisplay({ result }: { result: ToolTestResult }) {
 			{/* Response body */}
 			<Card>
 				<CardHeader className="pb-2">
-					<CardTitle className="text-xs font-medium">
-						Response Body
-					</CardTitle>
+					<CardTitle className="text-xs font-medium">Response Body</CardTitle>
 				</CardHeader>
 				<CardContent>
 					<pre className="text-xs font-mono bg-muted p-3 rounded-md overflow-auto max-h-64">

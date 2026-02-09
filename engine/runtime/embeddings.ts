@@ -9,8 +9,8 @@
  * @module runtime/embeddings
  */
 
-import { SecretService } from "../api/secrets";
 import { ModelService } from "../api/models";
+import { SecretService } from "../api/secrets";
 import type { ModelRow } from "../shared/types";
 import { logger } from "../utils/logger";
 
@@ -64,7 +64,7 @@ export async function embed(
 	}
 
 	const apiKey = model.secret_id
-		? (await SecretService.getDecryptedValue(model.secret_id)) ?? undefined
+		? ((await SecretService.getDecryptedValue(model.secret_id)) ?? undefined)
 		: undefined;
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};
@@ -123,9 +123,7 @@ async function embedOpenAICompatible(
 		model: string;
 	};
 
-	const embeddings = data.data.map(
-		(d) => new Float32Array(d.embedding),
-	);
+	const embeddings = data.data.map((d) => new Float32Array(d.embedding));
 
 	return {
 		embeddings,
@@ -172,9 +170,7 @@ async function embedGoogle(
 		embeddings: Array<{ values: number[] }>;
 	};
 
-	const embeddings = data.embeddings.map(
-		(e) => new Float32Array(e.values),
-	);
+	const embeddings = data.embeddings.map((e) => new Float32Array(e.values));
 
 	return {
 		embeddings,
@@ -214,9 +210,7 @@ async function embedOllama(
 		model: string;
 	};
 
-	const embeddings = data.embeddings.map(
-		(e) => new Float32Array(e),
-	);
+	const embeddings = data.embeddings.map((e) => new Float32Array(e));
 
 	return {
 		embeddings,

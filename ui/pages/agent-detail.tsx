@@ -15,7 +15,6 @@ import {
 	Loader2,
 	MessageSquare,
 	Pencil,
-	Play,
 	Plus,
 	Send,
 	Settings2,
@@ -58,13 +57,22 @@ import {
 } from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Skeleton } from "../components/ui/skeleton";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import {
+	Tabs,
+	TabsContent,
+	TabsList,
+	TabsTrigger,
+} from "../components/ui/tabs";
 import { Textarea } from "../components/ui/textarea";
 import { useAgent, useDeleteAgent, useUpdateAgent } from "../hooks/use-agents";
 import { useCollections } from "../hooks/use-collections";
 import { useModels } from "../hooks/use-models";
-import { useAgentRuns } from "../hooks/use-runs";
-import { useAgentTools, useAttachTool, useDetachTool, useTools } from "../hooks/use-tools";
+import {
+	useAgentTools,
+	useAttachTool,
+	useDetachTool,
+	useTools,
+} from "../hooks/use-tools";
 import { apiPost } from "../lib/api";
 
 /** Format a unix-ms timestamp to locale date string */
@@ -371,11 +379,21 @@ function EditAgentDialog({
 	onUpdate,
 	updating,
 }: {
-	agent: { id: string; name: string; description: string | null; chat_model_id: string; knowledge_collection_id: string | null; config_json: string | null };
+	agent: {
+		id: string;
+		name: string;
+		description: string | null;
+		chat_model_id: string;
+		knowledge_collection_id: string | null;
+		config_json: string | null;
+	};
 	config: AgentConfig;
 	open: boolean;
 	onOpenChange: (open: boolean) => void;
-	onUpdate: (id: string, input: import("../../engine/shared/types").UpdateAgentInput) => Promise<unknown>;
+	onUpdate: (
+		id: string,
+		input: import("../../engine/shared/types").UpdateAgentInput,
+	) => Promise<unknown>;
 	updating: boolean;
 }) {
 	const { chatModels } = useModels();
@@ -384,10 +402,16 @@ function EditAgentDialog({
 	const [name, setName] = useState(agent.name);
 	const [description, setDescription] = useState(agent.description ?? "");
 	const [chatModelId, setChatModelId] = useState(agent.chat_model_id);
-	const [collectionId, setCollectionId] = useState(agent.knowledge_collection_id ?? "__none__");
+	const [collectionId, setCollectionId] = useState(
+		agent.knowledge_collection_id ?? "__none__",
+	);
 	const [systemPrompt, setSystemPrompt] = useState(config.system_prompt ?? "");
-	const [temperature, setTemperature] = useState(String(config.temperature ?? "0.7"));
-	const [maxTokens, setMaxTokens] = useState(config.max_tokens ? String(config.max_tokens) : "");
+	const [temperature, setTemperature] = useState(
+		String(config.temperature ?? "0.7"),
+	);
+	const [maxTokens, setMaxTokens] = useState(
+		config.max_tokens ? String(config.max_tokens) : "",
+	);
 	const [topP, setTopP] = useState(String(config.top_p ?? "1"));
 
 	// Reset form when dialog opens
@@ -577,7 +601,7 @@ function AgentChatTab({
 
 	useEffect(() => {
 		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, [messages]);
+	}, []);
 
 	const handleSend = useCallback(async () => {
 		const text = input.trim();
@@ -599,10 +623,9 @@ function AgentChatTab({
 
 		setSending(true);
 		try {
-			const response = await apiPost<ChatResponse>(
-				`/agents/${agentId}/chat`,
-				{ messages: apiMessages },
-			);
+			const response = await apiPost<ChatResponse>(`/agents/${agentId}/chat`, {
+				messages: apiMessages,
+			});
 			setMessages((prev) => [
 				...prev,
 				{ role: "assistant", content: response.message.content },
@@ -624,14 +647,15 @@ function AgentChatTab({
 	};
 
 	return (
-		<div className="flex flex-col rounded-xl border bg-card" style={{ height: "calc(100vh - 16rem)" }}>
+		<div
+			className="flex flex-col rounded-xl border bg-card"
+			style={{ height: "calc(100vh - 16rem)" }}
+		>
 			{missingKey && (
 				<div className="border-b bg-amber-50/50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between">
 					<div className="flex items-center gap-2">
 						<KeyRound className="size-4" />
-						<span>
-							This model has no API key linked. Add one in Settings.
-						</span>
+						<span>This model has no API key linked. Add one in Settings.</span>
 					</div>
 					<Link to="/settings" className="text-xs underline">
 						Open Settings
@@ -647,8 +671,7 @@ function AgentChatTab({
 							<Bot className="size-10 text-muted-foreground/50" />
 							<div>
 								<p className="font-medium text-muted-foreground">
-									Chat with{" "}
-									<span className="text-foreground">{agentName}</span>
+									Chat with <span className="text-foreground">{agentName}</span>
 								</p>
 								<p className="text-sm text-muted-foreground mt-1">
 									Type a message below to begin. Messages are ephemeral.
@@ -697,7 +720,6 @@ function AgentChatTab({
 						rows={1}
 						className="flex-1 resize-none rounded-lg border bg-background px-3 py-2.5 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring min-h-[2.5rem] max-h-32 field-sizing-content"
 						disabled={sending}
-						autoFocus
 					/>
 					<Button
 						onClick={handleSend}
@@ -724,7 +746,7 @@ function AgentChatTab({
 
 function MessageBubble({
 	message,
-	agentName,
+	agentName: _agentName,
 }: {
 	message: DisplayMessage;
 	agentName: string;
@@ -806,7 +828,9 @@ function AgentToolsTab({ agentId }: { agentId: string }) {
 									</div>
 									<div className="flex items-center gap-2">
 										{tool.requires_approval ? (
-											<Badge variant="secondary" className="text-xs">HITL</Badge>
+											<Badge variant="secondary" className="text-xs">
+												HITL
+											</Badge>
 										) : null}
 										<Badge variant="outline" className="text-xs capitalize">
 											{tool.type}

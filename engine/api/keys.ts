@@ -64,7 +64,15 @@ export const KeyService = {
 		await db.execute({
 			sql: `INSERT INTO api_keys (id, name, key_hash, key_prefix, scope, agent_ids_json, created_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			args: [id, input.name, keyHash, keyPrefix, input.scope, agentIdsJson, now],
+			args: [
+				id,
+				input.name,
+				keyHash,
+				keyPrefix,
+				input.scope,
+				agentIdsJson,
+				now,
+			],
 		});
 
 		return {

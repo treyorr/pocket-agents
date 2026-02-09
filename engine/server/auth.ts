@@ -11,8 +11,8 @@
  * @module server/auth
  */
 
-import { getConfig } from "../config";
 import { KeyService } from "../api/keys";
+import { getConfig } from "../config";
 import type { AuthIdentity } from "../shared/types";
 
 /**
@@ -104,7 +104,9 @@ export function canAccessAgent(
 // ── Route guard helpers (return Response on failure, undefined on success) ──
 
 /** Require any valid authentication. Returns 401 Response or undefined. */
-export async function requireAuth(req: Request): Promise<AuthIdentity | Response> {
+export async function requireAuth(
+	req: Request,
+): Promise<AuthIdentity | Response> {
 	const identity = await resolveIdentity(req);
 	if (identity === null) {
 		// Dev mode → synthetic admin identity for handler consistency
@@ -114,14 +116,13 @@ export async function requireAuth(req: Request): Promise<AuthIdentity | Response
 }
 
 /** Require admin access. Returns 403 Response if client key. */
-export async function requireAdmin(req: Request): Promise<AuthIdentity | Response> {
+export async function requireAdmin(
+	req: Request,
+): Promise<AuthIdentity | Response> {
 	const result = await requireAuth(req);
 	if (result instanceof Response) return result;
 	if (!isAdmin(result)) {
-		return Response.json(
-			{ error: "Admin access required" },
-			{ status: 403 },
-		);
+		return Response.json({ error: "Admin access required" }, { status: 403 });
 	}
 	return result;
 }
