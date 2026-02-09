@@ -18,16 +18,18 @@ import type {
 	ModelConfig,
 } from "./shared/types";
 
-const OPENAI_COMPATIBLE_BASE_URLS: Record<string, string> = {
+/** Provider base URL registry — single source of truth for default endpoints. */
+const PROVIDER_BASE_URLS: Record<string, string> = {
 	openai: "https://api.openai.com/v1",
 	groq: "https://api.groq.com/openai/v1",
 	together: "https://api.together.xyz/v1",
+	anthropic: "https://api.anthropic.com",
+	google: "https://generativelanguage.googleapis.com/v1beta",
+	ollama: "http://localhost:11434",
 };
 
-const ANTHROPIC_DEFAULT_BASE_URL = "https://api.anthropic.com";
-const GEMINI_DEFAULT_BASE_URL =
-	"https://generativelanguage.googleapis.com/v1beta";
-const OLLAMA_DEFAULT_HOST = "http://localhost:11434";
+/** Providers that use OpenAI-compatible API shape. */
+const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "groq", "together"]);
 
 type ChatOptions = Parameters<typeof chat>[0];
 type ChatAdapter = ChatOptions["adapter"];
@@ -72,67 +74,66 @@ export async function runAgentChat(
 	};
 }
 
+/**
+ * Resolve the TanStack AI adapter for a given provider + model.
+ *
+ * The `as any` casts on model names are unavoidable: TanStack AI adapters
+ * use branded string literals for known models, but PocketAgent stores
+ * model names dynamically in the DB. The casts are isolated here so
+ * every other module stays strictly typed.
+ */
 function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 	const baseUrl = params.modelConfig.base_url;
+	// biome-ignore lint/suspicious/noExplicitAny: TanStack AI expects branded model-name literals; dynamic DB names require cast
+	const model = params.model as any;
+
+	if (OPENAI_COMPATIBLE_PROVIDERS.has(params.provider)) {
+		const resolvedBaseUrl = baseUrl ?? PROVIDER_BASE_URLS[params.provider];
+		if (params.provider === "openai" && !params.apiKey && !baseUrl) {
+			return openaiText(model);
+		}
+		if (!params.apiKey) {
+			throw new Error(
+				`Missing API key for provider "${params.provider}". ` +
+					"Attach a secret to the model or set environment variables.",
+			);
+		}
+		return createOpenaiChat(model, params.apiKey, {
+			baseURL: resolvedBaseUrl,
+		});
+	}
 
 	switch (params.provider) {
-		case "openai":
-		case "groq":
-		case "together": {
-			const resolvedBaseUrl =
-				baseUrl ?? OPENAI_COMPATIBLE_BASE_URLS[params.provider];
-			if (params.provider === "openai" && !params.apiKey && !baseUrl) {
-				// biome-ignore lint/suspicious/noExplicitAny
-				return openaiText(params.model as any);
-			}
-			if (!params.apiKey) {
-				throw new Error(
-					`Missing API key for provider "${params.provider}". ` +
-						"Attach a secret to the model or set environment variables.",
-				);
-			}
-			// biome-ignore lint/suspicious/noExplicitAny
-			return createOpenaiChat(params.model as any, params.apiKey, {
-				baseURL: resolvedBaseUrl,
-			});
-		}
 		case "anthropic": {
-			if (!params.apiKey && !baseUrl) {
-				// biome-ignore lint/suspicious/noExplicitAny
-				return anthropicText(params.model as any);
-			}
+			if (!params.apiKey && !baseUrl) return anthropicText(model);
 			if (!params.apiKey) {
 				throw new Error(
 					'Missing API key for provider "anthropic". ' +
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			// biome-ignore lint/suspicious/noExplicitAny
-			return createAnthropicChat(params.model as any, params.apiKey, {
-				baseURL: baseUrl ?? ANTHROPIC_DEFAULT_BASE_URL,
+			return createAnthropicChat(model, params.apiKey, {
+				baseURL: baseUrl ?? PROVIDER_BASE_URLS.anthropic,
 			});
 		}
 		case "google": {
-			if (!params.apiKey && !baseUrl) {
-				// biome-ignore lint/suspicious/noExplicitAny
-				return geminiText(params.model as any);
-			}
+			if (!params.apiKey && !baseUrl) return geminiText(model);
 			if (!params.apiKey) {
 				throw new Error(
 					'Missing API key for provider "google". ' +
 						"Attach a secret to the model or set environment variables.",
 				);
 			}
-			// biome-ignore lint/suspicious/noExplicitAny
-			return createGeminiChat(params.model as any, params.apiKey, {
-				baseURL: baseUrl ?? GEMINI_DEFAULT_BASE_URL,
+			return createGeminiChat(model, params.apiKey, {
+				baseURL: baseUrl ?? PROVIDER_BASE_URLS.google,
 			});
 		}
 		case "ollama": {
-			if (!baseUrl) {
-				return ollamaText(params.model);
-			}
-			return createOllamaChat(params.model, baseUrl ?? OLLAMA_DEFAULT_HOST);
+			if (!baseUrl) return ollamaText(params.model);
+			return createOllamaChat(
+				params.model,
+				baseUrl ?? PROVIDER_BASE_URLS.ollama,
+			);
 		}
 		default:
 			throw new Error(`Unsupported provider: ${params.provider}`);

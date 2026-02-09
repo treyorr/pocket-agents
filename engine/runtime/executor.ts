@@ -26,62 +26,11 @@ import type {
 	ToolRow,
 } from "../shared/types";
 import { logger } from "../utils/logger";
+import { validateToolArgs } from "../utils/validation";
 import { buildAgentTools } from "./tools";
 
-// ── JSON Schema Validation ──────────────────────────────────
-
-/**
- * Validate tool call arguments against a JSON Schema definition.
- * Returns null if valid, or an error string describing the first issue.
- *
- * Checks: required fields, basic type matching, nested objects.
- */
-export function validateToolArgs(
-	args: Record<string, unknown>,
-	schema: Record<string, unknown>,
-): string | null {
-	if (schema.type !== "object") return null;
-
-	const properties = (schema.properties ?? {}) as Record<
-		string,
-		{ type?: string; properties?: Record<string, unknown>; required?: string[] }
-	>;
-	const required = (schema.required ?? []) as string[];
-
-	// Check required fields
-	for (const field of required) {
-		if (args[field] === undefined || args[field] === null) {
-			return `Missing required field: "${field}"`;
-		}
-	}
-
-	// Type checks for provided values
-	for (const [key, value] of Object.entries(args)) {
-		const propSchema = properties[key];
-		if (!propSchema?.type) continue;
-
-		const expectedType = propSchema.type;
-		const actualType = Array.isArray(value) ? "array" : typeof value;
-
-		if (expectedType === "integer") {
-			if (typeof value !== "number" || !Number.isInteger(value)) {
-				return `Field "${key}" expected type "integer", got "${actualType}"`;
-			}
-			continue;
-		}
-		if (expectedType === "number") {
-			if (typeof value !== "number") {
-				return `Field "${key}" expected type "number", got "${actualType}"`;
-			}
-			continue;
-		}
-		if (expectedType !== actualType) {
-			return `Field "${key}" expected type "${expectedType}", got "${actualType}"`;
-		}
-	}
-
-	return null;
-}
+// Re-export for backward compatibility
+export { validateToolArgs } from "../utils/validation";
 
 // ── Pending Tool Call Shape ─────────────────────────────────
 
@@ -184,12 +133,13 @@ export async function executeRun(runId: string): Promise<void> {
 		// ── 8. LLM↔Tool Calling Loop ────────────────────────
 		// We run iterations: each iteration calls the LLM, checks for tool calls,
 		// executes them (or pauses for approval), and loops.
-		const MAX_ITERATIONS = 20;
+		const DEFAULT_MAX_ITERATIONS = 20;
+		const maxIterations = agentConfig.max_iterations ?? DEFAULT_MAX_ITERATIONS;
 		let iteration = 0;
 		const conversationMessages = [...messages];
 		let finalOutput: string | null = null;
 
-		while (iteration < MAX_ITERATIONS) {
+		while (iteration < maxIterations) {
 			iteration++;
 
 			// Build fresh TanStack AI tools each iteration (in case state changed)
@@ -266,8 +216,12 @@ export async function executeRun(runId: string): Promise<void> {
 			}
 		}
 
-		if (iteration >= MAX_ITERATIONS) {
-			logger.warn("executeRun: max iterations reached", { runId, iteration });
+		if (iteration >= maxIterations) {
+			logger.warn("executeRun: max iterations reached", {
+				runId,
+				iteration,
+				maxIterations,
+			});
 		}
 
 		// ── 9. Complete the run ──────────────────────────────

@@ -15,11 +15,11 @@
 import type { JSONSchema } from "@tanstack/ai";
 import { toolDefinition } from "@tanstack/ai";
 import { CollectionService } from "../api/collections";
-import { SecretService } from "../api/secrets";
 import { ToolService } from "../api/tools";
-import { db } from "../db";
 import type { ToolHttpConfig, ToolRow } from "../shared/types";
 import { logger } from "../utils/logger";
+import { resolveSecretPlaceholders } from "../utils/secrets";
+import { validateToolArgs } from "../utils/validation";
 import { embed } from "./embeddings";
 
 // ── Public API ──────────────────────────────────────────────
@@ -78,6 +78,19 @@ async function executeHttpTool(
 	row: ToolRow,
 	args: Record<string, unknown>,
 ): Promise<unknown> {
+	// PRD: "Before executing any HTTP tool, the runtime performs strict
+	// JSON Schema validation… If validation fails, a schema-error is
+	// returned… without contacting the external URL."
+	const schema = JSON.parse(row.parameters_json);
+	const validationError = validateToolArgs(args, schema);
+	if (validationError) {
+		logger.warn("HTTP tool schema validation failed", {
+			tool: row.name,
+			error: validationError,
+		});
+		return { error: `Schema validation failed: ${validationError}` };
+	}
+
 	const config: ToolHttpConfig = JSON.parse(row.config_json);
 
 	// Interpolate URL path parameters: {paramName} → value
@@ -136,10 +149,26 @@ async function executeHttpTool(
 	} catch (e) {
 		clearTimeout(timer);
 		const msg = e instanceof Error ? e.message : String(e);
+		const isTimeout = msg.includes("abort");
+		const isNetworkError =
+			!isTimeout &&
+			(msg.includes("ECONNREFUSED") ||
+				msg.includes("ENOTFOUND") ||
+				msg.includes("fetch failed") ||
+				msg.includes("NetworkError"));
+
+		if (isTimeout) {
+			logger.warn("HTTP tool timed out", { tool: row.name, timeoutMs });
+			return { error: `Timeout after ${timeoutMs}ms`, errorType: "timeout" };
+		}
+
+		if (isNetworkError) {
+			logger.error("HTTP tool network error", { tool: row.name, error: msg });
+			return { error: `Network error: ${msg}`, errorType: "network" };
+		}
+
 		logger.error("HTTP tool fetch failed", { tool: row.name, error: msg });
-		return {
-			error: msg.includes("abort") ? `Timeout after ${timeoutMs}ms` : msg,
-		};
+		return { error: msg, errorType: "system" };
 	}
 }
 
@@ -150,6 +179,17 @@ async function executeInternalTool(
 	row: ToolRow,
 	args: Record<string, unknown>,
 ): Promise<unknown> {
+	// Validate args against schema (same guard as HTTP tools)
+	const schema = JSON.parse(row.parameters_json);
+	const validationError = validateToolArgs(args, schema);
+	if (validationError) {
+		logger.warn("Internal tool schema validation failed", {
+			tool: row.name,
+			error: validationError,
+		});
+		return { error: `Schema validation failed: ${validationError}` };
+	}
+
 	const config = JSON.parse(row.config_json) as { handler: string };
 
 	switch (config.handler) {
@@ -224,29 +264,4 @@ async function handleListCollections(): Promise<unknown> {
 }
 
 // ── Helpers ─────────────────────────────────────────────────
-
-/** Replace ${secrets.secret_name} placeholders with decrypted values. */
-async function resolveSecretPlaceholders(value: string): Promise<string> {
-	const pattern = /\$\{secrets\.([^}]+)\}/g;
-	const matches = [...value.matchAll(pattern)];
-	if (matches.length === 0) return value;
-
-	let resolved = value;
-	for (const match of matches) {
-		const secretName = match[1] as string;
-		const secrets = await db.execute({
-			sql: "SELECT id FROM secrets WHERE name = ?",
-			args: [secretName],
-		});
-		const row = secrets.rows[0] as unknown as { id: string } | undefined;
-		if (!row) {
-			throw new Error(`Secret not found: "${secretName}"`);
-		}
-		const decrypted = await SecretService.getDecryptedValue(row.id);
-		if (decrypted === null) {
-			throw new Error(`Failed to decrypt secret: "${secretName}"`);
-		}
-		resolved = resolved.replaceAll(match[0], decrypted);
-	}
-	return resolved;
-}
+// resolveSecretPlaceholders imported from ../utils/secrets

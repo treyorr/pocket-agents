@@ -59,6 +59,8 @@ export interface AgentConfig {
 	max_tokens?: number;
 	/** Nucleus sampling threshold (0-1). Default: 1 */
 	top_p?: number;
+	/** Maximum tool-calling loop iterations before halting. Default: 20 */
+	max_iterations?: number;
 }
 
 export interface CreateAgentInput {

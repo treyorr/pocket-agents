@@ -5,7 +5,7 @@ This document tracks **execution goals**, **milestones**, and **current status**
 
 ---
 
-## Current Status (updated Feb 9, 2026 — all core features complete)
+## Current Status (updated Feb 9, 2026 — feature-complete, hardening phase)
 
 **Foundation complete (Milestone 1):**
 - [x] Bun.serve() runtime with fullstack dev server + SPA fallback
@@ -47,7 +47,7 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Sidebar simplified: Agents → Knowledge → Tools → Monitoring → Settings
 - [x] TanStack Query hooks for collections (list, get, create, delete, documents, search, upload)
 
-**Milestone 3 — Tool Registry + Runs + HITL (mostly complete):**
+**Milestone 3 — Tool Registry + Runs + HITL complete:**
 - [x] tools + agent_tools tables DDL
 - [x] ToolService (CRUD, attach/detach, test/playground with Network Inspector)
 - [x] Tool routes (CRUD, attach/detach, POST /api/tools/:id/test)
@@ -62,13 +62,11 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Agent Detail: Tools tab (attach/detach tools, HITL badge)
 - [x] Monitoring UI: runs list, run detail, event timeline, HITL approval queue with payload editor
 - [x] TanStack Query hooks for tools (8 hooks) and runs (7 hooks)
-
-**Milestone 3 gaps (completed Feb 9, 2026):**
 - [x] **Durable Run Executor** — `engine/runtime/executor.ts` — LLM↔tool calling loop with event logging, HITL pauses, error handling
 - [x] **JSON Schema validation** — `validateToolArgs()` validates required fields + type checking before HTTP execution
 - [x] **HITL resume logic** — `resumeRunAfterApproval()` picks up pending tool call, executes it, re-enters LLM loop
 
-**Milestone 4 — Executor + Callbacks + Polish (completed Feb 9, 2026):**
+**Milestone 4 — Executor + Callbacks + Polish complete:**
 - [x] Durable run executor wired into routes (POST runs → executeRun, POST approve → resumeRunAfterApproval)
 - [x] Async callbacks (fireCallbackIfNeeded with exponential backoff, run_callbacks table)
 - [x] Dashboard page (8 summary cards, quick links, recent runs with status badges)
@@ -76,13 +74,27 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Settings UI: Auth Keys tab (create admin/client keys, agent scope selection, revoke, copy-on-create)
 - [x] Runtime tested: end-to-end run execution verified with Gemini 2.5 Flash (pending → running → completed, event timeline logged)
 
-**Next up (Milestone 4 — remaining):**
-- [x] Durable run executor (`engine/runtime/executor.ts` — executeRun + resumeRunAfterApproval)
-- [x] Async callbacks (run_callbacks table + fireCallbackIfNeeded with exponential backoff)
-- [x] Settings UI: API key management (AuthKeysTab — create, list, revoke, copy-on-create)
-- [x] Dashboard page (summary cards, quick links, recent runs)
-- [x] Agent edit functionality (EditAgentDialog — name, description, model, collection, system prompt, params)
-- [ ] Production hardening (rate limiting, README, multi-platform builds)
+**Architectural Review + Refactoring Pass (completed Feb 9, 2026):**
+- [x] **[SPEC_VIOLATION FIXED]** Strict JSON Schema validation in `executeHttpTool` + `executeInternalTool` (PRD §4.4)
+- [x] **Shared `validateToolArgs()`** extracted to `engine/utils/validation.ts` — used by executor (HITL resume), runtime tools (main loop), and routes (tool playground)
+- [x] **Configurable `max_iterations`** via `AgentConfig.max_iterations` (default 20, was hardcoded)
+- [x] **Type safety improved** — isolated `as any` casts into single factory function in `agent-engine.ts` (7 → 1)
+- [x] **HTTP tool error classification** — distinguishes timeout, network, and system errors with `errorType` field
+- [x] **DRY: shared `resolveSecretPlaceholders`** extracted to `engine/utils/secrets.ts` (was duplicated in runtime/tools.ts + api/tools.ts), also fixed N+1 secret query
+- [x] **Embedding fetch timeouts** — all 3 providers (OpenAI-compatible, Google, Ollama) now use `AbortSignal.timeout(30s)`
+- [x] **Empty embedding response guards** — all 3 providers throw on empty API responses
+- [x] **Typed route helpers** extracted to `engine/server/helpers.ts` — `getParams<T>()`, `notFound()`, `badRequest()`, `serverError()`
+- [x] **~20 unsafe param casts eliminated** from routes.ts, **~12 catch blocks deduplicated** via helpers
+- [x] **Consolidated provider base URLs** in agent-engine.ts into single `PROVIDER_BASE_URLS` registry
+- [x] `bun run check` passes (0 engine errors, only pre-existing UI lint warnings)
+
+**Remaining — v1 Release (production hardening):**
+- [ ] End-to-end manual testing (see testing checklist below)
+- [ ] README + quickstart guide + auth examples
+- [ ] Multi-platform builds (Linux x64, macOS x64/arm64)
+- [ ] Rate limiting (per-key)
+- [ ] Error boundaries in React UI
+- [ ] Performance testing (1k runs, 10k vectors)
 
 ---
 
@@ -241,10 +253,9 @@ The **single most important remaining piece** — without it, runs are just data
 
 ## Near-Term Next Steps
 
-### Recommended Development Order (Updated Feb 9, 2026)
-Steps 1–8 are complete. The remaining work focuses on the **run executor**
-(the critical missing piece that makes durable runs actually execute),
-followed by polish and production readiness.
+### Recommended Order (Updated Feb 9, 2026)
+Steps 1–14 are complete. All features implemented + architectural review passed.
+The remaining work is **manual testing → fix bugs → production hardening → release**.
 
 1. ~~**PocketBase-style auth** — admin key, client key generation, route protection~~ ✅
 2. ~~**Collections + memory schema** — tables, FKs, sqlite-vec setup~~ ✅
@@ -254,13 +265,100 @@ followed by polish and production readiness.
 6. ~~**Tool Playground** — `/api/tools/:id/test` + auto-form UI~~ ✅
 7. ~~**Runs table + state machine** — DDL + RunService + EventService + API routes~~ ✅
 8. ~~**HITL UI** — approval queue, payload editor, approve/reject, monitoring page~~ ✅
-9. ~~**Durable Run Executor** — `executeRun()` background loop (LLM↔tool calling, event logging, HITL pauses)~~ ✅
-10. ~~**JSON Schema validation** — validate tool call args before HTTP execution (fail fast)~~ ✅
+9. ~~**Durable Run Executor** — `executeRun()` background loop~~ ✅
+10. ~~**JSON Schema validation** — validate tool call args before HTTP execution~~ ✅
 11. ~~**Async callbacks** — `callback_url` support for fire-and-forget integration~~ ✅
 12. ~~**Dashboard + polish** — summary cards, agent edit, Settings API key UI~~ ✅
-13. **Production hardening** — README, multi-platform builds, rate limiting ← **NEXT**
+13. ~~**Architectural review** — spec violation fix, type safety, DRY, embeddings robustness~~ ✅
+14. **End-to-end manual testing** ← **YOU ARE HERE**
+15. **Bug fixes** from testing
+16. **README + quickstart guide**
+17. **Multi-platform builds** (Linux x64, macOS arm64/x64)
+18. **Release v1**
 
-### Status: Core Complete (Feb 9, 2026)
-All core features (1–12) are implemented and runtime-tested. The durable run executor drives runs end-to-end through the LLM↔tool loop with event logging, HITL pauses, JSON Schema validation, and async callbacks. Dashboard, agent edit, and Settings API key management are all wired.
+---
 
-**Remaining:** Production hardening — README, multi-platform builds, rate limiting, error boundaries, performance testing.
+## Manual Testing Checklist (v1 Release Gate)
+
+Work through each section top-to-bottom. Every failure → file a bug, fix it, re-test.
+
+### A. Fresh Start (clean slate)
+- [ ] Delete `pa_data/` and start server — verify it creates dirs, generates encryption key
+- [ ] Hit `/health` and `/ready` — both return `{ status: "ok" }`
+- [ ] Load `http://localhost:4631/` — dashboard renders with zero-state (0 agents, 0 runs)
+
+### B. Settings: Models + Secrets
+- [ ] Create a secret (e.g. OpenAI API key) via Settings UI
+- [ ] Create a **chat** model (e.g. `gpt-4.1-mini` / `gemini-2.5-flash`) linked to the secret
+- [ ] Create an **embedding** model (e.g. `text-embedding-3-small`) linked to the secret
+- [ ] Verify models + secrets show in Settings lists
+- [ ] Delete a secret → verify linked model still shows (FK is nullable)
+
+### C. Agents: CRUD + Chat
+- [ ] Create an agent via Agents page (name, description, pick chat model)
+- [ ] Open agent detail → Overview tab shows correct model, timestamps
+- [ ] Open agent detail → Chat tab → send a message → get a response
+- [ ] Edit agent (change name, description, system prompt, temperature) → verify changes persist
+- [ ] Delete agent → verify it disappears from list
+
+### D. Knowledge: Collections + RAG
+- [ ] Create a collection (pick embedding model) via Knowledge page
+- [ ] Open collection → upload a `.txt` or `.md` file via drag-and-drop
+- [ ] Verify ingestion status transitions: pending → processing → completed
+- [ ] Check document list shows file + chunk count
+- [ ] Switch to RAG Search Tester tab → query → verify results with similarity scores
+- [ ] Attach collection to an agent → chat with the agent → verify it references knowledge
+
+### E. Tools: Create + Test + Attach
+- [ ] Create an HTTP tool via Tools page (e.g. a simple GET endpoint like httpbin.org)
+- [ ] Open tool detail → Playground tab → test with sample parameters → verify response
+- [ ] Verify Network Inspector shows request/response headers
+- [ ] Create a tool with `requires_approval: true`
+- [ ] Attach both tools to an agent via Agent Detail → Tools tab
+- [ ] Verify HITL badge shows on the approval-required tool
+
+### F. Runs: Durable Execution + HITL
+- [ ] Create a run via `POST /api/agents/:id/runs` with `{ "input": { "message": "..." } }`
+- [ ] Verify run transitions: pending → running → completed
+- [ ] Check Monitoring page shows the run with correct status badge
+- [ ] Click into run → Timeline tab shows events (run_started, llm_call, run_completed)
+- [ ] Trigger a run that uses the `requires_approval` tool
+- [ ] Verify run pauses at `awaiting_approval` — approval queue shows it
+- [ ] Approve the tool call (try with and without payload override) → run completes
+- [ ] Reject a tool call → run fails with reason
+- [ ] Delete a run → verify it disappears
+
+### G. Runs: Callback
+- [ ] Start a webhook listener (e.g. `bun serve` a simple server, or use webhook.site)
+- [ ] Create a run with `callback_url` → verify callback fires on completion
+- [ ] Verify callback payload contains `run_id`, `status`, `output`
+
+### H. Auth (Production Mode)
+- [ ] Restart server with `--admin-key mykey123`
+- [ ] Verify all mutating routes return 401 without auth header
+- [ ] Verify `Authorization: Bearer mykey123` grants admin access
+- [ ] Create an API key (admin scope) → verify it works for admin routes
+- [ ] Create a client key scoped to one agent → verify it can only access that agent's chat/runs
+- [ ] Revoke a key → verify it stops working
+
+### I. Edge Cases + Error Handling
+- [ ] Create a tool with bad URL → trigger run → verify graceful error (run fails, not crash)
+- [ ] Send chat with no tools attached → verify clean response (no tool-related errors)
+- [ ] Upload a non-supported file type → verify error message
+- [ ] Send malformed JSON to POST endpoints → verify 400 responses
+- [ ] Hit a nonexistent route → verify 404
+
+### J. Binary Build
+- [ ] Run `bun run build` → verify `pocket-agents` binary is produced
+- [ ] Run `./pocket-agents serve` → verify it starts, serves UI, handles API calls
+- [ ] Check binary size (target: <100MB)
+- [ ] Check cold start time (target: <2s)
+
+---
+
+### Status: Feature-Complete → Testing Phase (Feb 9, 2026)
+All 4 milestones complete. Architectural review passed (spec violation fixed, robustness
+improvements applied). The codebase is ready for hands-on end-to-end testing. The testing
+checklist above is the v1 release gate — every item must pass before shipping.
+
+**After testing passes:** Write README, set up multi-platform builds, ship v1.

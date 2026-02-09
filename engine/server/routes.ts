@@ -28,7 +28,9 @@ import { executeRun, resumeRunAfterApproval } from "../runtime/executor";
 import { ingestFile } from "../runtime/ingestion";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
+import { validateToolArgs } from "../utils/validation";
 import { requireAdmin, requireAgentAccess } from "./auth";
+import { badRequest, getParams, notFound, serverError } from "./helpers";
 
 export const routes = {
 	"/health": () => Response.json({ status: "ok" }),
@@ -82,9 +84,7 @@ export const routes = {
 				logger.info("Model created", { id: model.id, name: model.name });
 				return Response.json(model, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Model creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Model creation");
 			}
 		},
 	},
@@ -94,9 +94,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await ModelService.deleteById(id))) {
-				return Response.json({ error: "Model not found" }, { status: 404 });
+				return notFound("Model");
 			}
 			logger.info("Model deleted", { id });
 			return Response.json({ ok: true });
@@ -133,9 +133,7 @@ export const routes = {
 				logger.info("Secret created", { id: secret.id, name: secret.name });
 				return Response.json(secret, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Secret creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Secret creation");
 			}
 		},
 	},
@@ -145,9 +143,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await SecretService.deleteById(id))) {
-				return Response.json({ error: "Secret not found" }, { status: 404 });
+				return notFound("Secret");
 			}
 			logger.info("Secret deleted", { id });
 			return Response.json({ ok: true });
@@ -197,19 +195,17 @@ export const routes = {
 				logger.info("Agent created", { id: agent.id, name: agent.name });
 				return Response.json(agent, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Agent creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Agent creation");
 			}
 		},
 	},
 
 	"/api/agents/:id": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const agent = await AgentService.getById(id);
 			if (!agent) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 			return Response.json(agent);
 		},
@@ -218,7 +214,7 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const body = await req.json();
 
 			if (body.chat_model_id) {
@@ -240,14 +236,12 @@ export const routes = {
 					config: body.config,
 				});
 				if (!agent) {
-					return Response.json({ error: "Agent not found" }, { status: 404 });
+					return notFound("Agent");
 				}
 				logger.info("Agent updated", { id: agent.id, name: agent.name });
 				return Response.json(agent);
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Agent update failed", { id, error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Agent update");
 			}
 		},
 
@@ -255,9 +249,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await AgentService.deleteById(id))) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 			logger.info("Agent deleted", { id });
 			return Response.json({ ok: true });
@@ -267,7 +261,7 @@ export const routes = {
 	// ── Chat (ephemeral) ────────────────────────────────────
 	"/api/agents/:id/chat": {
 		async POST(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const auth = await requireAgentAccess(req, id);
 			if (auth instanceof Response) return auth;
 
@@ -326,9 +320,7 @@ export const routes = {
 				});
 				return Response.json(key, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("API key creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "API key creation");
 			}
 		},
 	},
@@ -338,10 +330,10 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const key = await KeyService.getById(id);
 			if (!key) {
-				return Response.json({ error: "API key not found" }, { status: 404 });
+				return notFound("API key");
 			}
 			return Response.json(key);
 		},
@@ -350,9 +342,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await KeyService.revoke(id))) {
-				return Response.json({ error: "API key not found" }, { status: 404 });
+				return notFound("API key");
 			}
 			logger.info("API key revoked", { id });
 			return Response.json({ ok: true });
@@ -418,22 +410,17 @@ export const routes = {
 				});
 				return Response.json(collection, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Collection creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Collection creation");
 			}
 		},
 	},
 
 	"/api/collections/:id": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
-				return Response.json(
-					{ error: "Collection not found" },
-					{ status: 404 },
-				);
+				return notFound("Collection");
 			}
 			return Response.json(collection);
 		},
@@ -442,12 +429,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await CollectionService.deleteById(id))) {
-				return Response.json(
-					{ error: "Collection not found" },
-					{ status: 404 },
-				);
+				return notFound("Collection");
 			}
 			logger.info("Collection deleted", { id });
 			return Response.json({ ok: true });
@@ -457,13 +441,10 @@ export const routes = {
 	// ── Collection Documents ──────────────────────────────────
 	"/api/collections/:id/documents": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
-				return Response.json(
-					{ error: "Collection not found" },
-					{ status: 404 },
-				);
+				return notFound("Collection");
 			}
 
 			const files = await CollectionService.listFiles(id);
@@ -475,18 +456,15 @@ export const routes = {
 	// ── Collection Search (RAG Tester) ────────────────────────
 	"/api/collections/:id/search": {
 		async POST(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
-				return Response.json(
-					{ error: "Collection not found" },
-					{ status: 404 },
-				);
+				return notFound("Collection");
 			}
 
 			const body = await req.json();
 			if (!body.query || typeof body.query !== "string") {
-				return Response.json({ error: "query is required" }, { status: 400 });
+				return badRequest("query is required");
 			}
 
 			const k = typeof body.k === "number" && body.k > 0 ? body.k : 5;
@@ -508,12 +486,7 @@ export const routes = {
 				const results = await CollectionService.search(id, queryEmbedding, k);
 				return Response.json({ results });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Collection search failed", {
-					collectionId: id,
-					error: msg,
-				});
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Collection search");
 			}
 		},
 	},
@@ -594,9 +567,7 @@ export const routes = {
 				const fileRow = fileResult.rows[0] as unknown as FileRow;
 				return Response.json(fileRow, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("File upload failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "File upload");
 			}
 		},
 	},
@@ -658,19 +629,17 @@ export const routes = {
 				logger.info("Tool created", { id: tool.id, name: tool.name });
 				return Response.json(tool, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Tool creation failed", { error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Tool creation");
 			}
 		},
 	},
 
 	"/api/tools/:id": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const tool = await ToolService.getById(id);
 			if (!tool) {
-				return Response.json({ error: "Tool not found" }, { status: 404 });
+				return notFound("Tool");
 			}
 			return Response.json(tool);
 		},
@@ -679,9 +648,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await ToolService.deleteById(id))) {
-				return Response.json({ error: "Tool not found" }, { status: 404 });
+				return notFound("Tool");
 			}
 			logger.info("Tool deleted", { id });
 			return Response.json({ ok: true });
@@ -694,10 +663,10 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const tool = await ToolService.getById(id);
 			if (!tool) {
-				return Response.json({ error: "Tool not found" }, { status: 404 });
+				return notFound("Tool");
 			}
 
 			const body = await req.json();
@@ -710,7 +679,7 @@ export const routes = {
 
 			// Validate input against the tool's JSON Schema
 			const schema = JSON.parse(tool.parameters_json);
-			const validationError = validateJsonSchema(body.parameters, schema);
+			const validationError = validateToolArgs(body.parameters, schema);
 			if (validationError) {
 				return Response.json(
 					{ error: `Schema validation failed: ${validationError}` },
@@ -724,9 +693,7 @@ export const routes = {
 				});
 				return Response.json(result);
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Tool test failed", { toolId: id, error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Tool test");
 			}
 		},
 	},
@@ -734,10 +701,10 @@ export const routes = {
 	// ── Agent Tools (attach/detach/list) ─────────────────────
 	"/api/agents/:id/tools": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const agent = await AgentService.getById(id);
 			if (!agent) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 			const tools = await ToolService.listForAgent(id);
 			return Response.json(tools);
@@ -747,21 +714,21 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const body = await req.json();
 
 			if (!body.tool_id || typeof body.tool_id !== "string") {
-				return Response.json({ error: "tool_id is required" }, { status: 400 });
+				return badRequest("tool_id is required");
 			}
 
 			const agent = await AgentService.getById(id);
 			if (!agent) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 
 			const tool = await ToolService.getById(body.tool_id);
 			if (!tool) {
-				return Response.json({ error: "Tool not found" }, { status: 404 });
+				return notFound("Tool");
 			}
 
 			try {
@@ -772,13 +739,7 @@ export const routes = {
 				});
 				return Response.json({ ok: true }, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Tool attach failed", {
-					agentId: id,
-					toolId: body.tool_id,
-					error: msg,
-				});
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Tool attach");
 			}
 		},
 	},
@@ -788,8 +749,7 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id, toolId } = (req as { params: { id: string; toolId: string } })
-				.params;
+			const { id, toolId } = getParams<{ id: string; toolId: string }>(req);
 			await ToolService.detachFromAgent(id, toolId);
 			logger.info("Tool detached from agent", { agentId: id, toolId });
 			return Response.json({ ok: true });
@@ -807,10 +767,10 @@ export const routes = {
 
 	"/api/runs/:id": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const run = await RunService.getById(id);
 			if (!run) {
-				return Response.json({ error: "Run not found" }, { status: 404 });
+				return notFound("Run");
 			}
 			return Response.json(run);
 		},
@@ -819,9 +779,9 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			if (!(await RunService.deleteById(id))) {
-				return Response.json({ error: "Run not found" }, { status: 404 });
+				return notFound("Run");
 			}
 			logger.info("Run deleted", { id });
 			return Response.json({ ok: true });
@@ -830,10 +790,10 @@ export const routes = {
 
 	"/api/runs/:id/events": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const run = await RunService.getById(id);
 			if (!run) {
-				return Response.json({ error: "Run not found" }, { status: 404 });
+				return notFound("Run");
 			}
 			const events = await EventService.listForRun(id);
 			return Response.json(events);
@@ -846,10 +806,10 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const run = await RunService.getById(id);
 			if (!run) {
-				return Response.json({ error: "Run not found" }, { status: 404 });
+				return notFound("Run");
 			}
 			if (run.status !== "awaiting_approval") {
 				return Response.json(
@@ -901,10 +861,10 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const run = await RunService.getById(id);
 			if (!run) {
-				return Response.json({ error: "Run not found" }, { status: 404 });
+				return notFound("Run");
 			}
 			if (run.status !== "awaiting_approval") {
 				return Response.json(
@@ -935,23 +895,23 @@ export const routes = {
 	// ── Agent Runs ──────────────────────────────────────────
 	"/api/agents/:id/runs": {
 		async GET(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const agent = await AgentService.getById(id);
 			if (!agent) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 			const runs = await RunService.listForAgent(id);
 			return Response.json(runs);
 		},
 
 		async POST(req: Request) {
-			const { id } = (req as { params: { id: string } }).params;
+			const { id } = getParams<{ id: string }>(req);
 			const auth = await requireAgentAccess(req, id);
 			if (auth instanceof Response) return auth;
 
 			const agent = await AgentService.getById(id);
 			if (!agent) {
-				return Response.json({ error: "Agent not found" }, { status: 404 });
+				return notFound("Agent");
 			}
 
 			const body = await req.json();
@@ -996,9 +956,7 @@ export const routes = {
 
 				return Response.json(run, { status: 201 });
 			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.error("Run creation failed", { agentId: id, error: msg });
-				return Response.json({ error: msg }, { status: 500 });
+				return serverError(e, "Run creation");
 			}
 		},
 	},
@@ -1011,52 +969,3 @@ export const routes = {
 		},
 	},
 } as const;
-
-// ── Helpers ─────────────────────────────────────────────────
-
-/**
- * Lightweight JSON Schema validation for tool parameters.
- * Checks required fields and basic type matching. Returns error string or null.
- */
-function validateJsonSchema(
-	data: Record<string, unknown>,
-	schema: Record<string, unknown>,
-): string | null {
-	if (schema.type !== "object") return null;
-
-	const properties = (schema.properties ?? {}) as Record<
-		string,
-		{ type?: string }
-	>;
-	const required = (schema.required ?? []) as string[];
-
-	// Check required fields
-	for (const field of required) {
-		if (data[field] === undefined || data[field] === null) {
-			return `Missing required field: "${field}"`;
-		}
-	}
-
-	// Basic type checks
-	for (const [key, value] of Object.entries(data)) {
-		const propSchema = properties[key];
-		if (!propSchema) continue;
-
-		const expectedType = propSchema.type;
-		if (!expectedType) continue;
-
-		const actualType = Array.isArray(value) ? "array" : typeof value;
-		if (
-			expectedType === "integer" &&
-			typeof value === "number" &&
-			Number.isInteger(value)
-		) {
-			continue;
-		}
-		if (expectedType !== actualType && expectedType !== "integer") {
-			return `Field "${key}" expected type "${expectedType}", got "${actualType}"`;
-		}
-	}
-
-	return null;
-}

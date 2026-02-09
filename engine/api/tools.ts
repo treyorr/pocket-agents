@@ -18,7 +18,7 @@ import type {
 	ToolTestInput,
 	ToolTestResult,
 } from "../shared/types";
-import { SecretService } from "./secrets";
+import { resolveSecretPlaceholders } from "../utils/secrets";
 
 // ── Service ─────────────────────────────────────────────────
 
@@ -200,36 +200,7 @@ export const ToolService = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────
-
-/**
- * Replace ${secrets.secret_name} placeholders with decrypted secret values.
- * Looks up secrets by name (not id) for ergonomic tool configuration.
- */
-async function resolveSecretPlaceholders(value: string): Promise<string> {
-	const pattern = /\$\{secrets\.([^}]+)\}/g;
-	const matches = [...value.matchAll(pattern)];
-	if (matches.length === 0) return value;
-
-	let resolved = value;
-	for (const match of matches) {
-		const secretName = match[1] as string;
-		// Find secret by name
-		const secrets = await db.execute({
-			sql: "SELECT id FROM secrets WHERE name = ?",
-			args: [secretName],
-		});
-		const row = secrets.rows[0] as unknown as { id: string } | undefined;
-		if (!row) {
-			throw new Error(`Secret not found: "${secretName}"`);
-		}
-		const decrypted = await SecretService.getDecryptedValue(row.id);
-		if (decrypted === null) {
-			throw new Error(`Failed to decrypt secret: "${secretName}"`);
-		}
-		resolved = resolved.replaceAll(match[0], decrypted);
-	}
-	return resolved;
-}
+// resolveSecretPlaceholders imported from ../utils/secrets
 
 /** Strip likely-secret header values for safe display in Network Inspector */
 function sanitizeHeaders(

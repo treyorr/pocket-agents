@@ -36,6 +36,9 @@ const KNOWN_DIMENSIONS: Record<string, number> = {
 
 const DEFAULT_DIMENSIONS = 1536;
 
+/** Timeout for embedding API calls (ms). */
+const EMBEDDING_TIMEOUT_MS = 30_000;
+
 /** Resolve the embedding dimensions for a model. */
 export function getEmbeddingDimensions(modelName: string): number {
 	return KNOWN_DIMENSIONS[modelName] ?? DEFAULT_DIMENSIONS;
@@ -108,6 +111,7 @@ async function embedOpenAICompatible(
 			model: model.name,
 			input: texts,
 		}),
+		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
 	});
 
 	if (!res.ok) {
@@ -122,6 +126,10 @@ async function embedOpenAICompatible(
 		data: Array<{ embedding: number[] }>;
 		model: string;
 	};
+
+	if (!data.data || data.data.length === 0) {
+		throw new Error("Embedding API returned empty response");
+	}
 
 	const embeddings = data.data.map((d) => new Float32Array(d.embedding));
 
@@ -156,6 +164,7 @@ async function embedGoogle(
 				content: { parts: [{ text }] },
 			})),
 		}),
+		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
 	});
 
 	if (!res.ok) {
@@ -169,6 +178,10 @@ async function embedGoogle(
 	const data = (await res.json()) as {
 		embeddings: Array<{ values: number[] }>;
 	};
+
+	if (!data.embeddings || data.embeddings.length === 0) {
+		throw new Error("Google embedding API returned empty response");
+	}
 
 	const embeddings = data.embeddings.map((e) => new Float32Array(e.values));
 
@@ -195,6 +208,7 @@ async function embedOllama(
 			model: model.name,
 			input: texts,
 		}),
+		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
 	});
 
 	if (!res.ok) {
@@ -209,6 +223,10 @@ async function embedOllama(
 		embeddings: number[][];
 		model: string;
 	};
+
+	if (!data.embeddings || data.embeddings.length === 0) {
+		throw new Error("Ollama embedding API returned empty response");
+	}
 
 	const embeddings = data.embeddings.map((e) => new Float32Array(e));
 

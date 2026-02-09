@@ -1,7 +1,7 @@
 # Agent Runtime PRD
 ## "PocketBase for AI Agents" - Single Binary Production Runtime
 
-**Status**: In Progress — Milestones 1–3 substantially complete, run executor + polish remaining  
+**Status**: Feature-complete — All milestones done, architectural review passed, manual testing + production hardening remaining  
 **Author**: Collaborative Design (Perplexity + You)  
 **Date**: February 5, 2026 (updated Feb 9, 2026)  
 **Target**: 2-3 month MVP timeline
@@ -328,7 +328,7 @@ GET /api/agents/:id/tools → attached tools
 ```
 
 **Tool Execution Guarantee:**
-Before executing any HTTP tool, the runtime performs **strict JSON Schema validation** of the LLM's arguments against `parameters_json`. If validation fails, a `schema-error` is returned to the agent immediately **without contacting the external URL**. This prevents wasted API calls and agent confusion.
+Before executing any HTTP tool, the runtime performs **strict JSON Schema validation** of the LLM's arguments against `parameters_json`. If validation fails, a `schema-error` is returned to the agent immediately **without contacting the external URL**. This prevents wasted API calls and agent confusion. Validation is enforced at three call sites: the main tool execution path (`executeHttpTool`/`executeInternalTool`), the HITL resume path (`resumeRunAfterApproval`), and the tool playground (`POST /api/tools/:id/test`). The shared `validateToolArgs()` utility lives in `engine/utils/validation.ts`.
 
 **API Gateway Security:**
 All tool calls are proxied through PocketAgents. The backend injects required secrets (API keys) into headers before forwarding the request to the destination URL, ensuring the LLM never sees actual credentials. This enables a **Network Inspector** feature in the UI: see exact request/response headers and bodies for every tool call.
@@ -480,10 +480,11 @@ Quick links: Agents | Runs | Tools | Memory | Models
 - Polling: 5s for runs list, 3s for active run detail
 - Delete runs with confirmation
 
-**Note:** The UI is fully functional but the durable run executor (which
-drives runs through the LLM↔tool loop) is not yet implemented. Currently
-runs are created via API but must be manually advanced. The ephemeral
-`/chat` endpoint works independently with tools.
+**Note:** The durable run executor (`engine/runtime/executor.ts`) drives runs
+end-to-end through the LLM↔tool calling loop with event logging, HITL pauses,
+JSON Schema validation, configurable max iterations, and async callbacks.
+Runs created via `POST /api/agents/:id/runs` fire `executeRun()` asynchronously.
+The ephemeral `/chat` endpoint also works independently with tools.
 
 ### 6.5 Tools (List + Detail + Playground) ✅
 **List**: name, type badge (http/internal), description, "Requires Approval" badge, delete  
