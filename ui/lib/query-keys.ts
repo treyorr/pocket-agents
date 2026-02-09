@@ -2,6 +2,10 @@ export const queryKeys = {
 	agents: ["agents"] as const,
 	agent: (id: string | undefined) =>
 		id ? (["agents", id] as const) : (["agents", "unknown"] as const),
+	agentTools: (id: string | undefined) =>
+		id
+			? (["agents", id, "tools"] as const)
+			: (["agents", "unknown", "tools"] as const),
 	models: ["models"] as const,
 	secrets: ["secrets"] as const,
 	collections: ["collections"] as const,
@@ -13,4 +17,7 @@ export const queryKeys = {
 		id
 			? (["collections", id, "documents"] as const)
 			: (["collections", "unknown", "documents"] as const),
+	tools: ["tools"] as const,
+	tool: (id: string | undefined) =>
+		id ? (["tools", id] as const) : (["tools", "unknown"] as const),
 };

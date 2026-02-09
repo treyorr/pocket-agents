@@ -103,6 +103,21 @@ export async function initDb(dataDir: string): Promise<Client> {
 				error_message TEXT,
 				created_at INTEGER NOT NULL
 			)`,
+			`CREATE TABLE IF NOT EXISTS tools (
+				id TEXT PRIMARY KEY,
+				name TEXT UNIQUE NOT NULL,
+				description TEXT NOT NULL,
+				parameters_json TEXT NOT NULL,
+				type TEXT NOT NULL CHECK (type IN ('http', 'internal')),
+				config_json TEXT NOT NULL,
+				requires_approval INTEGER DEFAULT 0,
+				created_at INTEGER NOT NULL
+			)`,
+			`CREATE TABLE IF NOT EXISTS agent_tools (
+				agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+				tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+				PRIMARY KEY (agent_id, tool_id)
+			)`,
 		],
 		"write",
 	);

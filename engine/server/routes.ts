@@ -19,11 +19,12 @@ import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
 import { SecretService } from "../api/secrets";
+import { ToolService } from "../api/tools";
 import { getConfig } from "../config";
 import { db } from "../db";
 import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
 import { ingestFile } from "../runtime/ingestion";
-import type { FileRow } from "../shared/types";
+import type { FileRow, ToolRow } from "../shared/types";
 import { logger } from "../utils/logger";
 import { requireAdmin, requireAgentAccess } from "./auth";
 
@@ -524,4 +525,216 @@ export const routes = {
       }
     },
   },
+
+  // ── Tools ────────────────────────────────────────────────
+  "/api/tools": {
+    async GET() {
+      const tools = await ToolService.list();
+      logger.debug("Listed tools", { count: tools.length });
+      return Response.json(tools);
+    },
+
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const body = await req.json();
+
+      if (!body.name || typeof body.name !== "string") {
+        return Response.json({ error: "name is required" }, { status: 400 });
+      }
+      if (!body.description || typeof body.description !== "string") {
+        return Response.json({ error: "description is required" }, { status: 400 });
+      }
+      if (!body.parameters || typeof body.parameters !== "object") {
+        return Response.json({ error: "parameters (JSON Schema object) is required" }, { status: 400 });
+      }
+      if (body.type !== "http" && body.type !== "internal") {
+        return Response.json({ error: 'type must be "http" or "internal"' }, { status: 400 });
+      }
+      if (!body.config || typeof body.config !== "object") {
+        return Response.json({ error: "config is required" }, { status: 400 });
+      }
+      if (body.type === "http" && (!body.config.url || !body.config.method)) {
+        return Response.json({ error: "http tools require config.url and config.method" }, { status: 400 });
+      }
+
+      try {
+        const tool = await ToolService.create({
+          name: body.name,
+          description: body.description,
+          parameters: body.parameters,
+          type: body.type,
+          config: body.config,
+          requires_approval: body.requires_approval ?? false,
+        });
+        logger.info("Tool created", { id: tool.id, name: tool.name });
+        return Response.json(tool, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Tool creation failed", { error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  "/api/tools/:id": {
+    async GET(req: Request) {
+      const { id } = (req as any).params;
+      const tool = await ToolService.getById(id);
+      if (!tool) {
+        return Response.json({ error: "Tool not found" }, { status: 404 });
+      }
+      return Response.json(tool);
+    },
+
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      if (!(await ToolService.deleteById(id))) {
+        return Response.json({ error: "Tool not found" }, { status: 404 });
+      }
+      logger.info("Tool deleted", { id });
+      return Response.json({ ok: true });
+    },
+  },
+
+  // ── Tool Playground (test in isolation) ──────────────────
+  "/api/tools/:id/test": {
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      const tool = await ToolService.getById(id);
+      if (!tool) {
+        return Response.json({ error: "Tool not found" }, { status: 404 });
+      }
+
+      const body = await req.json();
+      if (!body.parameters || typeof body.parameters !== "object") {
+        return Response.json({ error: "parameters object is required" }, { status: 400 });
+      }
+
+      // Validate input against the tool's JSON Schema
+      const schema = JSON.parse(tool.parameters_json);
+      const validationError = validateJsonSchema(body.parameters, schema);
+      if (validationError) {
+        return Response.json(
+          { error: `Schema validation failed: ${validationError}` },
+          { status: 400 },
+        );
+      }
+
+      try {
+        const result = await ToolService.test(tool, { parameters: body.parameters });
+        return Response.json(result);
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Tool test failed", { toolId: id, error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  // ── Agent Tools (attach/detach/list) ─────────────────────
+  "/api/agents/:id/tools": {
+    async GET(req: Request) {
+      const { id } = (req as any).params;
+      const agent = await AgentService.getById(id);
+      if (!agent) {
+        return Response.json({ error: "Agent not found" }, { status: 404 });
+      }
+      const tools = await ToolService.listForAgent(id);
+      return Response.json(tools);
+    },
+
+    async POST(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id } = (req as any).params;
+      const body = await req.json();
+
+      if (!body.tool_id || typeof body.tool_id !== "string") {
+        return Response.json({ error: "tool_id is required" }, { status: 400 });
+      }
+
+      const agent = await AgentService.getById(id);
+      if (!agent) {
+        return Response.json({ error: "Agent not found" }, { status: 404 });
+      }
+
+      const tool = await ToolService.getById(body.tool_id);
+      if (!tool) {
+        return Response.json({ error: "Tool not found" }, { status: 404 });
+      }
+
+      try {
+        await ToolService.attachToAgent(id, body.tool_id);
+        logger.info("Tool attached to agent", { agentId: id, toolId: body.tool_id });
+        return Response.json({ ok: true }, { status: 201 });
+      } catch (e) {
+        const msg = e instanceof Error ? e.message : String(e);
+        logger.error("Tool attach failed", { agentId: id, toolId: body.tool_id, error: msg });
+        return Response.json({ error: msg }, { status: 500 });
+      }
+    },
+  },
+
+  "/api/agents/:id/tools/:toolId": {
+    async DELETE(req: Request) {
+      const auth = await requireAdmin(req);
+      if (auth instanceof Response) return auth;
+
+      const { id, toolId } = (req as any).params;
+      await ToolService.detachFromAgent(id, toolId);
+      logger.info("Tool detached from agent", { agentId: id, toolId });
+      return Response.json({ ok: true });
+    },
+  },
 } as const;
+
+// ── Helpers ─────────────────────────────────────────────────
+
+/**
+ * Lightweight JSON Schema validation for tool parameters.
+ * Checks required fields and basic type matching. Returns error string or null.
+ */
+function validateJsonSchema(
+  data: Record<string, unknown>,
+  schema: Record<string, unknown>,
+): string | null {
+  if (schema.type !== "object") return null;
+
+  const properties = (schema.properties ?? {}) as Record<string, { type?: string }>;
+  const required = (schema.required ?? []) as string[];
+
+  // Check required fields
+  for (const field of required) {
+    if (data[field] === undefined || data[field] === null) {
+      return `Missing required field: "${field}"`;
+    }
+  }
+
+  // Basic type checks
+  for (const [key, value] of Object.entries(data)) {
+    const propSchema = properties[key];
+    if (!propSchema) continue;
+
+    const expectedType = propSchema.type;
+    if (!expectedType) continue;
+
+    const actualType = Array.isArray(value) ? "array" : typeof value;
+    if (expectedType === "integer" && typeof value === "number" && Number.isInteger(value)) {
+      continue;
+    }
+    if (expectedType !== actualType && expectedType !== "integer") {
+      return `Field "${key}" expected type "${expectedType}", got "${actualType}"`;
+    }
+  }
+
+  return null;
+}

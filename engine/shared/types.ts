@@ -212,6 +212,57 @@ export interface FileRow {
 	created_at: number;
 }
 
+// ── Tools ───────────────────────────────────────────────────
+
+export type ToolType = "http" | "internal";
+
+/** HTTP tool configuration — url, method, headers, timeout */
+export interface ToolHttpConfig {
+	url: string;
+	method: "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
+	headers?: Record<string, string>;
+	timeout_ms?: number;
+}
+
+/** Internal tool configuration (reserved for built-in tools) */
+export interface ToolInternalConfig {
+	handler: string;
+}
+
+export type ToolConfig = ToolHttpConfig | ToolInternalConfig;
+
+export interface CreateToolInput {
+	name: string;
+	description: string;
+	parameters: Record<string, unknown>;
+	type: ToolType;
+	config: ToolConfig;
+	requires_approval?: boolean;
+}
+
+export interface ToolRow {
+	id: string;
+	name: string;
+	description: string;
+	parameters_json: string;
+	type: ToolType;
+	config_json: string;
+	requires_approval: number;
+	created_at: number;
+}
+
+export interface ToolTestInput {
+	parameters: Record<string, unknown>;
+}
+
+export interface ToolTestResult {
+	result: unknown;
+	duration_ms: number;
+	error?: string;
+	request_headers?: Record<string, string>;
+	response_headers?: Record<string, string>;
+}
+
 // ── Search (RAG) ────────────────────────────────────────────
 
 export interface SearchRequest {
