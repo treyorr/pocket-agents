@@ -5,9 +5,9 @@ This document tracks **execution goals**, **milestones**, and **current status**
 
 ---
 
-## Current Status (as of Feb 8, 2026)
+## Current Status (updated Feb 9, 2026 — all core features complete)
 
-**Foundation complete:**
+**Foundation complete (Milestone 1):**
 - [x] Bun.serve() runtime with fullstack dev server + SPA fallback
 - [x] SQLite + WAL + basic migrations (models, secrets, agents, events)
 - [x] Config system (CLI → runtime config, --admin-key for prod mode)
@@ -20,7 +20,7 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Agents CRUD endpoints (admin-only creation in prod)
 - [x] Ephemeral chat endpoint (/api/agents/:id/chat)
 
-**Auth complete:**
+**Auth complete (Milestone 4 — pulled forward):**
 - [x] PocketBase-style authentication (admin key + client key scoping)
 - [x] api_keys table + SHA-256 hashed key storage
 - [x] Admin bootstrap key (--admin-key CLI flag)
@@ -28,7 +28,7 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Auth middleware (requireAdmin, requireAgentAccess guards)
 - [x] Route protection (mutating routes admin-only, chat agent-scoped)
 
-**Collections + Memory complete:**
+**Collections + Memory complete (Milestone 2):**
 - [x] @libsql/client (local file mode) — replaced bun:sqlite + sqlite-vec
 - [x] Async DB API (`db.execute()`, `db.batch()`, `db.transaction()`)
 - [x] JS-side cosine similarity for vector search (BLOB-stored embeddings)
@@ -47,10 +47,42 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] Sidebar simplified: Agents → Knowledge → Tools → Monitoring → Settings
 - [x] TanStack Query hooks for collections (list, get, create, delete, documents, search, upload)
 
-**Next up (Milestone 3):**
-- [ ] Tool registry + HTTP proxy execution
-- [ ] Runs (durable run tracking + event timeline)
-- [ ] Human-in-the-Loop approval workflow
+**Milestone 3 — Tool Registry + Runs + HITL (mostly complete):**
+- [x] tools + agent_tools tables DDL
+- [x] ToolService (CRUD, attach/detach, test/playground with Network Inspector)
+- [x] Tool routes (CRUD, attach/detach, POST /api/tools/:id/test)
+- [x] TanStack AI tool bridge (engine/runtime/tools.ts — DB ToolRow → toolDefinition().server())
+- [x] HTTP tool executor (fetch + URL interpolation + secrets injection + timeout)
+- [x] Built-in internal tools (search_memory, list_tools, list_collections)
+- [x] Tools wired into ephemeral chat endpoint (buildAgentTools → chat())
+- [x] runs + run_callbacks tables DDL
+- [x] RunService (create, list, getById, updateStatus, delete) + EventService (log, listForRun)
+- [x] Runs API routes (CRUD + HITL approve/reject with payload override)
+- [x] Tools UI: page, create dialog, tool card, tool detail view + playground + Network Inspector
+- [x] Agent Detail: Tools tab (attach/detach tools, HITL badge)
+- [x] Monitoring UI: runs list, run detail, event timeline, HITL approval queue with payload editor
+- [x] TanStack Query hooks for tools (8 hooks) and runs (7 hooks)
+
+**Milestone 3 gaps (completed Feb 9, 2026):**
+- [x] **Durable Run Executor** — `engine/runtime/executor.ts` — LLM↔tool calling loop with event logging, HITL pauses, error handling
+- [x] **JSON Schema validation** — `validateToolArgs()` validates required fields + type checking before HTTP execution
+- [x] **HITL resume logic** — `resumeRunAfterApproval()` picks up pending tool call, executes it, re-enters LLM loop
+
+**Milestone 4 — Executor + Callbacks + Polish (completed Feb 9, 2026):**
+- [x] Durable run executor wired into routes (POST runs → executeRun, POST approve → resumeRunAfterApproval)
+- [x] Async callbacks (fireCallbackIfNeeded with exponential backoff, run_callbacks table)
+- [x] Dashboard page (8 summary cards, quick links, recent runs with status badges)
+- [x] Agent edit functionality (EditAgentDialog — name, description, model, collection, system prompt, temperature/max_tokens/top_p)
+- [x] Settings UI: Auth Keys tab (create admin/client keys, agent scope selection, revoke, copy-on-create)
+- [x] Runtime tested: end-to-end run execution verified with Gemini 2.5 Flash (pending → running → completed, event timeline logged)
+
+**Next up (Milestone 4 — remaining):**
+- [x] Durable run executor (`engine/runtime/executor.ts` — executeRun + resumeRunAfterApproval)
+- [x] Async callbacks (run_callbacks table + fireCallbackIfNeeded with exponential backoff)
+- [x] Settings UI: API key management (AuthKeysTab — create, list, revoke, copy-on-create)
+- [x] Dashboard page (summary cards, quick links, recent runs)
+- [x] Agent edit functionality (EditAgentDialog — name, description, model, collection, system prompt, params)
+- [ ] Production hardening (rate limiting, README, multi-platform builds)
 
 ---
 
@@ -98,32 +130,63 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 **Goal:** Durable runs + HTTP tool execution + **testable tools** + **human oversight with payload editing**.
 
 ### Tool Registry & Proxy Gateway
-- [ ] runs table + run state machine (including `awaiting_approval` status)
-- [ ] Tool registry (tools, agent_tools) with `type` = http | internal only
-- [ ] **JSON Schema validation** before HTTP execution (fail fast, no external calls)
-- [ ] HTTP tool executor (fetch + secrets injection + timeout handling)
-- [ ] POST /api/tools/:id/test → **Tool Playground** (execute in isolation)
-- [ ] Tool Playground UI — auto-generated form from JSON Schema, raw response viewer
-- [ ] **Network Inspector UI** — request/response headers + body for each tool call
-- [ ] Built-in internal tools (search_memory, list_files, list_tools, list_collections)
+- [x] tools + agent_tools tables DDL (type CHECK http|internal, requires_approval, CASCADE deletes)
+- [x] ToolService CRUD (create, list, getById, delete, attach/detach, listForAgent, test)
+- [x] Tool routes (POST/GET/DELETE /api/tools, POST /api/tools/:id/test, /api/agents/:id/tools)
+- [x] TanStack AI tool bridge (engine/runtime/tools.ts — toolDefinition().server() with JSON Schema)
+- [x] HTTP tool executor (fetch + URL interpolation + secrets injection + timeout handling)
+- [x] POST /api/tools/:id/test → **Tool Playground** (execute in isolation with Network Inspector)
+- [x] Tool Playground UI — auto-generated form from JSON Schema, raw JSON mode, response viewer
+- [x] **Network Inspector UI** — request/response headers + body displayed per tool call
+- [x] Built-in internal tools (search_memory, list_tools, list_collections)
+- [x] **JSON Schema validation** before HTTP execution (fail fast, no external calls on bad args) — `validateToolArgs()` in executor.ts
+
+### Runs + State Machine
+- [x] runs + run_callbacks tables DDL (full state machine: pending→running→awaiting_approval→completed/failed)
+- [x] RunService (create, getById, list, listForAgent, updateStatus, delete)
+- [x] EventService (log, listForRun, listRecent)
+- [x] Runs API routes (GET/POST/DELETE /api/runs, GET /api/runs/:id/events, /api/agents/:id/runs)
+- [x] **Durable Run Executor** — `engine/runtime/executor.ts` — `executeRun(runId)` manages LLM↔tool loop, logs events, handles HITL pauses
+  - Wired into POST /api/agents/:id/runs (fires executeRun async after creating run)
+  - Wired into POST /api/runs/:id/approve (fires resumeRunAfterApproval async)
+  - Max 20 iterations, exponential backoff on callbacks, full event timeline
 
 ### Human-in-the-Loop (HITL) with Payload Editing
-- [ ] `requires_approval` flag on tools table
-- [ ] Run pause logic: detect flag → set status `awaiting_approval` → serialize pending call
-- [ ] POST /api/runs/:id/approve (with optional `payload_json` override)
-- [ ] POST /api/runs/:id/reject endpoints
-- [ ] **Approval Queue UI with JSON editor** — admin can fix agent hallucinations before execution
-- [ ] Context display: run input, prior steps, memory results, tool name + args
+- [x] `requires_approval` flag on tools table
+- [x] POST /api/runs/:id/approve (with optional `payload_json` override — admin can fix hallucinations)
+- [x] POST /api/runs/:id/reject endpoints (with optional reason)
+- [x] **Approval Queue UI with JSON editor** — pending tool call display, payload override textarea
+- [x] Context display: run input, prior steps, tool name + args
+- [x] **Run pause logic** — executor detects ApprovalRequiredError → sets status `awaiting_approval` → serializes pending call to `pending_tool_call_json`
+- [x] **HITL resume** — `resumeRunAfterApproval()` reads pending call, executes tool, re-enters LLM loop with (optionally modified) payload
 
 ### Observability
-- [ ] Run timeline events (LLM call, tool call, memory search, approval events)
-- [ ] Runs list + timeline UI (with HITL states in timeline)
-- [ ] Agent detail: attach/detach tools + "Requires Approval" toggle
+- [x] Event types defined (llm_call, tool_call, tool_result, memory_search, approval_*, run_*)
+- [x] Runs list + timeline UI (with HITL states in timeline)
+- [x] Agent detail: attach/detach tools + "Requires Approval" badge
+- [x] Monitoring page: summary cards, approval queue, run detail with tabs (Approval/Timeline/Details)
+- [x] Events emitted by run executor: run_started, llm_call (pre+post), tool_call, tool_result, approval_requested, run_completed, run_failed
 
 ---
 
-## Milestone 4 — Security + Production Polish (1–2 weeks)
-**Goal:** Admin-only agent creation (PocketBase-style) + API key scoping + async callbacks.
+## Milestone 4 — Run Executor + Callbacks + Polish (1–2 weeks)
+**Goal:** Durable run execution loop + async callbacks + dashboard + production readiness.
+
+### Durable Run Executor (Critical Path)
+The **single most important remaining piece** — without it, runs are just database records.
+
+- [x] `engine/runtime/executor.ts` — `executeRun(runId)` function ✅
+  - Loads run from DB, resolves agent + model + tools
+  - Enters LLM↔tool calling loop (reuses `runAgentChat` + `buildAgentTools`)
+  - Logs events at each step (run_started, llm_call, tool_call, tool_result, run_completed/failed)
+  - Detects `requires_approval` tools → pauses run via ApprovalRequiredError
+  - On approve: `resumeRunAfterApproval()` continues with (optionally modified) payload
+  - On reject: mark run failed with reason (via existing route)
+  - Updates run status at each transition (pending→running→completed/failed)
+  - Error handling: catches LLM/tool failures → marks run failed + logs error event
+- [x] Wire POST /api/agents/:id/runs to trigger `executeRun()` after creating the run
+- [x] Wire POST /api/runs/:id/approve to resume execution after approval
+- [x] JSON Schema validation of tool call args before HTTP execution (`validateToolArgs()`)
 
 ### Authentication Architecture (PocketBase Model) ✅
 **Philosophy:** Admins manage system; clients run agents.
@@ -142,21 +205,22 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 - [x] Bun.serve middleware: extract + validate key from Authorization header
 - [x] Apply key checks to protected routes (POST /api/agents, /api/admin/*)
 - [x] Client key enforcement: requireAgentAccess for /api/agents/:id/chat
-- [ ] Settings UI: API key management (list, create, revoke, copy-on-create)
+- [x] Settings UI: API key management (AuthKeysTab — list, create admin/client keys, revoke, copy-on-create, agent scope selector)
 
-### Async Callbacks ("Fire-and-Forget" Integration)
-- [ ] `callback_url` field on agents + runs (optional)
-- [ ] When run completes (success/failure), POST result to callback_url
-- [ ] Retry logic: exponential backoff, max 3 retries
-- [ ] run_callbacks table tracks delivery status + errors
-- [ ] POST body: { run_id, output, status, events?: [...] }
+### Async Callbacks ("Fire-and-Forget" Integration) ✅
+- [x] run_callbacks table DDL (in DB schema)
+- [x] `callback_url` on run creation → stored in run_callbacks table
+- [x] When run completes (success/failure), `fireCallbackIfNeeded()` POSTs result to callback_url
+- [x] Retry logic: exponential backoff (1s, 2s, 4s), max 3 retries, 10s timeout per attempt
+- [x] POST body: { run_id, agent_id, status, output, events?: [...] } (events if include_full_timeline)
 
-### Production Hardening
+### UI Polish + Production Hardening
+- [x] Dashboard page — summary cards (agents, runs 24h, failures, awaiting approval, active runs, models, secrets, tools) + quick links + recent runs
+- [x] Agent edit functionality (EditAgentDialog — name, description, chat model, collection, system prompt, temperature, max_tokens, top_p)
 - [ ] Rate limiting (per-key), input validation, error boundaries
 - [ ] Multi-platform builds (Linux/macOS/Windows)
 - [ ] README + quickstart + demo + auth examples
 - [ ] Performance testing (1k runs, 10k vectors)
-- [ ] Basic metrics dashboard on home page
 
 ---
 
@@ -177,25 +241,26 @@ retrieval quality in isolation. If search is bad, the agent will be bad.
 
 ## Near-Term Next Steps
 
-### Recommended Development Order
-The order below prioritizes **security + testability**: verify auth works,
-then build operations on top of authenticated foundation.
+### Recommended Development Order (Updated Feb 9, 2026)
+Steps 1–8 are complete. The remaining work focuses on the **run executor**
+(the critical missing piece that makes durable runs actually execute),
+followed by polish and production readiness.
 
 1. ~~**PocketBase-style auth** — admin key, client key generation, route protection~~ ✅
 2. ~~**Collections + memory schema** — tables, FKs, sqlite-vec setup~~ ✅
 3. ~~**Ingestion pipeline** — chunk → embed → store (Bun.file + embedding client)~~ ✅
 4. ~~**RAG Search Tester** — `/api/collections/:id/search` + UI~~ ✅
-5. **Tool registry + HTTP proxy** — tools table + JSON Schema validation + Network Inspector ← **NEXT**
-6. **Tool Playground** — `/api/tools/:id/test` + auto-form UI
-7. **Runs table + state machine** — including `awaiting_approval` status from day one
-8. **HITL with payload editor** — `requires_approval` flag → pause → admin edits JSON → approve/reject
-9. **Async callbacks** — `callback_url` support for fire-and-forget integration
-10. **Wire chat/runs to tools + memory** — full agent loop with observability
+5. ~~**Tool registry + HTTP proxy** — tools table + JSON Schema + Network Inspector~~ ✅
+6. ~~**Tool Playground** — `/api/tools/:id/test` + auto-form UI~~ ✅
+7. ~~**Runs table + state machine** — DDL + RunService + EventService + API routes~~ ✅
+8. ~~**HITL UI** — approval queue, payload editor, approve/reject, monitoring page~~ ✅
+9. ~~**Durable Run Executor** — `executeRun()` background loop (LLM↔tool calling, event logging, HITL pauses)~~ ✅
+10. ~~**JSON Schema validation** — validate tool call args before HTTP execution (fail fast)~~ ✅
+11. ~~**Async callbacks** — `callback_url` support for fire-and-forget integration~~ ✅
+12. ~~**Dashboard + polish** — summary cards, agent edit, Settings API key UI~~ ✅
+13. **Production hardening** — README, multi-platform builds, rate limiting ← **NEXT**
 
-### Why This Order
-- **Auth first:** Build all subsequent features on top of authenticated foundation (admin/client separation).
-- **RAG before chat:** If retrieval is bad, the agent will be bad. Test search first.
-- **JSON Schema validation before tools:** Validate arguments before hitting external URLs (fail fast).
-- **Tool playground before runs:** Verify webhook logic in isolation before agents call tools.
-- **HITL + payload editor:** Allows admins to fix agent hallucinations in real-time (safety first).
-- **Async callbacks last:** Integration layer once core agent execution is solid.
+### Status: Core Complete (Feb 9, 2026)
+All core features (1–12) are implemented and runtime-tested. The durable run executor drives runs end-to-end through the LLM↔tool loop with event logging, HITL pauses, JSON Schema validation, and async callbacks. Dashboard, agent edit, and Settings API key management are all wired.
+
+**Remaining:** Production hardening — README, multi-platform builds, rate limiting, error boundaries, performance testing.

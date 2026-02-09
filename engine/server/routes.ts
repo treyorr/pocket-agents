@@ -21,6 +21,7 @@ import { ModelService } from "../api/models";
 import { RunService, EventService } from "../api/runs";
 import { SecretService } from "../api/secrets";
 import { ToolService } from "../api/tools";
+import { executeRun, resumeRunAfterApproval } from "../runtime/executor";
 import { getConfig } from "../config";
 import { db } from "../db";
 import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
@@ -775,11 +776,20 @@ export const routes = {
         approved_call: pendingCall,
       });
 
-      // Transition back to running — the run executor will pick up
+      // Transition back to running
       const updated = await RunService.updateStatus(id, "running", {
         pending_tool_call_json: pendingCall ? JSON.stringify(pendingCall) : null,
       });
       logger.info("Run approved", { runId: id });
+
+      // Resume execution asynchronously
+      resumeRunAfterApproval(id).catch((e) => {
+        logger.error("Background resume after approval failed", {
+          runId: id,
+          error: e instanceof Error ? e.message : String(e),
+        });
+      });
+
       return Response.json(updated);
     },
   },
@@ -852,12 +862,31 @@ export const routes = {
           callback_url: body.callback_url,
         });
 
-        await EventService.log(run.id, "run_started", {
-          agent_id: id,
-          input: body.input,
-        });
+        // Store callback if provided
+        if (body.callback_url && typeof body.callback_url === "string") {
+          await db.execute({
+            sql: `INSERT INTO run_callbacks (id, run_id, callback_url, include_full_timeline, created_at)
+             VALUES (?, ?, ?, ?, ?)`,
+            args: [
+              crypto.randomUUID(),
+              run.id,
+              body.callback_url,
+              body.include_full_timeline ? 1 : 0,
+              Date.now(),
+            ],
+          });
+        }
 
         logger.info("Run created", { runId: run.id, agentId: id });
+
+        // Fire the executor asynchronously — don't block the response
+        executeRun(run.id).catch((e) => {
+          logger.error("Background run execution failed", {
+            runId: run.id,
+            error: e instanceof Error ? e.message : String(e),
+          });
+        });
+
         return Response.json(run, { status: 201 });
       } catch (e) {
         const msg = e instanceof Error ? e.message : String(e);

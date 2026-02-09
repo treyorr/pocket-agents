@@ -38,16 +38,34 @@ import {
 	CardHeader,
 	CardTitle,
 } from "../components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+} from "../components/ui/dialog";
+import { Input } from "../components/ui/input";
+import { Label } from "../components/ui/label";
 import { ScrollArea } from "../components/ui/scroll-area";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "../components/ui/select";
 import { Separator } from "../components/ui/separator";
 import { Skeleton } from "../components/ui/skeleton";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { useAgent, useDeleteAgent } from "../hooks/use-agents";
+import { Textarea } from "../components/ui/textarea";
+import { useAgent, useDeleteAgent, useUpdateAgent } from "../hooks/use-agents";
+import { useCollections } from "../hooks/use-collections";
 import { useModels } from "../hooks/use-models";
 import { useAgentRuns } from "../hooks/use-runs";
 import { useAgentTools, useAttachTool, useDetachTool, useTools } from "../hooks/use-tools";
 import { apiPost } from "../lib/api";
-import { Badge as BadgeUI } from "../components/ui/badge";
 
 /** Format a unix-ms timestamp to locale date string */
 function formatDate(ms: number): string {
@@ -65,7 +83,9 @@ export function AgentDetailPage() {
 	const { agent, loading, error } = useAgent(agentId);
 	const { models } = useModels();
 	const { remove, loading: deleting } = useDeleteAgent();
+	const { update, loading: updating } = useUpdateAgent();
 	const [confirmDelete, setConfirmDelete] = useState(false);
+	const [editOpen, setEditOpen] = useState(false);
 
 	// Resolve the agent's chat model
 	const model = useMemo(
@@ -155,7 +175,7 @@ export function AgentDetailPage() {
 							{model.provider} / {model.name}
 						</Badge>
 					)}
-					<Button variant="outline" size="sm" disabled>
+					<Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
 						<Pencil className="size-3.5" />
 						Edit
 					</Button>
@@ -325,7 +345,210 @@ export function AgentDetailPage() {
 					</div>
 				</TabsContent>
 			</Tabs>
+
+			{/* Edit Agent Dialog */}
+			{agent && (
+				<EditAgentDialog
+					agent={agent}
+					config={config}
+					open={editOpen}
+					onOpenChange={setEditOpen}
+					onUpdate={update}
+					updating={updating}
+				/>
+			)}
 		</div>
+	);
+}
+
+// ── Edit Agent Dialog ───────────────────────────────────────
+
+function EditAgentDialog({
+	agent,
+	config,
+	open,
+	onOpenChange,
+	onUpdate,
+	updating,
+}: {
+	agent: { id: string; name: string; description: string | null; chat_model_id: string; knowledge_collection_id: string | null; config_json: string | null };
+	config: AgentConfig;
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	onUpdate: (id: string, input: import("../../engine/shared/types").UpdateAgentInput) => Promise<unknown>;
+	updating: boolean;
+}) {
+	const { chatModels } = useModels();
+	const { collections } = useCollections();
+
+	const [name, setName] = useState(agent.name);
+	const [description, setDescription] = useState(agent.description ?? "");
+	const [chatModelId, setChatModelId] = useState(agent.chat_model_id);
+	const [collectionId, setCollectionId] = useState(agent.knowledge_collection_id ?? "__none__");
+	const [systemPrompt, setSystemPrompt] = useState(config.system_prompt ?? "");
+	const [temperature, setTemperature] = useState(String(config.temperature ?? "0.7"));
+	const [maxTokens, setMaxTokens] = useState(config.max_tokens ? String(config.max_tokens) : "");
+	const [topP, setTopP] = useState(String(config.top_p ?? "1"));
+
+	// Reset form when dialog opens
+	useEffect(() => {
+		if (open) {
+			setName(agent.name);
+			setDescription(agent.description ?? "");
+			setChatModelId(agent.chat_model_id);
+			setCollectionId(agent.knowledge_collection_id ?? "__none__");
+			setSystemPrompt(config.system_prompt ?? "");
+			setTemperature(String(config.temperature ?? "0.7"));
+			setMaxTokens(config.max_tokens ? String(config.max_tokens) : "");
+			setTopP(String(config.top_p ?? "1"));
+		}
+	}, [open, agent, config]);
+
+	const handleSave = async () => {
+		const updates: import("../../engine/shared/types").UpdateAgentInput = {};
+
+		if (name.trim() !== agent.name) updates.name = name.trim();
+		if (description.trim() !== (agent.description ?? ""))
+			updates.description = description.trim() || undefined;
+		if (chatModelId !== agent.chat_model_id)
+			updates.chat_model_id = chatModelId;
+		if (collectionId !== (agent.knowledge_collection_id ?? "__none__")) {
+			updates.knowledge_collection_id =
+				collectionId === "__none__" ? null : collectionId;
+		}
+
+		const newConfig: AgentConfig = {};
+		if (systemPrompt.trim()) newConfig.system_prompt = systemPrompt.trim();
+		const tempVal = Number.parseFloat(temperature);
+		if (!Number.isNaN(tempVal)) newConfig.temperature = tempVal;
+		const maxTVal = maxTokens ? Number.parseInt(maxTokens, 10) : undefined;
+		if (maxTVal && !Number.isNaN(maxTVal)) newConfig.max_tokens = maxTVal;
+		const topPVal = Number.parseFloat(topP);
+		if (!Number.isNaN(topPVal)) newConfig.top_p = topPVal;
+		updates.config = newConfig;
+
+		const result = await onUpdate(agent.id, updates);
+		if (result) {
+			onOpenChange(false);
+		}
+	};
+
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto">
+				<DialogHeader>
+					<DialogTitle>Edit Agent</DialogTitle>
+					<DialogDescription>
+						Update agent configuration. Changes take effect immediately.
+					</DialogDescription>
+				</DialogHeader>
+				<div className="flex flex-col gap-4">
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="edit-name">Name</Label>
+						<Input
+							id="edit-name"
+							value={name}
+							onChange={(e) => setName(e.target.value)}
+						/>
+					</div>
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="edit-desc">Description</Label>
+						<Input
+							id="edit-desc"
+							value={description}
+							onChange={(e) => setDescription(e.target.value)}
+							placeholder="Optional description"
+						/>
+					</div>
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="edit-model">Chat Model</Label>
+						<Select value={chatModelId} onValueChange={setChatModelId}>
+							<SelectTrigger id="edit-model">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent>
+								{chatModels.map((m) => (
+									<SelectItem key={m.id} value={m.id}>
+										{m.name} ({m.provider})
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="edit-collection">Knowledge Collection</Label>
+						<Select value={collectionId} onValueChange={setCollectionId}>
+							<SelectTrigger id="edit-collection">
+								<SelectValue placeholder="None" />
+							</SelectTrigger>
+							<SelectContent>
+								<SelectItem value="__none__">None</SelectItem>
+								{collections.map((c) => (
+									<SelectItem key={c.id} value={c.id}>
+										{c.name}
+									</SelectItem>
+								))}
+							</SelectContent>
+						</Select>
+					</div>
+					<Separator />
+					<div className="flex flex-col gap-2">
+						<Label htmlFor="edit-system-prompt">System Prompt</Label>
+						<Textarea
+							id="edit-system-prompt"
+							value={systemPrompt}
+							onChange={(e) => setSystemPrompt(e.target.value)}
+							placeholder="You are a helpful assistant..."
+							rows={4}
+						/>
+					</div>
+					<div className="grid grid-cols-3 gap-3">
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="edit-temp">Temperature</Label>
+							<Input
+								id="edit-temp"
+								type="number"
+								step="0.1"
+								min="0"
+								max="2"
+								value={temperature}
+								onChange={(e) => setTemperature(e.target.value)}
+							/>
+						</div>
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="edit-max-tokens">Max Tokens</Label>
+							<Input
+								id="edit-max-tokens"
+								type="number"
+								value={maxTokens}
+								onChange={(e) => setMaxTokens(e.target.value)}
+								placeholder="Default"
+							/>
+						</div>
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="edit-top-p">Top P</Label>
+							<Input
+								id="edit-top-p"
+								type="number"
+								step="0.1"
+								min="0"
+								max="1"
+								value={topP}
+								onChange={(e) => setTopP(e.target.value)}
+							/>
+						</div>
+					</div>
+				</div>
+				<DialogFooter>
+					<Button variant="outline" onClick={() => onOpenChange(false)}>
+						Cancel
+					</Button>
+					<Button onClick={handleSave} disabled={!name.trim() || updating}>
+						{updating ? "Saving…" : "Save Changes"}
+					</Button>
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
 	);
 }
 

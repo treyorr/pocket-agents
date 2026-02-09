@@ -3,9 +3,10 @@
  * Users must configure at least one secret + one model here before creating agents.
  */
 
-import { Cpu, KeyRound, Plus, ShieldCheck, Trash2 } from "lucide-react";
+import { Cpu, KeyRound, Plus, ShieldCheck, Trash2, Copy, Shield, Check } from "lucide-react";
 import { useState } from "react";
 import type {
+	CreateApiKeyInput,
 	CreateModelInput,
 	CreateSecretInput,
 } from "../../engine/shared/types";
@@ -49,6 +50,12 @@ import {
 	useDeleteSecret,
 	useSecrets,
 } from "../hooks/use-secrets";
+import {
+	useApiKeys,
+	useCreateApiKey,
+	useRevokeApiKey,
+} from "../hooks/use-api-keys";
+import { useAgents } from "../hooks/use-agents";
 
 // ── Known providers for convenience ─────────────────────────
 
@@ -87,7 +94,11 @@ export function SettingsPage() {
 				<TabsList>
 					<TabsTrigger value="secrets" className="gap-1.5">
 						<KeyRound className="size-3.5" />
-						API Keys
+						Provider Keys
+					</TabsTrigger>
+					<TabsTrigger value="auth-keys" className="gap-1.5">
+						<Shield className="size-3.5" />
+						Auth Keys
 					</TabsTrigger>
 					<TabsTrigger value="models" className="gap-1.5">
 						<Cpu className="size-3.5" />
@@ -97,6 +108,10 @@ export function SettingsPage() {
 
 				<TabsContent value="secrets" className="mt-4">
 					<SecretsTab />
+				</TabsContent>
+
+				<TabsContent value="auth-keys" className="mt-4">
+					<AuthKeysTab />
 				</TabsContent>
 
 				<TabsContent value="models" className="mt-4">
@@ -291,6 +306,321 @@ function SecretsTab() {
 							{creating ? "Saving…" : "Save Key"}
 						</Button>
 					</DialogFooter>
+				</DialogContent>
+			</Dialog>
+		</div>
+	);
+}
+
+// ── Auth Keys Tab (Admin/Client API Keys) ───────────────────
+
+function AuthKeysTab() {
+	const { keys, loading, error, refresh } = useApiKeys();
+	const { create, loading: creating } = useCreateApiKey();
+	const { revoke } = useRevokeApiKey();
+	const { agents } = useAgents();
+	const [dialogOpen, setDialogOpen] = useState(false);
+	const [copiedKey, setCopiedKey] = useState<string | null>(null);
+	const [createdRawKey, setCreatedRawKey] = useState<string | null>(null);
+
+	// Form state
+	const [keyName, setKeyName] = useState("");
+	const [keyScope, setKeyScope] = useState<"admin" | "client">("admin");
+	const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>([]);
+
+	const resetForm = () => {
+		setKeyName("");
+		setKeyScope("admin");
+		setSelectedAgentIds([]);
+		setCreatedRawKey(null);
+	};
+
+	const handleCreate = async () => {
+		const input: CreateApiKeyInput = {
+			name: keyName.trim(),
+			scope: keyScope,
+			agent_ids: keyScope === "client" ? selectedAgentIds : undefined,
+		};
+		const result = await create(input);
+		if (result) {
+			// Show the raw key to copy
+			setCreatedRawKey(result.raw_key);
+			refresh();
+		}
+	};
+
+	const handleRevoke = async (id: string) => {
+		const ok = await revoke(id);
+		if (ok) refresh();
+	};
+
+	const handleCopy = async (text: string) => {
+		try {
+			await navigator.clipboard.writeText(text);
+			setCopiedKey(text);
+			setTimeout(() => setCopiedKey(null), 2000);
+		} catch {
+			// Fallback
+		}
+	};
+
+	const toggleAgentId = (agentId: string) => {
+		setSelectedAgentIds((prev) =>
+			prev.includes(agentId)
+				? prev.filter((id) => id !== agentId)
+				: [...prev, agentId],
+		);
+	};
+
+	return (
+		<div className="flex flex-col gap-4">
+			<div className="flex items-center justify-between">
+				<div>
+					<h2 className="text-lg font-semibold">Authentication Keys</h2>
+					<p className="text-muted-foreground text-sm">
+						Admin keys for full dashboard access, client keys for scoped agent
+						runs.
+					</p>
+				</div>
+				<Button onClick={() => { resetForm(); setDialogOpen(true); }} size="sm">
+					<Plus className="size-4" />
+					Create Key
+				</Button>
+			</div>
+
+			{loading && (
+				<div className="flex flex-col gap-3">
+					<Skeleton className="h-16 rounded-lg" />
+					<Skeleton className="h-16 rounded-lg" />
+				</div>
+			)}
+
+			{error && (
+				<div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive">
+					{error}
+				</div>
+			)}
+
+			{!loading && !error && keys.length === 0 && (
+				<Card>
+					<CardContent className="flex flex-col items-center gap-3 py-10">
+						<Shield className="size-8 text-muted-foreground" />
+						<div className="text-center">
+							<p className="font-medium">No authentication keys</p>
+							<p className="text-muted-foreground text-sm mt-1">
+								In dev mode, all routes are open. Create keys for production use.
+							</p>
+						</div>
+						<Button
+							onClick={() => { resetForm(); setDialogOpen(true); }}
+							variant="outline"
+							size="sm"
+						>
+							<Plus className="size-4" />
+							Create Key
+						</Button>
+					</CardContent>
+				</Card>
+			)}
+
+			{!loading &&
+				keys.map((key) => (
+					<Card key={key.id}>
+						<CardHeader className="py-4">
+							<div className="flex items-center justify-between">
+								<div className="flex items-center gap-3">
+									<div className="flex size-8 items-center justify-center rounded-md bg-primary/10">
+										<Shield className="size-4 text-primary" />
+									</div>
+									<div>
+										<CardTitle className="text-sm">{key.name}</CardTitle>
+										<div className="flex items-center gap-2 mt-0.5">
+											<Badge
+												variant={key.scope === "admin" ? "default" : "secondary"}
+												className="text-xs capitalize"
+											>
+												{key.scope}
+											</Badge>
+											<span className="text-xs text-muted-foreground font-mono">
+												{key.key_prefix}…
+											</span>
+											{key.agent_ids && key.agent_ids.length > 0 && (
+												<span className="text-xs text-muted-foreground">
+													{key.agent_ids.length} agent{key.agent_ids.length !== 1 ? "s" : ""}
+												</span>
+											)}
+										</div>
+									</div>
+								</div>
+								<div className="flex items-center gap-3">
+									{key.last_used_at && (
+										<span className="text-xs text-muted-foreground">
+											Last used {formatDate(key.last_used_at)}
+										</span>
+									)}
+									<span className="text-xs text-muted-foreground">
+										{formatDate(key.created_at)}
+									</span>
+									<Button
+										variant="ghost"
+										size="icon-xs"
+										onClick={() => handleRevoke(key.id)}
+									>
+										<Trash2 className="size-3.5 text-muted-foreground hover:text-destructive" />
+									</Button>
+								</div>
+							</div>
+						</CardHeader>
+					</Card>
+				))}
+
+			{/* Create Key Dialog */}
+			<Dialog
+				open={dialogOpen}
+				onOpenChange={(open) => {
+					setDialogOpen(open);
+					if (!open) resetForm();
+				}}
+			>
+				<DialogContent>
+					<DialogHeader>
+						<DialogTitle>
+							{createdRawKey ? "Key Created" : "Create Authentication Key"}
+						</DialogTitle>
+						<DialogDescription>
+							{createdRawKey
+								? "Copy your key now. It will not be shown again."
+								: "Create an admin or client-scoped API key."}
+						</DialogDescription>
+					</DialogHeader>
+
+					{createdRawKey ? (
+						<div className="flex flex-col gap-4">
+							<div className="rounded-lg border bg-muted/50 p-4">
+								<div className="flex items-center justify-between gap-2">
+									<code className="text-sm font-mono break-all flex-1">
+										{createdRawKey}
+									</code>
+									<Button
+										variant="outline"
+										size="sm"
+										onClick={() => handleCopy(createdRawKey)}
+									>
+										{copiedKey === createdRawKey ? (
+											<>
+												<Check className="size-3.5" />
+												Copied
+											</>
+										) : (
+											<>
+												<Copy className="size-3.5" />
+												Copy
+											</>
+										)}
+									</Button>
+								</div>
+							</div>
+							<p className="text-xs text-amber-600 dark:text-amber-400">
+								⚠️ This key is shown only once. Store it securely.
+							</p>
+							<DialogFooter>
+								<Button
+									onClick={() => {
+										setDialogOpen(false);
+										resetForm();
+									}}
+								>
+									Done
+								</Button>
+							</DialogFooter>
+						</div>
+					) : (
+						<>
+							<div className="flex flex-col gap-4">
+								<div className="flex flex-col gap-2">
+									<Label htmlFor="key-name">Name</Label>
+									<Input
+										id="key-name"
+										placeholder="e.g. dashboard_admin, support_bot_client"
+										value={keyName}
+										onChange={(e) => setKeyName(e.target.value)}
+									/>
+								</div>
+								<div className="flex flex-col gap-2">
+									<Label htmlFor="key-scope">Scope</Label>
+									<Select
+										value={keyScope}
+										onValueChange={(v) => setKeyScope(v as "admin" | "client")}
+									>
+										<SelectTrigger id="key-scope">
+											<SelectValue />
+										</SelectTrigger>
+										<SelectContent>
+											<SelectItem value="admin">
+												Admin — Full dashboard access
+											</SelectItem>
+											<SelectItem value="client">
+												Client — Scoped agent access only
+											</SelectItem>
+										</SelectContent>
+									</Select>
+									<p className="text-xs text-muted-foreground">
+										{keyScope === "admin"
+											? "Admin keys can create/edit/delete agents, tools, models, and other keys."
+											: "Client keys can only run specific agents you select below."}
+									</p>
+								</div>
+
+								{keyScope === "client" && (
+									<div className="flex flex-col gap-2">
+										<Label>Allowed Agents</Label>
+										{agents.length === 0 ? (
+											<p className="text-sm text-muted-foreground">
+												No agents created yet. Create an agent first.
+											</p>
+										) : (
+											<div className="flex flex-col gap-2 max-h-48 overflow-y-auto rounded-md border p-2">
+												{agents.map((agent) => (
+													<label
+														key={agent.id}
+														className="flex items-center gap-2 text-sm cursor-pointer hover:bg-muted/50 p-1.5 rounded"
+													>
+														<input
+															type="checkbox"
+															checked={selectedAgentIds.includes(agent.id)}
+															onChange={() => toggleAgentId(agent.id)}
+															className="rounded"
+														/>
+														{agent.name}
+														<span className="text-xs text-muted-foreground ml-auto font-mono">
+															{agent.id.slice(0, 12)}…
+														</span>
+													</label>
+												))}
+											</div>
+										)}
+									</div>
+								)}
+							</div>
+							<DialogFooter>
+								<Button
+									variant="outline"
+									onClick={() => {
+										setDialogOpen(false);
+										resetForm();
+									}}
+								>
+									Cancel
+								</Button>
+								<Button
+									onClick={handleCreate}
+									disabled={!keyName.trim() || creating}
+								>
+									{creating ? "Creating…" : "Create Key"}
+								</Button>
+							</DialogFooter>
+						</>
+					)}
 				</DialogContent>
 			</Dialog>
 		</div>

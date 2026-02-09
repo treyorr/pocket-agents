@@ -1,9 +1,9 @@
 # Agent Runtime PRD
 ## "PocketBase for AI Agents" - Single Binary Production Runtime
 
-**Status**: Ready to Build v1  
+**Status**: In Progress — Milestones 1–3 substantially complete, run executor + polish remaining  
 **Author**: Collaborative Design (Perplexity + You)  
-**Date**: February 5, 2026  
+**Date**: February 5, 2026 (updated Feb 9, 2026)  
 **Target**: 2-3 month MVP timeline
 
 ***
@@ -462,39 +462,37 @@ Quick links: Agents | Runs | Tools | Memory | Models
 **Models list**: name, provider, type (chat/embedding), usage count  
 **Secrets list**: name (masked), description, last used
 
-### 6.3 Agents (List + Detail with Inline Chat)
+### 6.3 Agents (List + Detail with Inline Chat) ✅
 **List**: name, chat model, model provider badge, description, create drawer  
 **Detail** (HuggingFace-style tabs):
-- **Chat** (default tab) — ephemeral inline conversation, messages not persisted
-- **Overview** — model card, configuration (temperature, max_tokens, top_p), system prompt, activity status, timestamps
-- Recent runs → timeline (Milestone 3)
-- Tools (attach/detach) (Milestone 3)
+- **Chat** (default tab) — ephemeral inline conversation, messages not persisted ✅
+- **Tools** — attach/detach tools, HITL badge, available tools grid ✅
+- **Overview** — model card, configuration (temperature, max_tokens, top_p), system prompt, activity status, timestamps ✅
 
-### 6.4 Runs (List + Timeline)
-**Filters**: agent, status, date  
-**Approval Queue**: Badge count of `awaiting_approval` runs. Each shows:
-- Tool name + arguments the agent wants to call
-- **Approve** / **Reject** buttons
-- Agent context (run input, prior steps)
+### 6.4 Runs (List + Timeline) ✅ (UI built, executor pending)
+**Monitoring page** serves as the runs hub:
+- Summary cards: Total Runs, Awaiting Approval, Models, Secrets
+- **Approval Queue**: highlighted amber card listing `awaiting_approval` runs
+- Click any run → **RunDetailView** with tabs:
+  - **Approval** (if awaiting) — pending tool call JSON, payload override editor, approve/reject buttons
+  - **Timeline** — event list with type-specific icons, expandable JSON payloads
+  - **Details** — input/output JSON side-by-side
+- Polling: 5s for runs list, 3s for active run detail
+- Delete runs with confirmation
 
-**Timeline** (vertical events):
-```
-[12:01] Input: "User billing question"
-[12:01] LLM: claude-3.5-sonnet (2.3s)
-[12:01] Tool: get_user({userId:123}) → ✅ 78ms
-[12:01] ⏸ Tool: delete_account({userId:123}) → Awaiting Approval
-[12:02] ✅ Approved by admin
-[12:02] Memory: support_docs → 3 docs (42ms)
-[12:02] Output: "Here's the billing info..."
-```
+**Note:** The UI is fully functional but the durable run executor (which
+drives runs through the LLM↔tool loop) is not yet implemented. Currently
+runs are created via API but must be manually advanced. The ephemeral
+`/chat` endpoint works independently with tools.
 
-### 6.5 Tools (List + Detail + Playground)
-**List**: name, type (http/local_script/internal/mcp), error rate, usage, approval badge  
-**Detail**: schema viewer, recent calls, config editor, "Requires Approval" toggle  
-**Playground**: Auto-generated form from tool's JSON Schema parameters.
-- Fill in test values → click "Test" → POST `/api/tools/:id/test`
-- Shows raw JSON response, duration, HTTP status
-- Works for all tool types (http, local_script, internal)
+### 6.5 Tools (List + Detail + Playground) ✅
+**List**: name, type badge (http/internal), description, "Requires Approval" badge, delete  
+**Detail** (two tabs):
+- **Overview** — config JSON, parameters JSON, metadata, type/approval badges
+- **Playground** — auto-generated form from JSON Schema, raw JSON editor mode, execute button
+  - Response viewer: duration, raw JSON body
+  - **Network Inspector**: request/response headers (secrets sanitized)
+- Works for http + internal tool types
 
 ### 6.6 Knowledge (Collections + Documents + RAG Tester) ✅
 **Sidebar nav**: Agents → Knowledge → Tools → Monitoring → Settings  
@@ -506,10 +504,10 @@ Quick links: Agents | Runs | Tools | Memory | Models
 Helps users validate retrieval quality *before* wiring to an agent.
 
 ### 6.7 Other Console Pages
-- Monitoring (system status: model/secret/provider counts, LLM integration overview)
-- Settings (Secrets CRUD + Models CRUD with chat/embedding type support)
-- Dashboard (stub — stats to come with Runs in Milestone 3)
-- Tools (stub — built in Milestone 3)
+- **Monitoring** ✅ — runs list, run detail (Approval/Timeline/Details tabs), HITL approval queue with payload editor, summary cards (runs, awaiting approval, models, secrets), LLM providers
+- **Settings** ✅ — Secrets CRUD + Models CRUD with chat/embedding type support
+- **Dashboard** (stub — needs summary cards, recent activity)
+- **Tools** ✅ — full tool registry with create/delete, detail view, playground + Network Inspector
 
 ***
 
