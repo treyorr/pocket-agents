@@ -156,7 +156,7 @@ export function AgentDetailPage() {
 		<div className="flex flex-col gap-6">
 			{/* Back link + header */}
 			<div className="flex items-start justify-between gap-4">
-				<div className="flex items-start gap-4">
+				<div className="flex items-center gap-4">
 					<Button variant="ghost" size="icon" asChild>
 						<Link to="/agents">
 							<ArrowLeft className="size-4" />
@@ -170,7 +170,7 @@ export function AgentDetailPage() {
 							<h1 className="text-2xl font-bold tracking-tight">
 								{agent.name}
 							</h1>
-							<p className="text-muted-foreground text-sm mt-0.5">
+							<p className="text-muted-foreground text-sm">
 								{agent.description || "No description"}
 							</p>
 						</div>
@@ -210,19 +210,19 @@ export function AgentDetailPage() {
 			</div>
 
 			{/* Tabs: Chat + Tools + Overview */}
-			<Tabs defaultValue="chat" className="w-full">
+			<Tabs defaultValue="overview" className="w-full">
 				<TabsList>
-					<TabsTrigger value="chat">
-						<MessageSquare className="size-3.5 mr-1.5" />
-						Chat
+					<TabsTrigger value="overview">
+						<Settings2 className="size-3.5 mr-1.5" />
+						Overview
 					</TabsTrigger>
 					<TabsTrigger value="tools">
 						<Wrench className="size-3.5 mr-1.5" />
 						Tools
 					</TabsTrigger>
-					<TabsTrigger value="overview">
-						<Settings2 className="size-3.5 mr-1.5" />
-						Overview
+					<TabsTrigger value="chat">
+						<MessageSquare className="size-3.5 mr-1.5" />
+						Chat
 					</TabsTrigger>
 				</TabsList>
 
@@ -668,9 +668,9 @@ function AgentChatTab({
 				<div className="flex flex-col gap-4">
 					{messages.length === 0 && (
 						<div className="flex flex-col items-center gap-3 py-16 text-center">
-							<Bot className="size-10 text-muted-foreground/50" />
+							<Bot className="size-10 text-black" />
 							<div>
-								<p className="font-medium text-muted-foreground">
+								<p className="font-medium text-foreground">
 									Chat with <span className="text-foreground">{agentName}</span>
 								</p>
 								<p className="text-sm text-muted-foreground mt-1">
