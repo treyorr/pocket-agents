@@ -22,6 +22,9 @@ Backend/product engineers building 1-3 production agents (internal copilots, Saa
 - Durable state and memory
 - Tool execution with full logging
 - Web console to debug everything
+- **Full Agent Lifecycle**: Versioning, rollbacks, and performance metrics
+- **Passive Memory**: Attach docs and they "just work" (RAG)
+
 
 ### 1.4 Distribution Story
 ```
@@ -58,7 +61,9 @@ Packaging: Bun's native executable bundler — all assets (HTML, CSS, JS) embed 
 - **@libsql/client** in local file mode (`file:` URL) — fully async DB API, no native addon hassle
 - **No application framework** (Elysia removed per v1 scope) — pure Bun.serve route handlers
 - **React client-side only** — no SSR, TanStack Router for navigation
+- **TanStack AI** — leveraging full streaming & reasoning capabilities
 - **shadcn/ui** for component library
+
 
 ***
 
@@ -109,9 +114,11 @@ agents (
   chat_model_id TEXT NOT NULL REFERENCES models(id),       -- "gpt-4.1-turbo"
   knowledge_collection_id TEXT REFERENCES collections(id),
   config_json TEXT,               -- temperature, max_tokens, system_prompt
+  version INTEGER DEFAULT 1,      -- auto-incremented on major config changes
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
+
 ```
 
 ### 3.5 Core Operational Tables
@@ -296,8 +303,12 @@ POST /api/agents/:id/chat (CLIENT KEY REQUIRED if --admin-key set)
   ]
 } → { message, model, usage }
 
-Note: `/api/agents/:id/chat` is **ephemeral** (not persisted). It is intended
+  "stream": true                    -- enable token streaming
+} → stream of JSON chunks (TanStack AI protocol)
+
+Note: `/api/agents/:id/chat` is **ephemeral** and supports **streaming**. It is intended
 for UI debugging and quick interactions. Durable, logged runs use `/runs`.
+
 
 POST /api/agents/:id/runs (CLIENT KEY REQUIRED if --admin-key set)
 {
@@ -444,13 +455,24 @@ Production (--admin-key set):
   /api/client-keys/* → ADMIN KEY REQUIRED
 ```
 
+### 4.9 Integration Helpers & SDKs
+**Goal**: "Feels like an SDK, runs like HTTP."
+
+- **OpenAPI Spec**: `/api/openapi.json` auto-generated from route schemas.
+- **Client Helpers**: Code generators in the UI provide copy-pasteable snippets for:
+  - **TypeScript**: Typed `fetch` wrapper.
+  - **Python**: `requests` wrapper.
+  - **Go**: `http.Client` wrapper.
+
+
 ***
 
 ## 5. BUILT-IN TOOLS (v1 - Internal Only)
 
 | Name | Description | Parameters | Implementation |
 |------|-------------|------------|-----------------|
-| `search_memory` | Search agent's knowledge collection by embedding | `{query, k?}` | JS-side cosine similarity; `collection_id` auto-bound from agent's linked collection |
+| `search_memory` | Search agent's knowledge collection by embedding | `{query, k?}` | JS-side cosine similarity; `collection_id` auto-bound from agent's linked collection. *Note: As of v2, this is secondary to Passive RAG.* |
+
 | `list_collections` | List all memory collections | `{}` | Query `collections` table |
 | `list_files` | List uploaded files in a collection | `{collectionId?}` | Query `files` table |
 | `list_tools` | List tools attached to an agent | `{agentId?}` | Query `agent_tools` table |
@@ -477,8 +499,9 @@ Quick links: Agents | Runs | Tools | Memory | Models
 **Create drawer**: name, description, model, system prompt, temperature, max_tokens, **top_p**, **knowledge collection selector** ← *updated*  
 **Detail** (HuggingFace-style tabs):
 - **Chat** (default tab) — ephemeral inline conversation with **markdown rendering**, auto-scroll, empty response guard ← *updated*
-- **Tools** — attach/detach tools, HITL badge, available tools grid; **auto-attached `search_memory` shows lock icon** when agent has a knowledge collection (cannot be detached while linked) ← *updated*
-- **Overview** — model card, configuration (temperature, max_tokens, top_p), system prompt, activity status, timestamps ✅
+- **Tools** — attach/detach tools, HITL badge, available tools grid; **auto-attached `search_memory`** (secondary); **Tool Health** metrics (success rate, avg latency)
+- **Overview** — model card, configuration, system prompt, activity status, timestamps; **Versions** list (restore/clone); **Metrics** (success rate, avg tool calls)
+
 
 ### 6.4 Runs (List + Timeline) ✅ (UI built, executor pending)
 **Monitoring page** serves as the runs hub:
@@ -504,7 +527,9 @@ The ephemeral `/chat` endpoint also works independently with tools.
 - **Playground** — auto-generated form from JSON Schema, raw JSON editor mode, execute button
   - Response viewer: duration, raw JSON body
   - **Network Inspector**: request/response headers (secrets sanitized)
+- **Health**: Success rate 24h, avg latency, error rate
 - Works for http + internal tool types
+
 
 ### 6.6 Knowledge (Collections + Documents + RAG Tester) ✅
 **Sidebar nav**: Agents → Knowledge → Tools → Monitoring → Settings  
@@ -516,15 +541,15 @@ The ephemeral `/chat` endpoint also works independently with tools.
 
 Helps users validate retrieval quality *before* wiring to an agent.
 
-> **RAG Auto-Attachment (implemented):** When an agent is linked to a knowledge
-> collection (`knowledge_collection_id`), the `search_memory` internal tool is
-> automatically created and attached. The LLM actively decides when to search —
-> the tool's `collection_id` is pre-bound at runtime so the LLM only provides a
-> `query`. The tool cannot be detached while a collection is linked (409 guard).
-> Removing the collection auto-detaches the tool.
+> **Passive RAG (Automatic):** When an agent is linked to a knowledge connection,
+> the runtime **automatically injects** top-k relevant chunks from the collection
+> into the system prompt or context window *before* the first model call.
+> `search_memory` remains available as a tool for "active" research, but the
+> default is "attach doc → get smarter agent" without tool calling.
 >
-> **Streaming (v2):** Chat uses synchronous request/response (`stream: false`).
-> Token-by-token streaming (SSE/WebSocket) is deferred to v2.
+> **Streaming:** Chat uses TanStack AI's streaming protocol (`stream: true`) to
+> render tokens, thinking phases, and tool calls in real-time.
+
 
 ### 6.7 Other Console Pages
 - **Monitoring** ✅ — runs list, run detail (Approval/Timeline/Details tabs), HITL approval queue with payload editor, summary cards (runs, awaiting approval, models, secrets), LLM providers
@@ -612,8 +637,8 @@ MAX_CONCURRENT_RUNS=5
 - External DB integrations
 - Full MCP server (HTTP tools only)
 - Complex RBAC (v1 has admin/client key split, not per-resource permissions)
-- SSE/WebSocket streaming (HITL uses polling, chat is request/response)
 - Workflow DSL
+
 
 **v1 Focus**: "Run 1-10 serious agents reliably with memory/tools/logging + testability + human oversight"
 

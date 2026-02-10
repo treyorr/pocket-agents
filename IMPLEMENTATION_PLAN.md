@@ -265,6 +265,35 @@ The **single most important remaining piece** — without it, runs are just data
 
 ---
 
+## Milestone 5 — Refinement (Feedback Pass) (1 week)
+**Goal**: Make it feel like a "Complete Agent Runtime" based on user feedback.
+
+### 5.1 Agent Lifecycle
+- [ ] Add `version` to `agents` table (increment on config change)
+- [ ] Add "Clone as New Version" action in UI
+- [ ] Metrics aggregation: Success %, Avg Latency, Tool Usage (SQL queries on `runs` / `events`)
+
+### 5.2 Passive RAG
+- [ ] Middleware to query collection before LLM call
+- [ ] Inject top-k chunks into system/user message header
+- [ ] Ensure `search_memory` is still available for deep dives
+
+### 5.3 Streaming Chat
+- [ ] Enable `stream: true` in `POST /api/agents/:id/chat`
+- [ ] Use TanStack AI streaming protocol
+- [ ] UI: Stream tokens + "Thinking" UI for reasoning models
+
+### 5.4 Tool Observability
+- [ ] Compute tool health metrics (success/error/latency) from `events` table
+- [ ] UI: "Tool Health" cards in Agent/Tool details
+
+### 5.5 Integration Story
+- [ ] Generate `openapi.json` from route definitions
+- [ ] Create "Code Snippets" component in UI (TS/Python/Go)
+
+
+---
+
 ## Success Metrics
 
 **Technical**
@@ -301,11 +330,16 @@ The remaining work is **regression testing → RAG chat integration → producti
 13. ~~**Architectural review** — spec violation fix, type safety, DRY, embeddings robustness~~ ✅
 14. ~~**End-to-end manual testing** — first pass complete~~ ✅
 15. ~~**Bug fixes** — 15 fixes across settings, agents, knowledge, UI consistency~~ ✅
-16. **Regression testing** ← **YOU ARE HERE** (re-run testing checklist post-fixes)
-17. **RAG chat integration** — auto-inject collection knowledge into `/api/agents/:id/chat`
+16. **Refinement Pass (The "Complete Product" Polish)** ← **NEXT**
+    - **Agent Lifecycle**: Versions column, metrics aggregation
+    - **Passive RAG**: Auto-inject context middleware
+    - **Tool Observability**: Health stats in UI
+    - **Streaming**: TanStack AI stream support in `/chat`
+    - **Integration**: OpenAPI + Snippets
+17. **Regression testing**
 18. **README + quickstart guide**
-19. **Multi-platform builds** (Linux x64, macOS arm64/x64)
-20. **Release v1**
+19. **Release v1**
+
 
 ---
 
