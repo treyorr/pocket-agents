@@ -1,650 +1,533 @@
-# Agent Runtime PRD
-## "PocketBase for AI Agents" - Single Binary Production Runtime
+# PocketAgents PRD
+## Single-Binary Infrastructure Runtime for TanStack AI
 
-**Status**: Bug-fix pass complete — All milestones done, 15 UI/API fixes applied, regression testing + RAG chat integration remaining  
-**Author**: Collaborative Design (Perplexity + You)  
-**Date**: February 5, 2026 (updated Feb 9, 2026 — post bug-fix pass)  
-**Target**: 2-3 month MVP timeline
+**Status**: Transformation in progress — realigning as TanStack AI runtime
+**Date**: February 10, 2026
+**Identity**: "PocketBase for TanStack AI apps"
 
 ***
 
 ## 1. PROJECT OVERVIEW
 
 ### 1.1 One Sentence
-A single-binary, SQLite-backed runtime that gives developers production-ready AI agents with durable state, memory, tools, and observability—no external infrastructure required.
+A single-binary, libsql-backed infrastructure runtime that gives TanStack AI apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
 ### 1.2 Core Value Proposition
-Replace the custom "agent backend stack" (queues + DB + vector store + logging + glue code) with one executable that developers run locally or deploy anywhere.
+TanStack AI provides `chat()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the secret vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your TanStack AI app.
 
-### 1.3 Target User
-Backend/product engineers building 1-3 production agents (internal copilots, SaaS assistants) who want to delete fragile custom infra and get:
-- HTTP API to run agents
-- Durable state and memory
-- Tool execution with full logging
-- Web console to debug everything
-- **Full Agent Lifecycle**: Versioning, rollbacks, and performance metrics
-- **Passive Memory**: Attach docs and they "just work" (RAG)
+### 1.3 What PocketAgents Is NOT
+PocketAgents is not an AI framework. It does not compete with TanStack AI. It does not reimplement:
+- The LLM ↔ tool calling loop (`chat()` with `agentLoopStrategy` handles this)
+- Message state management (`useChat()` handles this)
+- Streaming protocol formatting (`toServerSentEventsResponse()` handles this)
+- Tool approval flow (`addToolApprovalResponse()` handles this)
 
+### 1.4 Target User
+Backend/product engineers building AI features with TanStack AI who want to delete custom infrastructure and get:
+- A managed backend their `useChat()` connects to
+- Durable agent config, model routing, and encrypted secrets
+- Tool registry with HTTP proxy gateway and secret injection
+- RAG knowledge bases (upload docs, get smarter agents)
+- Monitoring with full AG-UI event replay
+- Admin console to manage everything
+- Auth (admin/client API keys) for production
 
-### 1.4 Distribution Story
+### 1.5 Distribution Story
 ```
 # Download 1 file
 wget pocket-agents
 
 # Run anywhere
-./pocket-agents serve --data-dir ./my-agent-data
-# → API: localhost:8080/api/...
-# → Console: localhost:8080/
-# → SQLite: ./my-agent-data/runtime.db
+./pocket-agents serve --data-dir ./my-data
+
+# Connect from any TanStack AI app
+import { useChat } from "@tanstack/ai-react";
+import { fetchServerSentEvents } from "@tanstack/ai";
+
+const { messages, sendMessage } = useChat({
+  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat", {
+    headers: { Authorization: "Bearer pk_client_xxx" }
+  }),
+});
 ```
 
 ***
 
-## 2. TECH STACK (Single Executable)
+## 2. TECH STACK
 
 ```
-Runtime: Bun + TypeScript (single binary via `bun build --compile`)
-Server: Bun.serve() with Bun's fullstack dev server (auto-reload on file changes)
-DB: @libsql/client (local SQLite file mode via libSQL, async API)
-Vector Search: JS-side cosine similarity (embeddings stored as BLOBs)
-Agent Engine: TanStack AI (provider adapters), runtime-owned tool calling
-UI: React SPA (TypeScript), bundled as static assets in executable
-UI Routing: TanStack Router (client-side)
-UI Data: lightweight hooks (custom `use*`), TanStack Query optional later
-Tool Execution: HTTP fetch() + Bun.spawn() local scripts + internal TS functions + MCP (v1.1)
-Packaging: Bun's native executable bundler — all assets (HTML, CSS, JS) embed into single binary
+Runtime:        Bun + TypeScript (single binary via bun build --compile)
+Server:         Bun.serve() with fullstack dev server (HMR in dev)
+Database:       @libsql/client (local SQLite file mode, async API, WAL)
+Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
+AI Runtime:     TanStack AI — chat(), toolDefinition(), toServerSentEventsResponse()
+AI UI:          @tanstack/ai-react — useChat(), fetchServerSentEvents()
+UI Framework:   React SPA + TanStack Router + TanStack Query
+UI Components:  shadcn/ui (Radix primitives) + Tailwind CSS
+Packaging:      Bun's native compiler — all assets embed into single binary
 ```
 
-**Key Constraints**:
-- Everything bundles into **one executable** (no external services for v1)
-- **Bun.serve() is exclusive** — native HTTP, Bun's fullstack dev server for HMR
-- **@libsql/client** in local file mode (`file:` URL) — fully async DB API, no native addon hassle
-- **No application framework** (Elysia removed per v1 scope) — pure Bun.serve route handlers
-- **React client-side only** — no SSR, TanStack Router for navigation
-- **TanStack AI** — leveraging full streaming & reasoning capabilities
-- **shadcn/ui** for component library
-
+**Key constraints**:
+- Everything bundles into **one executable** (no external services)
+- **Bun.serve() is exclusive** — no Express, no Fastify
+- **@libsql/client** in local file mode — async API, no bun:sqlite
+- **TanStack AI** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
+- **AG-UI protocol** is the streaming contract — no custom SSE formats
 
 ***
 
-## 3. DATABASE SCHEMA (Updated with Models + Secrets)
+## 3. ARCHITECTURE
 
-### 3.1 Models Table (Centralized LLM Management)
+### 3.1 The Chat Pipeline (Server-Side)
+
+Every chat/run request follows three steps:
+
+```
+1. resolveAgent(id)     → adapter, tools, systemPrompts, ragContext
+2. chat({...})          → AsyncIterable<AGUIEvent>
+3. toServerSentEventsResponse(stream) → Response
+```
+
+`resolveAgent()` is PocketAgents' core function. It reads the DB and assembles everything TanStack AI's `chat()` needs:
+
+```ts
+resolveAgent(agentId) → {
+  adapter,        // Provider adapter (OpenAI, Anthropic, Gemini, Ollama) + decrypted API key
+  systemPrompts,  // Agent's system prompt + passive RAG context
+  tools,          // ToolRow[] → toolDefinition().server() array (HTTP proxy + internal)
+  agentConfig,    // temperature, max_tokens, max_iterations
+}
+```
+
+### 3.2 System Diagram
+
+```
+┌──────────────────────────────────────────────────────────────┐
+│                    PocketAgents Binary                         │
+│                                                               │
+│  ┌─────────────────┐       ┌──────────────────────────────┐  │
+│  │ Admin Console    │       │ External TanStack AI Clients  │  │
+│  │ useChat()        │       │ useChat() + fetchSSE()        │  │
+│  │ TanStack Query   │       │ + Authorization header        │  │
+│  └────────┬─────────┘       └───────────────┬──────────────┘  │
+│           │                                  │                │
+│  ┌────────▼──────────────────────────────────▼──────────────┐ │
+│  │                 Bun.serve() HTTP Layer                     │ │
+│  │                                                           │ │
+│  │  AG-UI SSE:  POST /api/agents/:id/chat (ephemeral)        │ │
+│  │              POST /api/agents/:id/runs (durable + logged)  │ │
+│  │              GET  /api/runs/:id/replay (from DB)           │ │
+│  │                                                           │ │
+│  │  JSON REST:  /api/agents, /models, /secrets, /tools,      │ │
+│  │              /collections, /runs, /admin/keys              │ │
+│  └────────┬──────────────────────────────────────────────────┘ │
+│           │                                                    │
+│  ┌────────▼──────────────────────────────────────────────────┐ │
+│  │          resolveAgent() + chat() Pipeline                  │ │
+│  │                                                           │ │
+│  │  resolveAgent(id) → adapter + tools + RAG + config        │ │
+│  │  chat({ adapter, messages, tools, stream: true })         │ │
+│  │  → AsyncIterable<AGUIEvent>                               │ │
+│  │  → toServerSentEventsResponse(stream) | logAndForward()   │ │
+│  └────────┬──────────────────────────────────────────────────┘ │
+│           │                                                    │
+│  ┌────────▼──────────────────────────────────────────────────┐ │
+│  │              Infrastructure Layer (libsql)                 │ │
+│  │                                                           │ │
+│  │  agents │ models │ secrets │ tools │ agent_tools            │ │
+│  │  collections │ memory_items │ memory_vectors │ files        │ │
+│  │  runs │ events │ run_callbacks │ api_keys │ conversations   │ │
+│  └───────────────────────────────────────────────────────────┘ │
+└──────────────────────────────────────────────────────────────┘
+```
+
+***
+
+## 4. DATABASE SCHEMA
+
+### 4.1 Models & Secrets
 ```sql
 models (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,        -- "gpt-4.1-turbo", "text-embedding-3-small"
-  provider TEXT NOT NULL,           -- "openai", "anthropic", "voyage", "ollama"
+  provider TEXT NOT NULL,           -- "openai", "anthropic", "google", "groq", "ollama"
   type TEXT NOT NULL,               -- "chat", "embedding"
   secret_id TEXT REFERENCES secrets(id),
-  config_json TEXT,                 -- provider-specific settings
+  config_json TEXT,                 -- provider-specific: base_url, api_version
   created_at INTEGER NOT NULL
 );
-```
 
-### 3.2 Secrets Table (Encrypted API Keys)
-```sql
 secrets (
   id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,        -- "openai_prod", "anthropic_dev"
+  name TEXT UNIQUE NOT NULL,
   value BLOB NOT NULL,              -- AES-256 encrypted
   description TEXT,
   created_at INTEGER NOT NULL
 );
 ```
 
-### 3.3 Collections (Knowledge Bases - Own Embeddings)
-```sql
-collections (
-  id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
-  description TEXT,
-  embedding_model_id TEXT NOT NULL REFERENCES models(id),  -- "text-embedding-3-small"
-  item_count INTEGER DEFAULT 0,
-  created_at INTEGER NOT NULL
-);
-```
-
-### 3.4 Agents (Reference Models + Collections)
+### 4.2 Agents
 ```sql
 agents (
   id TEXT PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT,
-  chat_model_id TEXT NOT NULL REFERENCES models(id),       -- "gpt-4.1-turbo"
+  chat_model_id TEXT NOT NULL REFERENCES models(id),
   knowledge_collection_id TEXT REFERENCES collections(id),
-  config_json TEXT,               -- temperature, max_tokens, system_prompt
-  version INTEGER DEFAULT 1,      -- auto-incremented on major config changes
+  config_json TEXT,                 -- system_prompt, temperature, max_tokens, top_p, max_iterations
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL
 );
-
 ```
 
-### 3.5 Core Operational Tables
+### 4.3 Collections (RAG Knowledge Bases)
 ```sql
--- Runs (state machine)
-runs (
-  id TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL REFERENCES agents(id),
-  input_json TEXT NOT NULL,
-  output_json TEXT,
-  status TEXT NOT NULL,           -- pending, running, waiting, awaiting_approval, completed, failed
-  pending_tool_call_json TEXT,    -- HITL: serialized tool call awaiting human approval
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
--- Events (append-only timeline)
-events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id TEXT REFERENCES runs(id),
-  type TEXT NOT NULL,             -- "llm_call", "tool_call", "memory_search"
-  level TEXT DEFAULT 'info',
-  payload_json TEXT NOT NULL,
-  created_at INTEGER NOT NULL
-);
-
--- Tools (Webhook-Only: HTTP or Internal)
-tools (
+collections (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
-  description TEXT NOT NULL,
-  parameters_json TEXT NOT NULL,  -- JSON Schema (OpenAI function calling)
-  type TEXT NOT NULL,             -- "http" or "internal" (no local scripts)
-  config_json TEXT NOT NULL,      -- http: {url, method, headers, timeout_ms?}
-  requires_approval BOOLEAN DEFAULT 0,  -- HITL: pause run before execution
+  description TEXT,
+  embedding_model_id TEXT NOT NULL REFERENCES models(id),
+  embedding_dimensions INTEGER,
+  item_count INTEGER DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
--- Agent-Tool relationship
-agent_tools (
-  agent_id TEXT NOT NULL REFERENCES agents(id),
-  tool_id TEXT NOT NULL REFERENCES tools(id),
-  PRIMARY KEY (agent_id, tool_id)
-);
-
--- Memory items
 memory_items (
   id INTEGER PRIMARY KEY,
   collection_id TEXT NOT NULL REFERENCES collections(id),
   content TEXT NOT NULL,
   metadata_json TEXT,
-  file_id TEXT,                   -- links to source file
+  file_id TEXT,
   created_at INTEGER NOT NULL
 );
 
--- Raw files
+memory_vectors (
+  rowid INTEGER PRIMARY KEY,
+  memory_item_id INTEGER NOT NULL REFERENCES memory_items(id),
+  embedding BLOB NOT NULL           -- Float32Array → BLOB
+);
+
 files (
   id TEXT PRIMARY KEY,
   filename TEXT NOT NULL,
   mime_type TEXT NOT NULL,
   collection_id TEXT NOT NULL REFERENCES collections(id),
-  storage_path TEXT NOT NULL,     -- ./data/files/{id}
-  metadata_json TEXT,
-  ingestion_status TEXT DEFAULT 'pending',  -- pending, processing, completed, failed
+  storage_path TEXT NOT NULL,
+  ingestion_status TEXT DEFAULT 'pending',
+  chunk_count INTEGER DEFAULT 0,
+  error_message TEXT,
   created_at INTEGER NOT NULL
 );
+```
 
--- Vectors (BLOB storage, JS-side cosine similarity)
-memory_vectors (
-  rowid INTEGER PRIMARY KEY,
-  memory_item_id INTEGER NOT NULL REFERENCES memory_items(id),
-  embedding BLOB NOT NULL           -- Float32Array serialised to BLOB
-);
-
--- API Keys (PocketBase-Style Admin/Client Roles)
-api_keys (
+### 4.4 Tools
+```sql
+tools (
   id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,              -- "dashboard_admin", "support_bot_client"
-  key_hash TEXT UNIQUE NOT NULL,   -- SHA-256 hash of the raw key (never stored plain)
-  key_type TEXT NOT NULL,          -- "admin" or "client"
-  scope_json TEXT,                 -- client: {"agent_ids": ["agent_123"]}, admin: null
-  last_used_at INTEGER,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT NOT NULL,
+  parameters_json TEXT NOT NULL,    -- JSON Schema
+  type TEXT NOT NULL,               -- "http" or "internal"
+  config_json TEXT NOT NULL,        -- http: {url, method, headers, timeout_ms}
+  requires_approval BOOLEAN DEFAULT 0,
   created_at INTEGER NOT NULL
 );
 
--- Run Callbacks (Async "Fire-and-Forget" Integration)
+agent_tools (
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  tool_id TEXT NOT NULL REFERENCES tools(id),
+  PRIMARY KEY (agent_id, tool_id)
+);
+```
+
+### 4.5 Runs & Events
+```sql
+runs (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL REFERENCES agents(id),
+  input_json TEXT NOT NULL,
+  output_json TEXT,
+  status TEXT NOT NULL,             -- pending, running, awaiting_approval, completed, failed
+  pending_tool_call_json TEXT,
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
+
+-- Raw AG-UI event log (no translation layer)
+events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,               -- AG-UI event types: RUN_STARTED, TEXT_MESSAGE_CONTENT, TOOL_CALL_START, etc.
+  payload_json TEXT NOT NULL,       -- Full serialized AGUIEvent
+  created_at INTEGER NOT NULL       -- event.timestamp from AG-UI
+);
+
 run_callbacks (
   id TEXT PRIMARY KEY,
   run_id TEXT NOT NULL REFERENCES runs(id),
-  callback_url TEXT NOT NULL,      -- URL to POST result when run completes
-  include_full_timeline BOOLEAN DEFAULT 0,  -- POST full events array or just output?
-  retry_count INTEGER DEFAULT 0,   -- attempts so far
-  retry_max INTEGER DEFAULT 3,     -- max retries before giving up
-  status TEXT DEFAULT 'pending',   -- pending, succeeded, failed
-  error_message TEXT,              -- if failed
+  callback_url TEXT NOT NULL,
+  include_full_timeline BOOLEAN DEFAULT 0,
+  retry_count INTEGER DEFAULT 0,
+  retry_max INTEGER DEFAULT 3,
+  status TEXT DEFAULT 'pending',
+  error_message TEXT,
   created_at INTEGER NOT NULL,
-  completed_at INTEGER            -- when callback was delivered
+  completed_at INTEGER
 );
 ```
 
-**Key Types**:
-- **admin**: Full dashboard access (create/edit/delete agents, models, tools, secrets, collections)
-- **client**: Scoped access to run agents only (restricted by agent_ids in scope_json)
-
-***
-
-## 4. API SPECIFICATION (Bun.serve Routes)
-
-### 4.1 Models & Secrets
-```
-POST /api/models
-{
-  "name": "gpt-4.1-turbo",
-  "provider": "openai",
-  "type": "chat",
-  "secret_id": "secret_openai_prod",
-  "config": { "base_url": "https://api.openai.com/v1" }
-} → { modelId }
-
-POST /api/secrets
-{
-  "name": "openai_prod",
-  "value": "sk-123...",  -- encrypted on server
-  "description": "Production OpenAI key"
-} → { secretId }
-
-GET /api/models → list all models
-DELETE /api/models/:id
-GET /api/secrets → list (values masked)
-DELETE /api/secrets/:id        → returns 409 + { models: [...] } if secret is in use
+### 4.6 Conversations (Multi-Turn Chat Persistence)
+```sql
+conversations (
+  id TEXT PRIMARY KEY,
+  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+  title TEXT,
+  messages_json TEXT NOT NULL DEFAULT '[]',
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
+);
 ```
 
-### 4.2 Collections (Knowledge Bases)
-```
-POST /api/collections
-{
-  "name": "support_docs",
-  "embeddingModelId": "model_text-embedding-3-small"
-} → { collectionId }
-
-PATCH /api/collections/:id
-{
-  "name": "updated_name",
-  "description": "updated description"
-} → { collection }
-
-POST /api/files (multipart)
-form: file, collectionId → { fileId, status: "processing" }
-
-DELETE /api/files/:id           → removes file + vectors + memory items
-POST /api/files/:id/retry       → resets failed file to pending for re-ingestion
-
-GET /api/collections → list with item counts
-GET /api/collections/:id/documents → searchable list
-DELETE /api/collections/:id
-```
-
-### 4.3 Agents
-**Admin only: Create/update/delete agents. Clients can only run agents.**
-
-```
-# ADMIN ONLY (dashboard)
-POST /api/agents (ADMIN KEY REQUIRED)
-{
-  "name": "support_assistant",
-  "chat_model_id": "model_gpt-4.1-turbo",
-  "knowledge_collection_id": "collection_support_docs",
-  "callback_url": "https://my-app.example.com/webhooks/agent-complete"  -- optional async callback
-} → { agentId }
-
-PATCH /api/agents/:id (ADMIN KEY REQUIRED)
-DELETE /api/agents/:id (ADMIN KEY REQUIRED)
-
-# CLIENT OR ADMIN (via API key or unprotected in dev mode)
-GET /api/agents → list visible to key scope
-GET /api/agents/:id → detail + metrics
-
-POST /api/agents/:id/chat (CLIENT KEY REQUIRED if --admin-key set)
-{
-  "messages": [
-    { "role": "user", "content": "User asked about billing" }
-  ]
-} → { message, model, usage }
-
-  "stream": true                    -- enable token streaming
-} → stream of JSON chunks (TanStack AI protocol)
-
-Note: `/api/agents/:id/chat` is **ephemeral** and supports **streaming**. It is intended
-for UI debugging and quick interactions. Durable, logged runs use `/runs`.
-
-
-POST /api/agents/:id/runs (CLIENT KEY REQUIRED if --admin-key set)
-{
-  "input": "User asked about billing issue",
-  "callback_url": "https://my-app.example.com/webhooks/run-complete"  -- optional: override agent default
-} → { runId, output }
-
-GET /api/runs/:id → full timeline (CLIENT KEY REQUIRED if --admin-key set)
-```
-
-### 4.4 Tools (HTTP Webhooks + Internal)
-**Tooling Model:** PocketAgents acts as a **secure API Gateway** for all agent tool calls.
-
-```
-POST /api/tools (ADMIN KEY REQUIRED)
-{
-  "name": "get_user",
-  "description": "Fetch user by ID",
-  "parameters": {
-    "type": "object",
-    "properties": { "userId": { "type": "number" } },
-    "required": ["userId"]
-  },
-  "type": "http",
-  "config": {
-    "url": "https://api.example.com/users/{userId}",
-    "method": "GET",
-    "headers": { "Authorization": "${secrets.crm_key}" },
-    "timeout_ms": 30000
-  },
-  "requires_approval": false
-} → { toolId }
-
-POST /api/agents/:id/tools (ADMIN KEY REQUIRED)
-{ "toolId": "tool_123" }
-
-GET /api/agents/:id/tools → attached tools
-```
-
-**Tool Execution Guarantee:**
-Before executing any HTTP tool, the runtime performs **strict JSON Schema validation** of the LLM's arguments against `parameters_json`. If validation fails, a `schema-error` is returned to the agent immediately **without contacting the external URL**. This prevents wasted API calls and agent confusion. Validation is enforced at three call sites: the main tool execution path (`executeHttpTool`/`executeInternalTool`), the HITL resume path (`resumeRunAfterApproval`), and the tool playground (`POST /api/tools/:id/test`). The shared `validateToolArgs()` utility lives in `engine/utils/validation.ts`.
-
-**API Gateway Security:**
-All tool calls are proxied through PocketAgents. The backend injects required secrets (API keys) into headers before forwarding the request to the destination URL, ensuring the LLM never sees actual credentials. This enables a **Network Inspector** feature in the UI: see exact request/response headers and bodies for every tool call.
-
-### 4.5 Tool Testing (Playground)
-```
-POST /api/tools/:id/test (ADMIN KEY REQUIRED)
-{
-  "parameters": { "userId": 42 }    -- matches tool's JSON Schema
-} → { result, duration_ms, error?, request_headers?, response_headers? }
-
-Note: Executes the tool in isolation and returns raw output. No agent context,
-no run created. Includes request/response details for Network Inspector.
-```
-
-### 4.6 Collection Search (RAG Tester)
-```
-POST /api/collections/:id/search
-{
-  "query": "How does billing work?",
-  "k": 5                            -- top-k results
-} → { results: [{ content, score, metadata }] }
-
-Note: Embeds the query using the collection's embedding model,
-then performs JS-side cosine similarity over stored BLOB vectors.
-Returned scores are cosine similarity (0.0–1.0).
-```
-
-### 4.7 Run Approvals (Human-in-the-Loop with Payload Editing)
-```
-GET /api/runs?status=awaiting_approval → runs needing human review
-
-POST /api/runs/:id/approve (ADMIN KEY REQUIRED)
-{
-  "payload_json": { "userId": 123 }  -- optional: modified payload (fixes hallucinations)
-} → { status: "running" }           -- resumes tool execution with edited payload
-
-POST /api/runs/:id/reject (ADMIN KEY REQUIRED)
-{
-  "reason": "Too dangerous"        -- optional
-} → { status: "failed" }
-```
-
-**Approval Queue Workflow:**
-When a tool is marked `requires_approval`, the run pauses and displays the pending tool call to admins. The UI shows:
-- Tool name + description
-- **JSON payload editor** — admin can modify arguments (fix incorrect IDs, dates, etc.)
-- Approve/Reject buttons + reason field
-- Agent context (run input, prior steps, memory search results)
-
-### 4.8 API Keys & Authentication (PocketBase-Style)
-
-**Philosophy:** Strict by default (dev mode) → strict in prod (requires --admin-key)
-
-```
-# ADMIN KEY OPERATIONS (Dashboard CRUD)
-POST /api/admin/keys (ADMIN KEY REQUIRED)
-{
-  "name": "dashboard_admin_2",
-  "description": "Dashboard access for Jane"
-} → { keyId, rawKey }              -- rawKey shown ONCE
-
-POST /api/client-keys (ADMIN KEY REQUIRED)
-{
-  "name": "support_bot_external",
-  "description": "External service running support agent",
-  "scope": { "agent_ids": ["agent_123"] }  -- client can only call these agents
-} → { keyId, rawKey }
-
-GET /api/admin/keys → list (values masked) (ADMIN KEY REQUIRED)
-DELETE /api/admin/keys/:id (ADMIN KEY REQUIRED)
-GET /api/client-keys → list (ADMIN KEY REQUIRED)
-DELETE /api/client-keys/:id (ADMIN KEY REQUIRED)
-
-# AGENT RUN OPERATIONS (Client or Admin)
-POST /api/agents/:id/runs (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
-POST /api/agents/:id/chat (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
-GET /api/runs/:id (CLIENT KEY or ADMIN KEY REQUIRED if --admin-key set)
-```
-
-**Route Protection Rules**:
-```
-Dev Mode (--admin-key not set):
-  All routes → unprotected (testing only)
-
-Production (--admin-key set):
-  POST /api/agents, PATCH /api/agents/:id, DELETE /api/agents/:id
-    → ADMIN KEY REQUIRED
-  
-  POST /api/secrets, DELETE /api/secrets/:id
-  POST /api/models, DELETE /api/models/:id
-  POST /api/tools, DELETE /api/tools/:id
-  POST /api/collections, DELETE /api/collections/:id
-    → ADMIN KEY REQUIRED (admin dashboard CRUD)
-  
-  GET /api/agents, GET /api/agents/:id
-  POST /api/agents/:id/chat
-  POST /api/agents/:id/runs
-  GET /api/runs/:id
-    → ADMIN KEY or CLIENT KEY (if key's agent scope allows it)
-  
-  /api/admin/* → ADMIN KEY REQUIRED
-  /api/client-keys/* → ADMIN KEY REQUIRED
-```
-
-### 4.9 Integration Helpers & SDKs
-**Goal**: "Feels like an SDK, runs like HTTP."
-
-- **OpenAPI Spec**: `/api/openapi.json` auto-generated from route schemas.
-- **Client Helpers**: Code generators in the UI provide copy-pasteable snippets for:
-  - **TypeScript**: Typed `fetch` wrapper.
-  - **Python**: `requests` wrapper.
-  - **Go**: `http.Client` wrapper.
-
-
-***
-
-## 5. BUILT-IN TOOLS (v1 - Internal Only)
-
-| Name | Description | Parameters | Implementation |
-|------|-------------|------------|-----------------|
-| `search_memory` | Search agent's knowledge collection by embedding | `{query, k?}` | JS-side cosine similarity; `collection_id` auto-bound from agent's linked collection. *Note: As of v2, this is secondary to Passive RAG.* |
-
-| `list_collections` | List all memory collections | `{}` | Query `collections` table |
-| `list_files` | List uploaded files in a collection | `{collectionId?}` | Query `files` table |
-| `list_tools` | List tools attached to an agent | `{agentId?}` | Query `agent_tools` table |
-
-**Note:** No local script execution. All external integrations use HTTP webhooks (Section 4.4).
-
-***
-
-## 6. UI SPECIFICATION (React SPA + shadcn/ui + TanStack Router)
-
-### 6.1 Home Dashboard
-```
-Stats: agents (5), runs 24h (23), failures (2)
-Recent runs: agent, status, duration, time
-Quick links: Agents | Runs | Tools | Memory | Models
-```
-
-### 6.2 Models & Secrets
-**Models list**: name, provider, type (chat/embedding), usage count  
-**Secrets list**: name (masked), description, last used
-
-### 6.3 Agents (List + Detail with Inline Chat) ✅
-**List**: name, chat model, model provider badge, description, create drawer  
-**Create drawer**: name, description, model, system prompt, temperature, max_tokens, **top_p**, **knowledge collection selector** ← *updated*  
-**Detail** (HuggingFace-style tabs):
-- **Chat** (default tab) — ephemeral inline conversation with **markdown rendering**, auto-scroll, empty response guard ← *updated*
-- **Tools** — attach/detach tools, HITL badge, available tools grid; **auto-attached `search_memory`** (secondary); **Tool Health** metrics (success rate, avg latency)
-- **Overview** — model card, configuration, system prompt, activity status, timestamps; **Versions** list (restore/clone); **Metrics** (success rate, avg tool calls)
-
-
-### 6.4 Runs (List + Timeline) ✅ (UI built, executor pending)
-**Monitoring page** serves as the runs hub:
-- Summary cards: Total Runs, Awaiting Approval, Models, Secrets
-- **Approval Queue**: highlighted amber card listing `awaiting_approval` runs
-- Click any run → **RunDetailView** with tabs:
-  - **Approval** (if awaiting) — pending tool call JSON, payload override editor, approve/reject buttons
-  - **Timeline** — event list with type-specific icons, expandable JSON payloads
-  - **Details** — input/output JSON side-by-side
-- Polling: 5s for runs list, 3s for active run detail
-- Delete runs with confirmation
-
-**Note:** The durable run executor (`engine/runtime/executor.ts`) drives runs
-end-to-end through the LLM↔tool calling loop with event logging, HITL pauses,
-JSON Schema validation, configurable max iterations, and async callbacks.
-Runs created via `POST /api/agents/:id/runs` fire `executeRun()` asynchronously.
-The ephemeral `/chat` endpoint also works independently with tools.
-
-### 6.5 Tools (List + Detail + Playground) ✅
-**List**: name, type badge (http/internal), description, "Requires Approval" badge, delete  
-**Detail** (two tabs):
-- **Overview** — config JSON, parameters JSON, metadata, type/approval badges
-- **Playground** — auto-generated form from JSON Schema, raw JSON editor mode, execute button
-  - Response viewer: duration, raw JSON body
-  - **Network Inspector**: request/response headers (secrets sanitized)
-- **Health**: Success rate 24h, avg latency, error rate
-- Works for http + internal tool types
-
-
-### 6.6 Knowledge (Collections + Documents + RAG Tester) ✅
-**Sidebar nav**: Agents → Knowledge → Tools → Monitoring → Settings  
-**Collections grid**: name, embedding model badge, dimension badge, chunk count, create + delete  
-**Collection detail** (two tabs):
-- **Documents tab** — drag-and-drop upload zone, file list with ingestion status (pending/processing/completed/failed), chunk counts, **live polling** (3s), **delete file + retry failed** buttons ← *updated*
-- **RAG Search Tester tab** — query input + top-k selector (3/5/10/20), result cards with similarity score badges (color-coded), **truncated content with expand toggle**, **metadata as key-value pairs** ← *updated*
-- **Header actions** — Edit (name/description) + Delete with confirmation dialog ← *added*
-
-Helps users validate retrieval quality *before* wiring to an agent.
-
-> **Passive RAG (Automatic):** When an agent is linked to a knowledge connection,
-> the runtime **automatically injects** top-k relevant chunks from the collection
-> into the system prompt or context window *before* the first model call.
-> `search_memory` remains available as a tool for "active" research, but the
-> default is "attach doc → get smarter agent" without tool calling.
->
-> **Streaming:** Chat uses TanStack AI's streaming protocol (`stream: true`) to
-> render tokens, thinking phases, and tool calls in real-time.
-
-
-### 6.7 Other Console Pages
-- **Monitoring** ✅ — runs list, run detail (Approval/Timeline/Details tabs), HITL approval queue with payload editor, summary cards (runs, awaiting approval, models, secrets), LLM providers
-- **Settings** ✅ — Secrets CRUD + Models CRUD with chat/embedding type support
-- **Dashboard** ✅ — summary cards (8 metrics), quick links, recent runs with status badges
-- **Tools** ✅ — full tool registry with create/delete, detail view, playground + Network Inspector
-- **Empty states** — all pages use consistent primary-variant CTA buttons ← *standardized*
-
-***
-
-## 7. LOGGING STRATEGY
-
-### 7.1 Primary: Events Table (Queryable Timeline)
-```
-events table captures:
-- llm_call: {model, tokens, duration}
-- tool_call: {tool_name, input, output, duration, error?}
-- memory_search: {collection, query, results_count, top_scores}
-- file_ingestion: {file_id, status, chunk_count, error?}
-```
-
-### 7.2 Secondary: JSONL Files
-```
-./data/logs/app.jsonl          # server startup, errors
-./data/logs/runs/{run_id}.jsonl # per-run detailed trace
-```
-
-### 7.3 Retention
-```
-DELETE FROM events 
-WHERE run_id NOT IN (SELECT id FROM runs WHERE updated_at > date('now', '-30 days'))
+### 4.7 API Keys
+```sql
+api_keys (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  key_hash TEXT UNIQUE NOT NULL,
+  key_prefix TEXT NOT NULL,
+  scope TEXT NOT NULL,              -- "admin" or "client"
+  agent_ids_json TEXT,              -- client: ["agent_123"], admin: null
+  created_at INTEGER NOT NULL,
+  last_used_at INTEGER,
+  revoked_at INTEGER
+);
 ```
 
 ***
 
-## 8. IMPLEMENTATION PLAN
+## 5. API SPECIFICATION
 
-The implementation plan, milestones, and current status are maintained in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+### 5.1 Streaming Endpoints (AG-UI SSE Protocol)
+
+These endpoints return `Content-Type: text/event-stream` and are consumable by `useChat()` + `fetchServerSentEvents()`.
+
+```
+POST /api/agents/:id/chat
+  Body: { messages: ModelMessage[] }
+  Response: AG-UI SSE stream (ephemeral, no DB logging)
+  Auth: admin key OR client key scoped to agent
+
+POST /api/agents/:id/runs
+  Body: { input: { message: string }, callback_url?: string, stream?: boolean }
+  Response: AG-UI SSE stream + events persisted to DB (durable)
+  Auth: admin key OR client key scoped to agent
+
+GET /api/runs/:id/replay
+  Response: AG-UI SSE stream from stored events (replay)
+  Auth: admin key OR client key scoped to agent
+```
+
+**SSE Wire Format** (produced by `toServerSentEventsResponse()`):
+```
+data: {"type":"RUN_STARTED","runId":"run_abc","timestamp":1701234567890}\n\n
+data: {"type":"TEXT_MESSAGE_START","messageId":"msg_1","role":"assistant"}\n\n
+data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg_1","delta":"Hello","content":"Hello"}\n\n
+data: {"type":"TEXT_MESSAGE_END","messageId":"msg_1"}\n\n
+data: {"type":"RUN_FINISHED","finishReason":"stop","usage":{...}}\n\n
+data: [DONE]\n\n
+```
+
+### 5.2 CRUD Endpoints (JSON REST)
+
+```
+Models & Secrets:
+  POST   /api/models              → { modelId }
+  GET    /api/models              → ModelRow[]
+  DELETE /api/models/:id          → 204
+  POST   /api/secrets             → { secretId }
+  GET    /api/secrets             → SecretRow[] (values masked)
+  DELETE /api/secrets/:id         → 204 | 409 (if linked to models)
+
+Agents:
+  POST   /api/agents              → { agentId }
+  GET    /api/agents              → AgentRow[]
+  GET    /api/agents/:id          → AgentRow
+  PATCH  /api/agents/:id          → AgentRow
+  DELETE /api/agents/:id          → 204
+
+Collections:
+  POST   /api/collections         → { collectionId }
+  GET    /api/collections         → CollectionRow[]
+  GET    /api/collections/:id     → CollectionRow
+  PATCH  /api/collections/:id     → CollectionRow
+  DELETE /api/collections/:id     → 204
+  POST   /api/collections/:id/search → { results: SearchResult[] }
+  POST   /api/collections/:id/files  → { fileId, status }
+  DELETE /api/files/:id           → 204
+  POST   /api/files/:id/retry     → 204
+
+Tools:
+  POST   /api/tools               → { toolId }
+  GET    /api/tools               → ToolRow[]
+  GET    /api/tools/:id           → ToolRow
+  DELETE /api/tools/:id           → 204
+  POST   /api/tools/:id/test      → { result, duration_ms }
+  POST   /api/agents/:id/tools    → 204 (attach)
+  DELETE /api/agents/:id/tools/:toolId → 204 (detach)
+
+Runs:
+  GET    /api/runs                → RunRow[]
+  GET    /api/runs/:id            → RunRow
+  GET    /api/runs/:id/events     → EventRow[]
+  DELETE /api/runs/:id            → 204
+  POST   /api/runs/:id/approve    → { status: "running" }
+  POST   /api/runs/:id/reject     → { status: "failed" }
+
+API Keys:
+  POST   /api/admin/keys          → { keyId, rawKey }
+  GET    /api/admin/keys          → KeyRow[]
+  DELETE /api/admin/keys/:id      → 204
+  POST   /api/client-keys         → { keyId, rawKey }
+  GET    /api/client-keys         → KeyRow[]
+  DELETE /api/client-keys/:id     → 204
+```
+
+### 5.3 Tool Execution
+
+PocketAgents acts as a **secure API gateway** for tool calls:
+- HTTP tools: proxy with URL interpolation + secrets injection + JSON Schema validation
+- Internal tools: built-in handlers (`search_memory`, `list_tools`, `list_collections`)
+- All tools: `toolDefinition({ inputSchema, needsApproval }).server(executeFn)`
+- Schema validation before any external HTTP call (fail fast)
+- Network Inspector: request/response headers visible in UI (secrets sanitized)
+
+### 5.4 Tool Approval (HITL)
+
+**Streaming chat** (client connected): TanStack AI native flow.
+- `needsApproval: true` → AG-UI stream emits `approval-requested` state
+- Client calls `addToolApprovalResponse({ id, approved })` via `useChat()`
+- No PocketAgents-specific endpoints needed
+
+**Async runs** (no client): Server-side approval.
+- `POST /api/runs/:id/approve` with optional `payload_json` override
+- `POST /api/runs/:id/reject` with optional reason
+- Monitoring page shows approval queue with JSON editor
+
+***
+
+## 6. MONITORING & OBSERVABILITY
+
+### 6.1 Events = Raw AG-UI
+
+The `events` table stores serialized AG-UI events from durable runs. No translation layer, no custom event types.
+
+```
+AG-UI Event Type     → Monitoring UI Rendering
+─────────────────────────────────────────────
+RUN_STARTED          → Header with run ID + timestamp
+TEXT_MESSAGE_*       → Accumulated text display
+TOOL_CALL_START      → Tool name + "executing..." badge
+TOOL_CALL_ARGS       → Arguments preview (streaming JSON)
+TOOL_CALL_END        → Result card (success/error + duration)
+STEP_START/FINISHED  → Thinking/reasoning collapsible
+RUN_FINISHED         → Completion badge + token usage stats
+RUN_ERROR            → Error details card
+```
+
+### 6.2 Metrics from Events
+
+No separate metrics tables. Metrics are derived from AG-UI event queries:
+
+```sql
+-- Token usage
+SELECT SUM(json_extract(payload_json, '$.usage.promptTokens')) FROM events WHERE type = 'RUN_FINISHED';
+
+-- Tool success rate
+SELECT json_extract(payload_json, '$.toolName'), COUNT(*) FROM events WHERE type = 'TOOL_CALL_END' GROUP BY 1;
+
+-- Agent success rate
+SELECT agent_id, COUNT(*) FILTER (WHERE status = 'completed') * 100.0 / COUNT(*) FROM runs GROUP BY 1;
+```
+
+### 6.3 Stream Replay
+
+`GET /api/runs/:id/replay` streams stored events as SSE. The monitoring page can replay any run with the exact same UI as the live session (streaming text, tool call cards, thinking indicators).
+
+### 6.4 Application Logs
+
+```
+./data/logs/app.jsonl    # Server startup, errors, warnings (JSONL)
+```
+
+***
+
+## 7. UI SPECIFICATION (Admin Console)
+
+### 7.1 Chat
+Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own endpoints. Renders `UIMessage.parts` — text (markdown), thinking (collapsible), tool calls (state-aware cards with approval inline).
+
+### 7.2 Pages
+
+**Dashboard**: Summary cards (agents, runs 24h, failures, awaiting approval), quick links, recent runs with status badges.
+
+**Agents**: List + detail with tabs:
+- **Chat** — `<ChatPanel>` using `useChat()` with streaming tokens, tool call cards, inline approval
+- **Tools** — attach/detach tools, HITL badge, auto-attached `search_memory`
+- **Overview** — model card, config, system prompt, timestamps
+
+**Knowledge**: Collections grid + detail with tabs:
+- **Documents** — drag-and-drop upload, ingestion status polling, file delete/retry
+- **RAG Search Tester** — query input, top-k selector, similarity score badges
+
+**Tools**: List + detail with tabs:
+- **Overview** — config, parameters schema, type/approval badges
+- **Playground** — auto-generated form from JSON Schema, execute, Network Inspector
+
+**Monitoring**: Runs list + detail with tabs:
+- **Approval** (if awaiting) — tool call details, JSON payload editor, approve/reject
+- **Timeline** — AG-UI event rendering with type-specific icons
+- **Details** — input/output JSON
+
+**Settings**: Secrets CRUD + Models CRUD + API Keys (admin/client) management.
+
+***
+
+## 8. AUTH
+
+- **Dev mode** (no `--admin-key`): all routes open
+- **Prod mode** (`--admin-key` set): strict enforcement
+  - Admin key → full CRUD access to everything
+  - Client key → scoped to specific `agent_ids` (chat/runs only)
+- Chat/streaming endpoints pass auth via `fetchServerSentEvents()` headers
+- Secrets encrypted at rest (AES-256), decrypted only for tool execution
 
 ***
 
 ## 9. CONFIGURATION
 
-### 9.1 CLI Flags
-```
-# Development mode (all routes unprotected, testing only)
-./agent-runtime serve \
-  --data-dir ./data \
-  --port 8080 \
-  --log-level debug
+```bash
+# Dev mode
+./pocket-agents serve --data-dir ./data --port 4631 --log-level debug
 
-# Production mode (admin key required for dashboard + key generation)
-./agent-runtime serve \
-  --data-dir ./data \
-  --port 8080 \
-  --encryption-key mysecret123 \
-  --admin-key myadminkey123xyz \
-  --log-level info
-```
-
-**Admin Key Behavior**:
-- If `--admin-key` is NOT set: all routes are unprotected (dev mode only)
-- If `--admin-key` IS set: dashboard CRUD + key generation require the admin key
-  - Users must generate client API keys to access agent runs
-  - See Section 4.8 for detailed route protection rules
-
-### 9.2 Environment Variables
-```
-RUNTIME_ENCRYPTION_KEY=required
-OPENAI_API_KEY=default
-ANTHROPIC_API_KEY=optional
-LOG_RETENTION_DAYS=30
-MAX_CONCURRENT_RUNS=5
+# Production
+./pocket-agents serve --data-dir ./data --port 4631 --admin-key mykey123 --log-level info
 ```
 
 ***
 
-## 10. NON-GOALS (v1)
+## 10. NON-GOALS
 
-❌ **NOT building**:
-- Local script execution (Bun.spawn sandboxing complexity)
-- Visual agent builder
+- Visual agent builder or workflow DSL
 - Multi-node clustering
-- External DB integrations
-- Full MCP server (HTTP tools only)
-- Complex RBAC (v1 has admin/client key split, not per-resource permissions)
-- Workflow DSL
-
-
-**v1 Focus**: "Run 1-10 serious agents reliably with memory/tools/logging + testability + human oversight"
+- External database integrations
+- Complex RBAC (admin/client split is sufficient)
+- Local script execution (HTTP tools only)
+- Reimplementing anything TanStack AI already provides
 
 ***
 
 ## 11. SUCCESS METRICS
 
-Success metrics and near-term goals are tracked in
-[IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md).
+**Technical**: Single binary < 100MB. Startup < 2s. 1000 runs/day. Vector search < 100ms on 10k items.
+
+**User**: Developer connects `useChat()` to PocketAgents in 5 minutes. Backend engineer deletes custom agent infrastructure.

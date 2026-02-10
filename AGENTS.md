@@ -1,4 +1,4 @@
-# agents.md — Autonomous Agent Execution Contract (v2)
+# agents.md — Autonomous Agent Execution Contract (v3)
 
 This document defines **mandatory rules** for any automated agent (LLM, code generator, bot) operating in this repository.
 
@@ -6,26 +6,28 @@ This document defines **mandatory rules** for any automated agent (LLM, code gen
 
 ***
 
-## 0. SOURCE OF TRUTH: PRD.md + IMPLEMENTATION_PLAN.md (MANDATORY)
+## 0. SOURCE OF TRUTH HIERARCHY
+
+```
+DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > TRANSFORMATION_PLAN.md > agents.md > existing code > your assumptions
+```
 
 **Before writing, modifying, or suggesting ANY code:**
 
-1. **Read `PRD.md`** — Authoritative product specification
-2. **Read `IMPLEMENTATION_PLAN.md`** — Authoritative technical roadmap
-3. **Cross-reference both** — PRD defines WHAT, Implementation Plan defines HOW
-
-**Hierarchy of truth:**
-```
-PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing code > your assumptions
-```
+1. **Read `DESIGN_GUIDELINES.md`** — Architecture rules + TanStack AI contract
+2. **Read `PRD.md`** — Product specification
+3. **Read `IMPLEMENTATION_PLAN.md`** — Technical roadmap + current status
+4. **Read `TRANSFORMATION_PLAN.md`** — Migration plan (current → target)
+5. **Cross-reference the TanStack AI docs in `ai-docs/`** — Authoritative API reference
 
 **Rules:**
-- Do **NOT** invent features outside PRD scope
-- Do **NOT** suggest alternative architectures from Implementation Plan
-- Do **NOT** propose timelines contradicting milestone structure
-- Cite specific PRD/Implementation Plan sections when referencing requirements
+- Do **NOT** reimplement functionality that TanStack AI provides (see Section 2)
+- Do **NOT** invent custom streaming protocols (use AG-UI via `toServerSentEventsResponse()`)
+- Do **NOT** create custom message types (use TanStack AI `ModelMessage` and `UIMessage`)
+- Do **NOT** build custom LLM↔tool loops (use `chat()` with `agentLoopStrategy`)
+- Cite specific doc sections when referencing requirements
 
-**If conflict exists:** Quote the exact PRD/Implementation Plan text and stop.
+**If conflict exists:** Quote the exact text and stop.
 
 ***
 
@@ -35,278 +37,280 @@ PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing code > your assumptions
 
 ### Mandatory Rules
 ```
-✅ Use: Bun.serve(), bun:sqlite, Bun.file(), Bun.spawn()
-❌ Never: Node fs, child_process, Express, Fastify
+✅ Use: Bun.serve(), Bun.file(), Bun.spawn()
+✅ Use: @libsql/client (local file mode, async API)
+❌ Never: Node fs, child_process, Express, Fastify, bun:sqlite
 ✅ Default: bun --watch engine/index.ts serve
 ❌ Never: npm start, nodemon, ts-node
 ```
 
-**Platform targets (from PRD):**
-- Linux x64 (primary)
-- macOS x64/arm64  
-- Windows x64 (stretch)
+***
+
+## 2. TANSTACK AI CONTRACT (Critical)
+
+PocketAgents is **infrastructure for TanStack AI**, not a competing framework.
+
+### What TanStack AI Owns (NEVER Reimplement)
+```
+chat()                          — Agentic loop (LLM ↔ tool execution ↔ streaming)
+agentLoopStrategy               — maxIterations(N), controls the tool calling loop
+toolDefinition().server()       — Server tool definitions with JSON Schema
+toServerSentEventsResponse()    — SSE response from AsyncIterable<AGUIEvent>
+useChat()                       — React hook: message state, streaming, tool approval
+fetchServerSentEvents()         — SSE connection adapter (with auth headers)
+addToolApprovalResponse()       — Client-side tool approval/denial
+UIMessage.parts                 — Typed message parts (text, thinking, tool-call)
+ToolCallPart.state              — Tool call lifecycle states
+ModelMessage                    — Server-side message format
+AG-UI event types               — RUN_STARTED, TEXT_MESSAGE_*, TOOL_CALL_*, etc.
+```
+
+### What PocketAgents Owns
+```
+resolveAgent()                  — DB lookup: agent → model → secret → tools → RAG
+Tool HTTP proxy                 — executeHttpTool() with secrets injection
+Tool internal handlers          — search_memory, list_tools, list_collections
+RAG pipeline                    — chunk → embed → store → search → inject
+Event logging                   — Store raw AG-UI events to events table
+Auth middleware                 — Admin/client key validation
+CRUD API routes                 — agents, models, secrets, tools, collections
+Admin console                   — React SPA using useChat() + TanStack Query
+Single binary                   — bun build --compile
+```
+
+### The Chat Pipeline (Entire Server-Side Streaming)
+```ts
+const resolved = await resolveAgent(agentId);     // 1. Resolve from DB
+const stream = chat({ adapter, messages, tools }); // 2. TanStack AI does everything
+return toServerSentEventsResponse(stream);          // 3. Return SSE
+```
+
+Any code that reimplements what `chat()` already does is **wrong**.
 
 ***
 
-## 2. LANGUAGE: TypeScript Everywhere (Strict)
+## 3. LANGUAGE: TypeScript Everywhere (Strict)
 
 **All code must be TypeScript.** `.js` files are prohibited.
 
 ### Type Requirements
 ```
 ✅ Explicit types for public APIs
-✅ Interfaces for module boundaries  
-✅ No `any` unless documented exception in PRD
-✅ Generics only when PRD/Implementation Plan requires
+✅ Use TanStack AI types: ModelMessage, UIMessage, AGUIEvent, ToolCallPart
+✅ Interfaces for module boundaries
+✅ No `any` unless documented exception (TanStack AI adapter casts)
+❌ Custom ChatMessage / ChatResponse types (use TanStack AI's)
 ❌ Implicit `any` → wrong
-❌ `unknown` → prefer explicit union
 ```
 
-### File Structure (from IMPLEMENTATION_PLAN.md Milestone 1)
+### File Structure
 ```
 engine/
 ├── index.ts              # Single entrypoint (bun build --compile target)
-├── server/               # Elysia app + routes
-├── db/                   # SQLite + migrations
-├── runtime/              # Agent execution engine
-├── models/               # DB schemas + types
-└── migrations/           # .sql files
-```
-
-***
-
-## 3. BUN-NATIVE APIs FIRST (Mandatory Priority Order)
-
-```
-1. Bun-native APIs (bun:sqlite, Bun.serve, Bun.file)
-2. Web standards (fetch, Request/Response, URL)
-3. PRD-approved libraries (Elysia, TanStack AI/Query)
-4. Custom implementation (simple helpers)
-5. Third-party (prohibited unless PRD/Implementation Plan)
-```
-
-### Database (PRD Section 3)
-```
-✅ bun:sqlite + sqlite-vec (single runtime.db)
-❌ Drizzle, Prisma, external ORMs
-✅ Migrations as raw .sql files
-```
-
-### HTTP Server (PRD Section 2)
-```
-✅ Elysia (type-safe routes + Eden client)
-❌ Express, Fastify, Hono
-✅ Static Svelte/React bundle served by Elysia
-```
-
-***
-
-## 4. DEPENDENCY POLICY: PRD-Approved Only
-
-**No new dependencies without PRD/Implementation Plan approval.**
-
-### Approved (from PRD):
-```
-bun:sqlite, sqlite-vec, Elysia, TanStack AI/Query/Router (internal)
-React + shadcn/ui (console only)
-zod (tool schemas only)
-```
-
-### Prohibited:
-```
-ORMS (Drizzle, Prisma), testing frameworks (Vitest), CSS frameworks (Chakra), 
-state managers (Zustand, Jotai), date libs (date-fns), HTTP clients (axios)
-```
-
-**Before suggesting dependency:**
-```
-1. Cite PRD section justifying it
-2. Show Bun-native alternative doesn't exist
-3. Prove <50 LOC custom implementation is worse
-```
-
-***
-
-## 5. MODULE ARCHITECTURE (Implementation Plan Section 8)
-
-**Every module = 1 responsibility.** No god files.
-
-### Required Module Structure
-```
-engine/
-├── index.ts                 # CLI parsing → server startup
-├── config.ts               # CLI flags → runtime config
-├── db/
-│   ├── index.ts           # Database instance + connection
-│   ├── schema.ts          # Table definitions + types
-│   └── migrations.ts      # SQL migration runner
+├── agent-engine.ts       # resolveAdapter() — provider adapter factory
+├── config.ts             # CLI flags → runtime config
+├── api/                  # Service modules (CRUD + business logic)
+│   ├── agents.ts
+│   ├── chat.ts           # handleChat() — resolveAgent + chat() + toSSE
+│   ├── collections.ts
+│   ├── keys.ts
+│   ├── models.ts
+│   ├── runs.ts           # handleRun() — logAndForward() async generator
+│   ├── secrets.ts
+│   └── tools.ts
 ├── server/
-│   ├── app.ts             # Elysia app constructor
-│   └── routes/            # PRD-defined API endpoints
+│   ├── routes.ts         # Bun.serve route handlers
+│   ├── auth.ts           # Auth middleware
+│   └── helpers.ts        # Response helpers
 ├── runtime/
-│   ├── agent.ts           # TanStack AI agent execution
-│   ├── tools.ts           # Tool resolution + execution
-│   └── llm.ts             # Model/provider adapters
-└── ui/                    # Static asset serving
-```
-
-### Module Rules
-```
-✅ Exports: 3-7 typed functions/interfaces max
-✅ Size: <400 LOC per file
-✅ Single responsibility testable in isolation
-❌ Circular dependencies
-❌ "utils.ts" catch-all files
+│   ├── resolve.ts        # resolveAgent() — shared resolution pipeline
+│   ├── tools.ts          # rowToServerTool() — DB → toolDefinition().server()
+│   ├── rag.ts            # buildRagContext() — passive RAG injection
+│   ├── embeddings.ts     # Embedding client
+│   └── ingestion.ts      # Document chunking pipeline
+├── db/
+│   └── index.ts          # libsql connection + migrations
+├── shared/
+│   └── types.ts          # DB row types (AgentRow, ModelRow, ToolRow, etc.)
+└── utils/
+    ├── logger.ts
+    ├── crypto.ts
+    ├── secrets.ts
+    └── validation.ts     # JSON Schema validation for tool args
 ```
 
 ***
 
-## 6. PUBLIC API SURFACE (PRD Section 4)
+## 4. DEPENDENCY POLICY: Approved Only
 
-**External APIs frozen until PRD update.** No evolution without PRD change.
-
+### Approved
 ```
-Core endpoints (v1):
-POST /api/agents → {agentId}
-POST /api/agents/:id/runs → {runId, output}
-GET /api/runs/:id → timeline
-POST /api/tools → {toolId}
-POST /api/agents/:id/tools → attach
+@tanstack/ai, @tanstack/ai-react, @tanstack/ai-*    (AI runtime + UI)
+@tanstack/react-query, @tanstack/react-router         (UI data + routing)
+@libsql/client                                         (database)
+React + radix-ui + shadcn/ui + tailwind                (console UI)
 ```
 
-**Console routes:**
+### Prohibited
 ```
-/agents, /agents/:id, /runs, /runs/:id, /tools, /collections
+ORMs (Drizzle, Prisma), test frameworks (Vitest), CSS frameworks (Chakra),
+state managers (Zustand, Jotai), HTTP clients (axios), bun:sqlite
 ```
-
-**No authentication, streaming, pagination in v1** (PRD Section 10).
 
 ***
 
-## 7. EXECUTABLE REQUIREMENTS (PRD Section 1.4)
+## 5. AG-UI PROTOCOL (Streaming Contract)
+
+All chat/run endpoints MUST return AG-UI SSE via `toServerSentEventsResponse()`.
+
+### Event Types (from TanStack AI docs)
+```
+RUN_STARTED             — Run begins (runId, timestamp)
+TEXT_MESSAGE_START       — Assistant message begins (messageId, role)
+TEXT_MESSAGE_CONTENT     — Token chunk (messageId, delta, content)
+TEXT_MESSAGE_END         — Message complete (messageId)
+TOOL_CALL_START          — Tool invocation begins (toolCallId, toolName)
+TOOL_CALL_ARGS           — Arguments streaming (toolCallId, delta, args)
+TOOL_CALL_END            — Tool result (toolCallId, result)
+STEP_STARTED             — Thinking begins (stepId)
+STEP_FINISHED            — Thinking content (stepId, content)
+RUN_FINISHED             — Complete (finishReason, usage)
+RUN_ERROR                — Failed (error)
+```
+
+### SSE Wire Format
+```
+data: {JSON_ENCODED_AGUI_EVENT}\n\n
+...
+data: [DONE]\n\n
+```
+
+### Endpoint Contract
+```
+POST /api/agents/:id/chat  → Content-Type: text/event-stream (ephemeral)
+POST /api/agents/:id/runs  → Content-Type: text/event-stream (durable + logged)
+GET  /api/runs/:id/replay  → Content-Type: text/event-stream (replay from DB)
+```
+
+***
+
+## 6. MONITORING: Events = Raw AG-UI
+
+The `events` table stores serialized AG-UI events. No translation layer.
+
+```sql
+events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+  type TEXT NOT NULL,           -- AG-UI event type string
+  payload_json TEXT NOT NULL,   -- Full AGUIEvent JSON
+  created_at INTEGER NOT NULL   -- event.timestamp
+);
+```
+
+Metrics are derived from event queries:
+```
+Tool success rate    → COUNT TOOL_CALL_END where result IS NOT NULL
+Token usage          → SUM from RUN_FINISHED.usage
+Agent success rate   → COUNT RUN_FINISHED / (COUNT RUN_FINISHED + COUNT RUN_ERROR)
+```
+
+***
+
+## 7. UI CONTRACT
+
+### Chat = useChat() from @tanstack/ai-react
+```tsx
+const { messages, sendMessage, addToolApprovalResponse, isLoading } = useChat({
+  connection: fetchServerSentEvents(`/api/agents/${agentId}/chat`),
+});
+```
+
+### Messages = UIMessage.parts
+```tsx
+message.parts.map(part => {
+  if (part.type === "text") → <Markdown>{part.content}</Markdown>
+  if (part.type === "thinking") → <ThinkingBlock>{part.content}</ThinkingBlock>
+  if (part.type === "tool-call") → <ToolCallCard part={part} />
+})
+```
+
+### CRUD = TanStack Query hooks (unchanged)
+```tsx
+useQuery({ queryKey: ["agents"], queryFn: fetchAgents })
+```
+
+### NEVER do:
+```
+❌ useState for chat messages (useChat manages state)
+❌ Manual fetch to chat endpoints (fetchServerSentEvents handles SSE)
+❌ Custom streaming parsers (useChat parses AG-UI events)
+❌ Custom tool call state tracking (ToolCallPart.state is authoritative)
+```
+
+***
+
+## 8. TOOL EXECUTION CONTRACT
+
+### Bridge: DB → TanStack AI Server Tool
+```ts
+toolDefinition({
+  name: row.name,
+  description: row.description,
+  inputSchema: JSON.parse(row.parameters_json),
+  needsApproval: row.requires_approval === 1,
+}).server(async (args) => executeHttpTool(row, args))
+```
+
+### Schema Validation Before HTTP Execution
+```ts
+const error = validateToolArgs(args, schema);
+if (error) return { error: `Schema validation failed: ${error}` };
+// Only THEN call external URL
+```
+
+### HITL Approval
+- **Streaming**: TanStack AI native (`addToolApprovalResponse()`)
+- **Async runs**: Server-side (`POST /api/runs/:id/approve`)
+
+***
+
+## 9. EXECUTABLE REQUIREMENTS
 
 ```
-✅ Single file: bun build --compile engine/index.ts → agent-runtime
+✅ Single file: bun build --compile engine/index.ts → pocket-agents
 ✅ Startup: <2s cold start
-✅ Size: <100MB (50MB target)
+✅ Size: <100MB
 ✅ Data: --data-dir → runtime.db + ./data/files/
-✅ Ports: --port 8080 (default)
-```
-
-**Dev vs Prod separation:**
-```
-Dev: bun --watch engine/index.ts serve
-Prod: ./agent-runtime serve --data-dir ./data
+✅ Ports: --port 4631 (default)
 ```
 
 ***
 
-## 8. LOGGING & EVENTS (PRD Section 7)
+## 10. DEVELOPER WORKFLOW
 
-**Primary:** `events` table (append-only timeline)
 ```
-events: run_id, type, level, payload_json, created_at
+Dev:    bun run dev          # bun --watch engine/index.ts serve
+Check:  bun run check        # biome check --write
+Format: bun run format       # biome format --write
+Types:  bun run typecheck    # tsc --noEmit
+Build:  bun run build        # bun build --compile → pocket-agents
+Start:  bun run start        # production mode
 ```
-
-**Secondary:** JSONL files (`./data/logs/app.jsonl`)
-```
-Server startup, migration runs, unhandled errors
-```
-
-**No external logging services** (PRD constraint).
 
 ***
 
-## 9. MILESTONE ALIGNMENT (Implementation Plan Section 8)
-
-**Code must target specific milestones.** No v4 features in v1.
+## 11. STYLE GUIDE
 
 ```
-Milestone 1 COMPLETE → engine/index.ts + basic server + models/secrets tables
-Milestone 2 IN PROGRESS → agents + memory + sqlite-vec
-Milestone 3 → tools + ingestion
-Milestone 4 → UI polish
-```
-
-**Tag commits:** `milestone-1`, `milestone-2`, etc.
-
-***
-
-## 10. DEVELOPER WORKFLOW (PRD Section 12)
-
-```
-Check: bun run check          # biome + tsc
-Format: bun run format        # biome format
-Dev: bun run dev              # bun --watch engine/index.ts serve  
-Build: bun run build          # bun build --compile → agent-runtime
-Start: bun run start          # production mode
-```
-
-**CI must run:** `bun run check`
-
-***
-
-## 11. TESTING PHILOSOPHY
-
-**Unit tests:** `bun:test` for pure functions only
-**Integration tests:** Manual via console + curl
-**E2E tests:** Manual agent runs + file ingestion
-
-**No test frameworks** beyond `bun:test` (dependency policy).
-
-***
-
-## 12. STYLE GUIDE: Boring, Predictable, Readable
-
-```
-✅ 2-space indent
-✅ 100 char line limit  
-✅ Semicolons always
-✅ Explicit returns
-✅ Named functions over arrows (public APIs)
+✅ 2-space indent, semicolons, explicit returns
+✅ Named functions for public APIs
 ✅ Comments explain WHY, not WHAT
 ✅ JSDoc for public module exports
-```
-
-**Example module header:**
-```ts
-/**
- * Agent execution engine - handles LLM tool calling loop
- * Maps PRD agent/tools → TanStack AI chat() execution
- * Logs all steps to events table (PRD Section 7)
- * 
- * @module runtime/agent
- */
-```
-
-***
-
-## 13. LLM-SPECIFIC CONSTRAINTS
-
-```
-1. Cite PRD/Implementation Plan sections when referencing requirements
-2. Quote exact text when there's ambiguity
-3. Never suggest features contradicting non-goals (PRD Section 10)
-4. Current milestone context only (no v4 features)
-5. Bun-native APIs first, always
-6. TypeScript-first mental model
-```
-
-***
-
-## 14. QUICK REFERENCE CHECKLIST
-
-Before submitting code:
-```
-☐ PRD.md read + requirements mapped
-☐ Implementation Plan milestone targeted  
-☐ Bun-native APIs used
-☐ TypeScript explicit + typed exports
-☐ Module <400 LOC, single responsibility
-☐ No new dependencies
-☐ Logging to events table + JSONL
-☐ Single executable still works
-☐ `bun run check` passes
+✅ Max 400 LOC per file
+✅ Single responsibility per module
+❌ "utils.ts" catch-all files
+❌ God files (routes.ts is the exception — route mappings are inherently flat)
 ```
 
 ***
@@ -314,28 +318,13 @@ Before submitting code:
 ## SUMMARY (For LLMs)
 
 ```
-1. PRD.md + IMPLEMENTATION_PLAN.md = absolute authority
-2. Bun + TypeScript + Elysia + single executable = sacred
-3. Modular architecture, no god files
-4. Milestone-driven development (no v4 in v1)
-5. Boring, predictable, readable code
-6. Cite sources, quote conflicts, stay in scope
+1. DESIGN_GUIDELINES.md = architecture authority
+2. TanStack AI chat() + toServerSentEventsResponse() = streaming contract
+3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
+4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
+5. Events table = raw AG-UI events (no translation)
+6. UI chat = useChat() from @tanstack/ai-react
+7. Single binary, Bun-only, TypeScript strict
 ```
 
-**Wrong output violates PRD and blocks forward progress.**
-
-***
-
-**Updated `package.json` scripts must match exactly:**
-```json
-{
-  "scripts": {
-    "check": "biome check . && bun run typecheck",
-    "format": "biome format --write .", 
-    "typecheck": "tsc --noEmit",
-    "dev": "bun --watch engine/index.ts serve",
-    "start": "NODE_ENV=production bun engine/index.ts serve",
-    "build": "bun build --compile engine/index.ts -o agent-runtime"
-  }
-}
-```
+**Wrong output reimplements what TanStack AI already provides.**
