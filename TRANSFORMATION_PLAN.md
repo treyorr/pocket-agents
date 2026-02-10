@@ -581,47 +581,42 @@ CREATE INDEX idx_conversations_agent ON conversations(agent_id, updated_at DESC)
 
 ## 6. Three-Phase Migration
 
-### Phase 1: Streaming Server + Simplified Executor
+### Phase 1: Streaming Server + Simplified Executor ✅ COMPLETE
 
 **Goal**: `/api/agents/:id/chat` returns AG-UI SSE. The executor becomes a stream interceptor.
 
-| File | Action |
-|---|---|
-| `engine/api/chat.ts` | Rewrite: `chat({ stream: true })` → `toServerSentEventsResponse()` |
-| `engine/runtime/resolve.ts` | Create: shared `resolveAgent()` pipeline |
-| `engine/agent-engine.ts` | Simplify: keep `resolveAdapter()`, delete `runAgentChat()` wrapper |
-| `engine/runtime/executor.ts` | Replace 600 LOC with `logAndForward()` async generator (~60 LOC) |
-| `engine/runtime/tools.ts` | Delete `ToolCallTracker`. Keep `rowToServerTool()`, `buildAgentTools()` |
-| `engine/shared/types.ts` | Delete `ChatResponse`, `ChatMessage`. Import from `@tanstack/ai` |
-| `engine/server/routes.ts` | Update chat + runs route handlers |
-| `engine/api/rag.ts` | Create: `buildRagContext()` — passive RAG injection |
-| `package.json` | Add `@tanstack/ai-react` |
+| File | Action | Status |
+|---|---|---|
+| `engine/api/chat.ts` | Rewrite: `chat({ stream: true })` → `toServerSentEventsResponse()` | ✅ |
+| `engine/runtime/resolve.ts` | Create: shared `resolveAgent()` pipeline | ✅ |
+| `engine/agent-engine.ts` | Simplify: keep `resolveAdapter()`, delete `runAgentChat()` wrapper | ✅ |
+| `engine/runtime/executor.ts` | Replace 600 LOC with `logAndForward()` async generator (~90 LOC) | ✅ |
+| `engine/runtime/tools.ts` | Delete `ToolCallTracker`. Keep `rowToServerTool()`, `buildAgentTools()` | ✅ |
+| `engine/shared/types.ts` | Delete `ChatResponse`, `ChatMessage`. Import from `@tanstack/ai` | ✅ |
+| `engine/server/routes.ts` | Update chat + runs route handlers + replay endpoint | ✅ |
+| `engine/runtime/rag.ts` | Create: `buildRagContext()` — passive RAG injection | ✅ |
+| `package.json` | Add `@tanstack/ai-react` | ✅ |
 
-**Validation**: `curl -N -X POST /api/agents/:id/chat` → see SSE events stream.
-
-### Phase 2: Console Chat → useChat()
+### Phase 2: Console Chat → useChat() ✅ COMPLETE
 
 **Goal**: Admin console uses `@tanstack/ai-react` for chat. Streaming tokens, tool call cards, approval inline.
 
-| File | Action |
-|---|---|
-| `ui/components/chat/chat-panel.tsx` | Create: `useChat()` + `fetchServerSentEvents()` wrapper |
-| `ui/components/chat/message-parts.tsx` | Create: Renders `UIMessage.parts` (text, thinking, tool-call) |
-| `ui/components/chat/tool-call-card.tsx` | Create: Tool call states (executing, approval-requested, output-available) |
-| `ui/pages/agent-detail.tsx` | Refactor: replace ~200 LOC hand-rolled chat with `<ChatPanel>` |
+| File | Action | Status |
+|---|---|---|
+| `ui/components/chat/chat-panel.tsx` | Created: `useChat()` + `fetchServerSentEvents()` wrapper (213 LOC) | ✅ |
+| `ui/components/chat/message-parts.tsx` | Created: Renders `UIMessage.parts` (text, thinking, tool-call) (157 LOC) | ✅ |
+| `ui/components/chat/tool-call-card.tsx` | Created: Tool call states with approve/deny inline (220 LOC) | ✅ |
+| `ui/pages/agent-detail.tsx` | Refactored: Chat tab uses `<ChatPanel agentId={agentId} />` | ✅ |
 
-**Validation**: Open agent detail → Chat tab → send message → see streaming tokens + tool calls.
+### Phase 3: Monitoring + Polish ← NEXT
 
-### Phase 3: Monitoring + Polish
-
-**Goal**: Monitoring page renders AG-UI events. Run replay via stored events.
+**Goal**: Monitoring page renders AG-UI events. Run replay via stored events. Chat playground migrated.
 
 | File | Action |
 |---|---|
 | `ui/pages/monitoring.tsx` | Refactor: render AG-UI event types with type-appropriate UI |
-| `engine/server/routes.ts` | Add `GET /api/runs/:id/replay` → SSE from stored events |
-| `engine/db/index.ts` | Migration: `conversations` table, events table simplification |
-| Docs (PRD, AGENTS, README) | Update to reflect TanStack AI runtime identity |
+| `ui/pages/chat.tsx` | Refactor: replace hand-rolled chat with `<ChatPanel>` component |
+| Docs (PRD, AGENTS, README) | Update to reflect completed transformation |
 
 ---
 

@@ -41,16 +41,22 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] RAG auto-attachment (search_memory auto-attach when collection linked)
 - [x] Architectural review (type safety, DRY, validation, error handling)
 
-### Completed: TanStack AI Transformation — Phase 1
+### Completed: TanStack AI Transformation — Phase 1 + Phase 2
 
 The codebase has been realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI". See `TRANSFORMATION_PLAN.md` for the full analysis.
 
-**What changed**:
+**Phase 1 — Streaming Server + Simplified Executor**:
 - Chat endpoints: JSON response → AG-UI SSE via `toServerSentEventsResponse()`
 - Executor: 600 LOC custom LLM↔tool loop → ~90 LOC `logAndForward()` async generator
 - Events: custom types → raw AG-UI events stored directly
 - Types: custom `ChatMessage`/`ChatResponse` deleted → TanStack AI types used directly
 - Deleted: `ToolCallTracker`, custom agentic loop, `runAgentChat()` wrapper
+
+**Phase 2 — Console Chat → useChat()**:
+- Created `ui/components/chat/chat-panel.tsx` — `useChat()` streaming wrapper (213 LOC)
+- Created `ui/components/chat/message-parts.tsx` — typed `UIMessage.parts` renderer (157 LOC)
+- Created `ui/components/chat/tool-call-card.tsx` — state-aware tool visualization (220 LOC)
+- Refactored `ui/pages/agent-detail.tsx` — Chat tab now uses `<ChatPanel>`
 
 **What stayed unchanged**:
 - All CRUD APIs and their handlers
@@ -138,46 +144,46 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
 
 ---
 
-## Transformation Phase 2 — Console Chat → useChat() ← NEXT
+## Transformation Phase 2 — Console Chat → useChat() ✅ COMPLETE
 
 **Goal**: Admin console uses `@tanstack/ai-react` for chat. Streaming tokens, tool call cards, inline approval.
 
 ### Tasks
 
-- [ ] **Create `ui/components/chat/chat-panel.tsx`**
+- [x] **Created `ui/components/chat/chat-panel.tsx`** (213 LOC)
   - `useChat()` + `fetchServerSentEvents()` wrapper
   - Props: `agentId`
-  - Returns message list + input + loading state
+  - Message list with auto-scroll + input + loading/thinking state
+  - Handles `addToolApprovalResponse()` for inline HITL
 
-- [ ] **Create `ui/components/chat/message-parts.tsx`**
+- [x] **Created `ui/components/chat/message-parts.tsx`** (157 LOC)
   - Renders `UIMessage.parts` array
-  - TextPart → Markdown rendering
-  - ThinkingPart → collapsible "Thinking..." indicator
-  - ToolCallPart → state-aware card (executing, approval-requested, output-available, etc.)
+  - TextPart → inline markdown (bold, italic, code blocks, lists)
+  - ThinkingPart → collapsible Brain icon with content
+  - ToolCallPart → delegates to ToolCallCard
 
-- [ ] **Create `ui/components/chat/tool-call-card.tsx`**
+- [x] **Created `ui/components/chat/tool-call-card.tsx`** (220 LOC)
   - Renders tool call with name, arguments, state badge
   - `approval-requested` state → approve/deny buttons (calls `addToolApprovalResponse`)
   - `executing` state → spinner
-  - `output-available` → result display
-  - `output-error` → error display
+  - `output-available` → collapsible result display
+  - `output-error` → error display with AlertCircle
 
-- [ ] **Refactor `ui/pages/agent-detail.tsx`**
-  - Replace hand-rolled chat (~200 LOC) with `<ChatPanel agentId={agentId} />`
-  - Delete manual useState, fetch, renderMarkdown
-  - Keep Overview tab and Tools tab (unchanged)
+- [x] **Refactored `ui/pages/agent-detail.tsx`**
+  - Chat tab uses `<ChatPanel agentId={agentId} />`
+  - Deleted manual useState, fetch, renderMarkdown
+  - Overview tab and Tools tab unchanged
 
 ### Validation
-- Open agent detail → Chat tab → send message
-- See streaming tokens appear word-by-word
-- Trigger a tool call → see inline tool card with state transitions
-- Test tool with `requires_approval` → see approve/deny buttons inline
+- Open agent detail → Chat tab → send message → streaming tokens appear
+- Tool calls render inline with state transitions
+- `requires_approval` tools show approve/deny buttons inline
 
 ---
 
-## Transformation Phase 3 — Monitoring + Polish
+## Transformation Phase 3 — Monitoring + Polish ← NEXT
 
-**Goal**: Monitoring page renders AG-UI events natively. Run replay works. Docs updated.
+**Goal**: Monitoring page renders AG-UI events natively. Run replay works. Chat playground uses ChatPanel. Docs updated.
 
 ### Tasks
 
@@ -190,6 +196,11 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
   - Backend endpoint already exists: `GET /api/runs/:id/replay` (completed in Phase 1)
   - Monitoring page "Replay" button on completed runs
   - Uses `useChat()` with custom `stream()` adapter for replay
+
+- [ ] **Refactor `ui/pages/chat.tsx`** (Chat Playground)
+  - Replace hand-rolled chat code with `<ChatPanel>` component (from Phase 2)
+  - Keep agent selector dropdown
+  - Remove duplicate message state management and streaming logic
 
 - [ ] **Update docs**
   - README.md quick-start with `useChat()` + PocketAgents example
