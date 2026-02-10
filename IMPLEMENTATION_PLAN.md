@@ -41,19 +41,18 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] RAG auto-attachment (search_memory auto-attach when collection linked)
 - [x] Architectural review (type safety, DRY, validation, error handling)
 
-### In Progress: TanStack AI Transformation
+### Completed: TanStack AI Transformation — Phase 1
 
-The codebase is being realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI". See `TRANSFORMATION_PLAN.md` for the full analysis.
+The codebase has been realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI". See `TRANSFORMATION_PLAN.md` for the full analysis.
 
-**What's changing**:
+**What changed**:
 - Chat endpoints: JSON response → AG-UI SSE via `toServerSentEventsResponse()`
-- Executor: 600 LOC custom LLM↔tool loop → ~60 LOC `logAndForward()` async generator
-- UI chat: hand-rolled useState+fetch → `useChat()` from `@tanstack/ai-react`
+- Executor: 600 LOC custom LLM↔tool loop → ~90 LOC `logAndForward()` async generator
 - Events: custom types → raw AG-UI events stored directly
-- Types: custom `ChatMessage`/`ChatResponse` → TanStack AI `ModelMessage`/`UIMessage`
-- Deleted: `ToolCallTracker`, custom agentic loop, manual message state
+- Types: custom `ChatMessage`/`ChatResponse` deleted → TanStack AI types used directly
+- Deleted: `ToolCallTracker`, custom agentic loop, `runAgentChat()` wrapper
 
-**What stays unchanged**:
+**What stayed unchanged**:
 - All CRUD APIs and their handlers
 - Tool bridge (`rowToServerTool`, `executeHttpTool`, `executeInternalTool`)
 - RAG pipeline (chunking, embeddings, vector search)
@@ -64,66 +63,63 @@ The codebase is being realigned from "custom agent runtime" to "infrastructure r
 
 ---
 
-## Transformation Phase 1 — Streaming Server ← NEXT
+## Transformation Phase 1 — Streaming Server ✅ COMPLETE
 
 **Goal**: `/api/agents/:id/chat` returns AG-UI SSE. Any `useChat()` client can connect.
 
 ### Tasks
 
-- [ ] **Create `engine/runtime/resolve.ts`** — shared `resolveAgent()` function
-  - Extracts agent resolution logic from `chat.ts` and `executor.ts` into one place
-  - Returns `{ adapter, systemPrompts, tools, ragContext, agentConfig }`
-  - Both chat and run endpoints will call this
+- [x] **Created `engine/runtime/resolve.ts`** — shared `resolveAgent()` function
+  - Central pipeline: agent → model → secret → adapter → tools → RAG → config
+  - Returns `{ adapter, systemPrompts, tools, agentConfig, modelOptions }`
+  - Both chat and run endpoints call this
 
-- [ ] **Create `engine/runtime/rag.ts`** — `buildRagContext()` function
-  - Passive RAG: embed user query → search collection → return top-k as context string
+- [x] **Created `engine/runtime/rag.ts`** — `buildRagContext()` function
+  - Passive RAG: embed user query → search collection → return top-5 as context string
   - Called by `resolveAgent()` when `knowledge_collection_id` is set
-  - Returns a system prompt string with relevant chunks
+  - Graceful degradation (logs warnings, returns null on failure)
 
-- [ ] **Simplify `engine/agent-engine.ts`**
-  - Keep `resolveAdapter()` (provider adapter factory)
-  - Delete `runAgentChat()` wrapper — we'll call `chat()` directly
-  - Delete `ChatResponse` return type
+- [x] **Simplified `engine/agent-engine.ts`**
+  - Keeps `resolveAdapter()` (provider adapter factory) + `buildModelOptions()`
+  - Deleted `runAgentChat()` wrapper — `chat()` called directly in endpoints
+  - Provider-specific model options (Google, Ollama, OpenAI-compatible)
 
-- [ ] **Rewrite `engine/api/chat.ts`** — streaming endpoint
-  - Call `resolveAgent(id)` to get everything
-  - Call `chat({ adapter, messages, tools, systemPrompts, agentLoopStrategy: maxIterations(N), stream: true })`
-  - Return `toServerSentEventsResponse(stream)`
-  - ~40 LOC total (down from ~180)
+- [x] **Rewrote `engine/api/chat.ts`** — streaming endpoint
+  - ~65 LOC: resolveAgent() → chat() → toServerSentEventsResponse()
+  - Extracts last user message for passive RAG injection
+  - Input validation, error handling with 502 responses
 
-- [ ] **Rewrite `engine/runtime/executor.ts`** — `logAndForward()` async generator
-  - Delete the 600 LOC custom LLM↔tool loop
-  - Replace with ~60 LOC async generator that tees AG-UI events to DB
-  - `logAndForward(stream, runId)`: for each event, batch-insert to events table, yield to client
-  - Handle run status transitions (running → completed/failed)
-  - Keep `fireCallbackIfNeeded()` (unchanged)
+- [x] **Rewrote `engine/runtime/executor.ts`** — `logAndForward()` async generator
+  - ~90 LOC (down from 608): tees AG-UI events to DB while forwarding to client
+  - Batch-flushes events (10 per batch or on significant events)
+  - Run status transitions (running → completed/failed)
+  - Keeps `fireCallbackIfNeeded()` with exponential backoff
 
-- [ ] **Update `engine/api/runs.ts`** — durable run endpoint
-  - Call `resolveAgent(id)`
-  - Call `chat({ stream: true })`
-  - Wrap stream with `logAndForward(stream, runId)`
-  - Return `toServerSentEventsResponse(loggedStream)`
+- [x] **Rewrote `engine/api/runs.ts`** — durable run endpoint
+  - `handleRun()`: resolveAgent() → chat() → logAndForward() → toServerSentEventsResponse()
+  - `replayRun()`: reads events from DB, streams as SSE via async generator
+  - Callback URL support preserved
 
-- [ ] **Delete `ToolCallTracker`** from `engine/runtime/tools.ts`
-  - AG-UI events carry tool call metadata
-  - Keep `buildAgentTools()`, `rowToServerTool()`, `executeHttpTool()`, `executeInternalTool()`
+- [x] **Deleted `ToolCallTracker`** from `engine/runtime/tools.ts`
+  - AG-UI events carry tool call metadata natively
+  - Kept: `buildAgentTools()`, `rowToServerTool()`, `executeHttpTool()`, `executeInternalTool()`
 
-- [ ] **Clean up `engine/shared/types.ts`**
-  - Delete `ChatMessage`, `ChatResponse`, `ChatRequest` types
-  - Import `ModelMessage` from `@tanstack/ai` where needed
-  - Keep DB row types (AgentRow, ModelRow, ToolRow, etc.)
+- [x] **Cleaned up `engine/shared/types.ts`**
+  - Deleted `ChatMessage`, `ChatResponse`, `ChatRequest` types
+  - EventRow uses AG-UI format (no `level` column)
+  - All DB row types preserved
 
-- [ ] **Update `engine/server/routes.ts`**
-  - Wire chat route to new streaming handler
-  - Wire runs route to new streaming handler
-  - Add `GET /api/runs/:id/replay` route
+- [x] **Updated `engine/server/routes.ts`**
+  - Chat route wired to streaming `handleChat()`
+  - Runs route wired to streaming `handleRun()`
+  - Added `GET /api/runs/:id/replay` route → `replayRun()`
 
-- [ ] **Add `@tanstack/ai-react`** to package.json
+- [x] **Added `@tanstack/ai-react`** to package.json
 
-- [ ] **DB migration** — simplify events table
-  - Remove `level` column (AG-UI events don't have severity)
-  - Add `conversations` table
-  - Event type values are now AG-UI strings
+- [x] **DB migration** — events table simplified
+  - `level` column removed (AG-UI events don't have severity)
+  - `conversations` table added
+  - Event type values are AG-UI strings
 
 ### Validation
 ```bash
@@ -142,7 +138,7 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
 
 ---
 
-## Transformation Phase 2 — Console Chat → useChat()
+## Transformation Phase 2 — Console Chat → useChat() ← NEXT
 
 **Goal**: Admin console uses `@tanstack/ai-react` for chat. Streaming tokens, tool call cards, inline approval.
 
@@ -190,8 +186,8 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
   - RUN_STARTED → header, TEXT_MESSAGE → text, TOOL_CALL → cards, STEP → thinking, RUN_FINISHED → completion badge + usage
   - Color coding by event category
 
-- [ ] **Add run replay**
-  - `GET /api/runs/:id/replay` endpoint (reads events from DB, streams as SSE)
+- [ ] **Add run replay UI**
+  - Backend endpoint already exists: `GET /api/runs/:id/replay` (completed in Phase 1)
   - Monitoring page "Replay" button on completed runs
   - Uses `useChat()` with custom `stream()` adapter for replay
 
@@ -199,9 +195,9 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
   - README.md quick-start with `useChat()` + PocketAgents example
   - Verify AGENTS.md, PRD.md, DESIGN_GUIDELINES.md are consistent
 
-- [ ] **DB migration**
-  - Apply events table simplification (if not done in Phase 1)
-  - Apply conversations table creation
+- [x] **DB migration** (completed in Phase 1)
+  - Events table simplified (no `level` column, AG-UI strings)
+  - `conversations` table created
 
 ### Validation
 - Monitoring page shows AG-UI event types with proper icons/badges

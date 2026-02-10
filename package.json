@@ -18,6 +18,7 @@
 		"@tanstack/ai-gemini": "latest",
 		"@tanstack/ai-ollama": "latest",
 		"@tanstack/ai-openai": "latest",
+		"@tanstack/ai-react": "^0.5.2",
 		"@tanstack/react-query": "^5.90.20",
 		"@tanstack/react-router": "^1.159.5",
 		"class-variance-authority": "^0.7.1",

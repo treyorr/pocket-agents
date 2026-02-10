@@ -89,8 +89,7 @@ export const ToolService = {
 					},
 					k: {
 						type: "number",
-						description:
-							"Number of results to return (default: 5)",
+						description: "Number of results to return (default: 5)",
 					},
 				},
 				required: ["query"],

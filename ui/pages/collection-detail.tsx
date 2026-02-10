@@ -76,8 +76,11 @@ export function CollectionDetailView({
 	collectionId,
 	onBack,
 }: CollectionDetailViewProps) {
-	const { collection, loading, refresh: refreshCollection } =
-		useCollection(collectionId);
+	const {
+		collection,
+		loading,
+		refresh: refreshCollection,
+	} = useCollection(collectionId);
 	const {
 		files,
 		items: _items,
@@ -92,8 +95,7 @@ export function CollectionDetailView({
 		loading: searching,
 		error: searchError,
 	} = useCollectionSearch(collectionId);
-	const { remove: deleteCollection, loading: deleting } =
-		useDeleteCollection();
+	const { remove: deleteCollection, loading: deleting } = useDeleteCollection();
 	const navigate = useNavigate();
 
 	const [confirmDelete, setConfirmDelete] = useState(false);
@@ -111,8 +113,7 @@ export function CollectionDetailView({
 	useEffect(() => {
 		const hasActiveIngestion = files.some(
 			(f) =>
-				f.ingestion_status === "pending" ||
-				f.ingestion_status === "processing",
+				f.ingestion_status === "pending" || f.ingestion_status === "processing",
 		);
 		if (!hasActiveIngestion) return;
 
@@ -343,10 +344,7 @@ export function CollectionDetailView({
 							>
 								Cancel
 							</Button>
-							<Button
-								type="submit"
-								disabled={editSaving || !editName.trim()}
-							>
+							<Button type="submit" disabled={editSaving || !editName.trim()}>
 								{editSaving ? "Saving…" : "Save Changes"}
 							</Button>
 						</DialogFooter>
@@ -430,10 +428,11 @@ function DocumentsTab({
 		<div className="flex flex-col gap-4">
 			{/* Drag-and-drop upload zone */}
 			<section
-				className={`relative flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors ${dragOver
+				className={`relative flex flex-col items-center justify-center gap-3 rounded-xl border-2 border-dashed p-8 transition-colors ${
+					dragOver
 						? "border-primary bg-primary/5"
 						: "border-muted-foreground/25 hover:border-muted-foreground/50"
-					}`}
+				}`}
 				aria-label="File upload zone"
 				onDragOver={(e) => {
 					e.preventDefault();
@@ -642,7 +641,11 @@ function SearchTab({
 						{results.length} result{results.length !== 1 && "s"}
 					</h3>
 					{results.map((result, i) => (
-						<SearchResultCard key={result.memory_item_id} result={result} rank={i + 1} />
+						<SearchResultCard
+							key={result.memory_item_id}
+							result={result}
+							rank={i + 1}
+						/>
 					))}
 				</div>
 			)}
@@ -731,8 +734,7 @@ function SearchResultCard({
 						<div className="flex flex-wrap gap-x-4 gap-y-1">
 							{metadataEntries.map(([key, value]) => (
 								<span key={key} className="text-xs text-muted-foreground">
-									<span className="font-medium">{key}:</span>{" "}
-									{String(value)}
+									<span className="font-medium">{key}:</span> {String(value)}
 								</span>
 							))}
 						</div>

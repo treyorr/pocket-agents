@@ -11,6 +11,7 @@
         "@tanstack/ai-gemini": "latest",
         "@tanstack/ai-ollama": "latest",
         "@tanstack/ai-openai": "latest",
+        "@tanstack/ai-react": "^0.5.2",
         "@tanstack/react-query": "^5.90.20",
         "@tanstack/react-router": "^1.159.5",
         "class-variance-authority": "^0.7.1",
@@ -265,11 +266,15 @@
 
     "@tanstack/ai-anthropic": ["@tanstack/ai-anthropic@0.4.2", "", { "dependencies": { "@anthropic-ai/sdk": "^0.71.2" }, "peerDependencies": { "@tanstack/ai": "^0.4.2", "zod": "^4.0.0" } }, "sha512-0VSQW1YQcCMdEfbw8S8lT2BEu/eZpJjShAzNf2ItwYDqhrm/WwkZhkcGTsm9WL3NhwVnD0bUtLTPPLrIeRCBfg=="],
 
+    "@tanstack/ai-client": ["@tanstack/ai-client@0.4.3", "", { "dependencies": { "@tanstack/ai": "0.4.2" } }, "sha512-g00SBBmGYsCYcSP1suLTGQ2rAj41NHdwdXmWoCHBMWLPwAuGjrmPsuqjVdYlrCSS7JwBCsn59MyNRXRBDmHKGw=="],
+
     "@tanstack/ai-gemini": ["@tanstack/ai-gemini@0.4.1", "", { "dependencies": { "@google/genai": "^1.30.0" }, "peerDependencies": { "@tanstack/ai": "^0.4.2" } }, "sha512-31VYG+6ORH+VNAHpYFihhSBO2+31Zj+C4XrEth3kX0re0ONfbGX+eg6JqelhEZxjN9+Eh8zph92Efd36SlOcEw=="],
 
     "@tanstack/ai-ollama": ["@tanstack/ai-ollama@0.4.0", "", { "dependencies": { "ollama": "^0.6.3" }, "peerDependencies": { "@tanstack/ai": "^0.4.0" } }, "sha512-hbdOGNzE7HbUuS15JUrNOUPwHNAFZh+Hh70thXr/APx8rqp+0B00Lk2PUFnVKoqbtFXpUaYL6lFL+f5uoOcTvw=="],
 
     "@tanstack/ai-openai": ["@tanstack/ai-openai@0.4.0", "", { "dependencies": { "openai": "^6.9.1" }, "peerDependencies": { "@tanstack/ai": "^0.4.0", "zod": "^4.0.0" } }, "sha512-2XWaD3WiuizdAnLL4dO+Tz6U+DSdCfZZckheOEAIjFuUdoiC6GJg45OTjKkkSFlp6hRsQmEiIgJFnEoFeAHYkQ=="],
+
+    "@tanstack/ai-react": ["@tanstack/ai-react@0.5.2", "", { "dependencies": { "@tanstack/ai-client": "0.4.3" }, "peerDependencies": { "@tanstack/ai": "^0.4.2", "@types/react": ">=18.0.0", "react": ">=18.0.0" } }, "sha512-R2fpIIBgHKHk6Bp3doDY35zqebTZYWoMeu7dW5qF/yqBMRhx2TIUjuulQ7fNeGpSbEEDHnCCDitWwPBqbHinZQ=="],
 
     "@tanstack/devtools-event-client": ["@tanstack/devtools-event-client@0.4.0", "", {}, "sha512-RPfGuk2bDZgcu9bAJodvO2lnZeHuz4/71HjZ0bGb/SPg8+lyTA+RLSKQvo7fSmPSi8/vcH3aKQ8EM9ywf1olaw=="],
 

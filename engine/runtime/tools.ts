@@ -22,33 +22,6 @@ import { resolveSecretPlaceholders } from "../utils/secrets";
 import { validateToolArgs } from "../utils/validation";
 import { embed } from "./embeddings";
 
-// ── Tool Call Tracker ───────────────────────────────────────
-
-/** A single tracked tool call — captured as a side-channel since TanStack AI
- *  doesn't expose tool call metadata when `stream: false`. */
-export interface TrackedToolCall {
-	toolName: string;
-	args: Record<string, unknown>;
-	result: unknown;
-	durationMs: number;
-}
-
-/**
- * Collects tool call metadata during a chat request.
- * Create one per request and pass it to `buildAgentTools`.
- */
-export class ToolCallTracker {
-	private calls: TrackedToolCall[] = [];
-
-	record(call: TrackedToolCall) {
-		this.calls.push(call);
-	}
-
-	getCalls(): TrackedToolCall[] {
-		return [...this.calls];
-	}
-}
-
 // ── Public API ──────────────────────────────────────────────
 
 /**
@@ -57,18 +30,16 @@ export class ToolCallTracker {
  *
  * @param agentId - The agent whose tools to build
  * @param collectionId - Optional knowledge collection ID to pre-bind to search_memory
- * @param tracker - Optional tracker to capture tool call metadata
  */
 export async function buildAgentTools(
 	agentId: string,
 	collectionId?: string | null,
-	tracker?: ToolCallTracker,
 ) {
 	const rows = await ToolService.listForAgent(agentId);
 	if (rows.length === 0) return [];
 
 	const tools = rows.map((row) =>
-		rowToServerTool(row, collectionId ?? undefined, tracker),
+		rowToServerTool(row, collectionId ?? undefined),
 	);
 	logger.debug("Built agent tools", {
 		agentId,
@@ -86,9 +57,8 @@ export async function buildAgentTools(
  *
  * @param row - The tool row from the database
  * @param collectionId - Optional collection ID to pre-bind for search_memory
- * @param tracker - Optional tool call tracker
  */
-function rowToServerTool(row: ToolRow, collectionId?: string, tracker?: ToolCallTracker) {
+function rowToServerTool(row: ToolRow, collectionId?: string) {
 	const inputSchema: JSONSchema = JSON.parse(row.parameters_json);
 
 	const def = toolDefinition({
@@ -100,33 +70,17 @@ function rowToServerTool(row: ToolRow, collectionId?: string, tracker?: ToolCall
 
 	if (row.type === "http") {
 		return def.server(async (args: unknown) => {
-			const start = Date.now();
-			const result = await executeHttpTool(row, args as Record<string, unknown>);
-			tracker?.record({
-				toolName: row.name,
-				args: args as Record<string, unknown>,
-				result,
-				durationMs: Date.now() - start,
-			});
-			return result;
+			return executeHttpTool(row, args as Record<string, unknown>);
 		});
 	}
 
 	// Internal tool — dispatch to built-in handler
 	return def.server(async (args: unknown) => {
-		const start = Date.now();
-		const result = await executeInternalTool(
+		return executeInternalTool(
 			row,
 			args as Record<string, unknown>,
 			collectionId,
 		);
-		tracker?.record({
-			toolName: row.name,
-			args: args as Record<string, unknown>,
-			result,
-			durationMs: Date.now() - start,
-		});
-		return result;
 	});
 }
 
@@ -340,6 +294,3 @@ async function handleListCollections(): Promise<unknown> {
 		})),
 	};
 }
-
-// ── Helpers ─────────────────────────────────────────────────
-// resolveSecretPlaceholders imported from ../utils/secrets

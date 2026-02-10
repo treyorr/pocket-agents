@@ -1,246 +1,70 @@
 /**
- * Durable Run Executor — drives runs through the LLM↔tool calling loop.
+ * Durable Run Executor — stream interceptor that logs AG-UI events to DB.
  *
- * Loads a run from DB, resolves agent + model + tools, enters the
- * TanStack AI chat loop, logs events at each step, and handles HITL
- * pauses for tools that require approval.
- *
- * State machine: pending → running → (awaiting_approval → running) → completed | failed
- *
- * Uses JSON Schema validation before HTTP tool execution (fail fast).
+ * Replaces the old 608 LOC custom LLM↔tool loop. TanStack AI's chat()
+ * now drives the agentic cycle; this module simply tees each event to
+ * the events table while forwarding it to the client.
  *
  * @module runtime/executor
  */
 
-import { runAgentChat } from "../agent-engine";
-import { AgentService } from "../api/agents";
-import { ModelService } from "../api/models";
-import { EventService, RunService } from "../api/runs";
-import { SecretService } from "../api/secrets";
-import { ToolService } from "../api/tools";
-import type {
-	AgentConfig,
-	ChatMessage,
-	ModelConfig,
-	RunRow,
-	ToolRow,
-} from "../shared/types";
+import type { AGUIEvent } from "@tanstack/ai";
+import { RunService } from "../api/runs";
+import type { RunRow } from "../shared/types";
 import { logger } from "../utils/logger";
-import { validateToolArgs } from "../utils/validation";
-import { buildAgentTools } from "./tools";
 
 // Re-export for backward compatibility
 export { validateToolArgs } from "../utils/validation";
 
-// ── Pending Tool Call Shape ─────────────────────────────────
+/** AG-UI event types that trigger an immediate DB flush. */
+const SIGNIFICANT_EVENTS = new Set([
+	"RUN_STARTED",
+	"RUN_FINISHED",
+	"RUN_ERROR",
+	"TOOL_CALL_END",
+]);
 
-interface PendingToolCall {
-	tool_name: string;
-	tool_id: string;
-	arguments: Record<string, unknown>;
-}
-
-// ── Core Executor ───────────────────────────────────────────
+/** Maximum buffer size before an automatic flush. */
+const BATCH_FLUSH_SIZE = 10;
 
 /**
- * Execute a durable run end-to-end.
- *
- * 1. Load run from DB → resolve agent + model + tools
- * 2. Enter LLM↔tool calling loop using runAgentChat()
- * 3. Log events at each step via EventService
- * 4. Detect requires_approval tools → pause run
- * 5. Update run status at each transition
- * 6. Handle errors gracefully
+ * Async generator that intercepts an AG-UI event stream:
+ * - Buffers events and batch-flushes to the events table
+ * - Yields each event to the caller (for SSE forwarding)
+ * - On stream end: flush remaining, mark run completed, fire callback
+ * - On error: flush remaining, mark run failed, fire callback
  */
-export async function executeRun(runId: string): Promise<void> {
-	const run = await RunService.getById(runId);
-	if (!run) {
-		logger.error("executeRun: run not found", { runId });
-		return;
-	}
-
-	// If the run is already in a terminal state, bail
-	if (run.status === "completed" || run.status === "failed") {
-		logger.warn("executeRun: run already in terminal state", {
-			runId,
-			status: run.status,
-		});
-		return;
-	}
+export async function* logAndForward(
+	stream: AsyncIterable<AGUIEvent>,
+	runId: string,
+): AsyncGenerator<AGUIEvent> {
+	const buffer: AGUIEvent[] = [];
 
 	try {
-		// ── 1. Resolve agent ─────────────────────────────────
-		const agent = await AgentService.getById(run.agent_id);
-		if (!agent) {
-			throw new Error(`Agent not found: ${run.agent_id}`);
-		}
+		for await (const event of stream) {
+			buffer.push(event);
 
-		// ── 2. Resolve model ─────────────────────────────────
-		const model = await ModelService.getById(agent.chat_model_id);
-		if (!model) {
-			throw new Error(`Model not found: ${agent.chat_model_id}`);
-		}
-
-		// ── 3. Resolve API key ───────────────────────────────
-		let apiKey: string | undefined;
-		if (model.secret_id) {
-			apiKey =
-				(await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
-		}
-
-		// ── 4. Parse configs ─────────────────────────────────
-		const agentConfig: AgentConfig = agent.config_json
-			? JSON.parse(agent.config_json)
-			: {};
-		const modelConfig: ModelConfig = model.config_json
-			? JSON.parse(model.config_json)
-			: {};
-
-		// ── 5. Parse input ───────────────────────────────────
-		const input = JSON.parse(run.input_json) as Record<string, unknown>;
-		const userMessage =
-			typeof input.message === "string"
-				? input.message
-				: typeof input.content === "string"
-					? input.content
-					: JSON.stringify(input);
-
-		// ── 6. Build messages ────────────────────────────────
-		const messages: ChatMessage[] = [];
-		if (agentConfig.system_prompt) {
-			messages.push({ role: "system", content: agentConfig.system_prompt });
-		}
-		messages.push({ role: "user", content: userMessage });
-
-		// ── 7. Load tools ────────────────────────────────────
-		const toolRows = await ToolService.listForAgent(agent.id);
-		const toolsByName = new Map<string, ToolRow>();
-		for (const row of toolRows) {
-			toolsByName.set(row.name, row);
-		}
-
-		// Transition to running
-		await RunService.updateStatus(runId, "running");
-
-		await EventService.log(runId, "run_started", {
-			agent_id: agent.id,
-			agent_name: agent.name,
-			model: model.name,
-			provider: model.provider,
-			tool_count: toolRows.length,
-		});
-
-		// ── 8. LLM↔Tool Calling Loop ────────────────────────
-		// We run iterations: each iteration calls the LLM, checks for tool calls,
-		// executes them (or pauses for approval), and loops.
-		const DEFAULT_MAX_ITERATIONS = 20;
-		const maxIterations = agentConfig.max_iterations ?? DEFAULT_MAX_ITERATIONS;
-		let iteration = 0;
-		const conversationMessages = [...messages];
-		let finalOutput: string | null = null;
-
-		while (iteration < maxIterations) {
-			iteration++;
-
-			// Build fresh TanStack AI tools each iteration (in case state changed)
-			// biome-ignore lint: dynamic tool array from DB
-			let tools: any[] = [];
-			try {
-				tools = await buildAgentTools(agent.id, agent.knowledge_collection_id);
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				logger.warn("Failed to build agent tools", { runId, error: msg });
+			// Flush on significant events or when buffer is full
+			if (
+				SIGNIFICANT_EVENTS.has(event.type) ||
+				buffer.length >= BATCH_FLUSH_SIZE
+			) {
+				await flushEvents(runId, buffer.splice(0));
 			}
 
-			// Log LLM call event
-			const llmStart = Date.now();
-
-			await EventService.log(runId, "llm_call", {
-				iteration,
-				model: model.name,
-				provider: model.provider,
-				message_count: conversationMessages.length,
-			});
-
-			try {
-				const response = await runAgentChat({
-					provider: model.provider,
-					model: model.name,
-					messages: conversationMessages,
-					agentConfig,
-					modelConfig,
-					apiKey,
-					tools: tools.length > 0 ? tools : undefined,
-				});
-
-				const llmDuration = Date.now() - llmStart;
-
-				await EventService.log(runId, "llm_call", {
-					iteration,
-					duration_ms: llmDuration,
-					model: model.name,
-					response_length: response.message.content.length,
-				});
-
-				// The TanStack AI chat() with server tools handles tool execution internally.
-				// The response we get back is the final assistant text AFTER all tool calls
-				// have been resolved by the server tool handlers.
-				//
-				// However, we need to intercept tool calls that require approval.
-				// To do this, we check if the response mentions tool execution and
-				// whether any executed tools required approval.
-				//
-				// With TanStack AI's server tools, tool calls are executed inline.
-				// For HITL, we need a different approach: we build tools that detect
-				// requires_approval and throw a special signal.
-
-				finalOutput = response.message.content;
-
-				// If the response is meaningful text (not empty), the loop is done
-				if (finalOutput && finalOutput.trim().length > 0) {
-					break;
-				}
-
-				// Add response to conversation for potential next iteration
-				conversationMessages.push({
-					role: "assistant",
-					content: finalOutput || "",
-				});
-			} catch (e) {
-				// Check if this is a HITL approval pause signal
-				if (e instanceof ApprovalRequiredError) {
-					await handleApprovalPause(runId, e.pendingCall);
-					return; // Exit — run will be resumed via /approve
-				}
-				throw e; // Re-throw actual errors
-			}
+			yield event;
 		}
 
-		if (iteration >= maxIterations) {
-			logger.warn("executeRun: max iterations reached", {
-				runId,
-				iteration,
-				maxIterations,
-			});
+		// Stream ended normally — flush remaining events
+		if (buffer.length > 0) {
+			await flushEvents(runId, buffer.splice(0));
 		}
 
-		// ── 9. Complete the run ──────────────────────────────
 		await RunService.updateStatus(runId, "completed", {
-			output_json: JSON.stringify({
-				message: finalOutput,
-				iterations: iteration,
-			}),
 			pending_tool_call_json: null,
 		});
+		logger.info("Run completed", { runId });
 
-		await EventService.log(runId, "run_completed", {
-			iterations: iteration,
-			output_length: finalOutput?.length ?? 0,
-		});
-
-		logger.info("Run completed", { runId, iterations: iteration });
-
-		// Fire async callback if configured
 		fireCallbackIfNeeded(runId).catch((e) => {
 			logger.error("Callback fire failed", {
 				runId,
@@ -248,240 +72,45 @@ export async function executeRun(runId: string): Promise<void> {
 			});
 		});
 	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		logger.error("executeRun failed", { runId, error: msg });
+		// Flush whatever we have before marking failed
+		if (buffer.length > 0) {
+			await flushEvents(runId, buffer.splice(0)).catch(() => {});
+		}
 
+		const msg = e instanceof Error ? e.message : String(e);
 		await RunService.updateStatus(runId, "failed", {
 			output_json: JSON.stringify({ error: msg }),
 			pending_tool_call_json: null,
 		});
+		logger.error("Run failed", { runId, error: msg });
 
-		await EventService.log(runId, "run_failed", { error: msg }, "error");
-
-		// Fire callback even on failure
-		fireCallbackIfNeeded(runId).catch(() => { });
+		fireCallbackIfNeeded(runId).catch(() => {});
+		throw e;
 	}
 }
 
-// ── HITL Approval Pause ─────────────────────────────────────
+// ── Event Persistence ───────────────────────────────────────
 
-/** Custom error thrown by tool handlers when approval is required. */
-export class ApprovalRequiredError extends Error {
-	constructor(public pendingCall: PendingToolCall) {
-		super(`Tool "${pendingCall.tool_name}" requires approval`);
-		this.name = "ApprovalRequiredError";
-	}
-}
+/** Batch-insert AG-UI events into the events table. */
+async function flushEvents(runId: string, events: AGUIEvent[]): Promise<void> {
+	if (events.length === 0) return;
 
-/** Pause a run for human approval. */
-async function handleApprovalPause(
-	runId: string,
-	pendingCall: PendingToolCall,
-): Promise<void> {
-	await RunService.updateStatus(runId, "awaiting_approval", {
-		pending_tool_call_json: JSON.stringify(pendingCall),
-	});
+	const { db } = await import("../db");
 
-	await EventService.log(runId, "approval_requested", {
-		tool_name: pendingCall.tool_name,
-		tool_id: pendingCall.tool_id,
-		arguments: pendingCall.arguments,
-	});
-
-	logger.info("Run paused for approval", {
-		runId,
-		tool: pendingCall.tool_name,
-	});
-}
-
-// ── Resume After Approval ───────────────────────────────────
-
-/**
- * Resume a run after admin approval.
- * Reads the (optionally modified) pending tool call from the run,
- * executes it, then re-enters the LLM loop.
- */
-export async function resumeRunAfterApproval(runId: string): Promise<void> {
-	const run = await RunService.getById(runId);
-	if (!run) {
-		logger.error("resumeRun: run not found", { runId });
-		return;
-	}
-
-	if (run.status !== "running") {
-		logger.warn("resumeRun: run not in running state", {
-			runId,
-			status: run.status,
-		});
-		return;
-	}
-
-	// The approve route already set status back to "running" and optionally
-	// updated the pending_tool_call_json with modified payload.
-	// We need to execute the pending tool call, then re-enter the main loop.
-
-	const pendingCall = run.pending_tool_call_json
-		? (JSON.parse(run.pending_tool_call_json) as PendingToolCall)
-		: null;
-
-	if (!pendingCall) {
-		// No pending call — just re-execute the full run
-		await executeRun(runId);
-		return;
-	}
-
-	try {
-		// Resolve agent & model for continued execution
-		const agent = await AgentService.getById(run.agent_id);
-		if (!agent) throw new Error(`Agent not found: ${run.agent_id}`);
-
-		const model = await ModelService.getById(agent.chat_model_id);
-		if (!model) throw new Error(`Model not found: ${agent.chat_model_id}`);
-
-		let apiKey: string | undefined;
-		if (model.secret_id) {
-			apiKey =
-				(await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
-		}
-
-		const agentConfig: AgentConfig = agent.config_json
-			? JSON.parse(agent.config_json)
-			: {};
-		const modelConfig: ModelConfig = model.config_json
-			? JSON.parse(model.config_json)
-			: {};
-
-		// Execute the approved tool call manually
-		const tool = await ToolService.getById(pendingCall.tool_id);
-		if (!tool) throw new Error(`Tool not found: ${pendingCall.tool_id}`);
-
-		// Validate args against schema before execution
-		const schema = JSON.parse(tool.parameters_json);
-		const validationError = validateToolArgs(pendingCall.arguments, schema);
-		if (validationError) {
-			await EventService.log(
+	await db.batch(
+		events.map((event) => ({
+			sql: "INSERT INTO events (run_id, type, payload_json, created_at) VALUES (?, ?, ?, ?)",
+			args: [
 				runId,
-				"tool_result",
-				{
-					tool_name: pendingCall.tool_name,
-					error: `Schema validation failed: ${validationError}`,
-				},
-				"error",
-			);
-			// Continue with error message to LLM
-		}
-
-		// Log tool call
-		const toolStart = Date.now();
-		await EventService.log(runId, "tool_call", {
-			tool_name: pendingCall.tool_name,
-			tool_id: pendingCall.tool_id,
-			arguments: pendingCall.arguments,
-			approved: true,
-		});
-
-		// Execute the tool via ToolService.test (reuses existing execution logic)
-		let toolResult: unknown;
-		try {
-			const testResult = await ToolService.test(tool, {
-				parameters: pendingCall.arguments,
-			});
-			toolResult = testResult.result;
-
-			await EventService.log(runId, "tool_result", {
-				tool_name: pendingCall.tool_name,
-				duration_ms: Date.now() - toolStart,
-				result: toolResult,
-			});
-		} catch (e) {
-			const msg = e instanceof Error ? e.message : String(e);
-			toolResult = { error: msg };
-			await EventService.log(
-				runId,
-				"tool_result",
-				{
-					tool_name: pendingCall.tool_name,
-					duration_ms: Date.now() - toolStart,
-					error: msg,
-				},
-				"error",
-			);
-		}
-
-		// Clear pending call
-		await RunService.updateStatus(runId, "running", {
-			pending_tool_call_json: null,
-		});
-
-		// Build messages including tool result, then re-enter LLM loop
-		const input = JSON.parse(run.input_json) as Record<string, unknown>;
-		const userMessage =
-			typeof input.message === "string"
-				? input.message
-				: typeof input.content === "string"
-					? input.content
-					: JSON.stringify(input);
-
-		const messages: ChatMessage[] = [];
-		if (agentConfig.system_prompt) {
-			messages.push({ role: "system", content: agentConfig.system_prompt });
-		}
-		messages.push({ role: "user", content: userMessage });
-		messages.push({
-			role: "assistant",
-			content: `I called the tool "${pendingCall.tool_name}" with arguments ${JSON.stringify(pendingCall.arguments)}. The result was: ${JSON.stringify(toolResult)}`,
-		});
-
-		// Continue with LLM to get final response
-		// biome-ignore lint: dynamic tool array from DB
-		let tools: any[] = [];
-		try {
-			tools = await buildAgentTools(agent.id, agent.knowledge_collection_id);
-		} catch {
-			tools = [];
-		}
-
-		const response = await runAgentChat({
-			provider: model.provider,
-			model: model.name,
-			messages,
-			agentConfig,
-			modelConfig,
-			apiKey,
-			tools: tools.length > 0 ? tools : undefined,
-		});
-
-		// Complete the run
-		await RunService.updateStatus(runId, "completed", {
-			output_json: JSON.stringify({
-				message: response.message.content,
-				approved_tool_call: pendingCall.tool_name,
-			}),
-			pending_tool_call_json: null,
-		});
-
-		await EventService.log(runId, "run_completed", {
-			output_length: response.message.content.length,
-			resumed_after_approval: true,
-		});
-
-		logger.info("Run completed after approval", { runId });
-
-		// Fire callback
-		fireCallbackIfNeeded(runId).catch(() => { });
-	} catch (e) {
-		const msg = e instanceof Error ? e.message : String(e);
-		logger.error("resumeRun failed", { runId, error: msg });
-
-		await RunService.updateStatus(runId, "failed", {
-			output_json: JSON.stringify({ error: msg }),
-			pending_tool_call_json: null,
-		});
-
-		await EventService.log(runId, "run_failed", { error: msg }, "error");
-
-		fireCallbackIfNeeded(runId).catch(() => { });
-	}
+				event.type,
+				JSON.stringify(event),
+				"timestamp" in event
+					? (event as { timestamp: number }).timestamp
+					: Date.now(),
+			],
+		})),
+		"write",
+	);
 }
 
 // ── Async Callback Support ──────────────────────────────────
@@ -492,6 +121,7 @@ export async function resumeRunAfterApproval(runId: string): Promise<void> {
  */
 async function fireCallbackIfNeeded(runId: string): Promise<void> {
 	const { db } = await import("../db");
+	const { EventService } = await import("../api/runs");
 
 	const result = await db.execute({
 		sql: "SELECT * FROM run_callbacks WHERE run_id = ? AND status = 'pending'",
@@ -529,6 +159,7 @@ async function fireCallback(
 	run: RunRow,
 ): Promise<void> {
 	const { db } = await import("../db");
+	const { EventService } = await import("../api/runs");
 
 	// Build payload
 	const payload: Record<string, unknown> = {

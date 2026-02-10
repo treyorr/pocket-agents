@@ -153,5 +153,23 @@ export async function initDb(dataDir: string): Promise<Client> {
 		// Column already exists — ignore
 	}
 
+	// Phase 1: Add conversations table
+	await db.execute(`CREATE TABLE IF NOT EXISTS conversations (
+		id TEXT PRIMARY KEY,
+		agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+		title TEXT,
+		messages_json TEXT NOT NULL DEFAULT '[]',
+		created_at INTEGER NOT NULL,
+		updated_at INTEGER NOT NULL
+	)`);
+
+	// Phase 1: Add indexes for efficient event and conversation queries
+	await db.execute(
+		"CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)",
+	);
+	await db.execute(
+		"CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)",
+	);
+
 	return db;
 }

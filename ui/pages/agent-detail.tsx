@@ -242,7 +242,10 @@ export function AgentDetailPage() {
 
 				{/* ── Tools Tab ─────────────────────────────────── */}
 				<TabsContent value="tools" className="mt-4">
-					<AgentToolsTab agentId={agent.id} knowledgeCollectionId={agent.knowledge_collection_id} />
+					<AgentToolsTab
+						agentId={agent.id}
+						knowledgeCollectionId={agent.knowledge_collection_id}
+					/>
 				</TabsContent>
 
 				{/* ── Overview Tab ──────────────────────────────── */}
@@ -771,7 +774,7 @@ function AgentChatTab({
 
 /** Minimal markdown-to-HTML for assistant messages. */
 function renderMarkdown(text: string): string {
-	let html = text
+	const html = text
 		// Escape HTML
 		.replace(/&/g, "&amp;")
 		.replace(/</g, "&lt;")
@@ -796,22 +799,16 @@ function renderMarkdown(text: string): string {
 			/^### (.+)$/gm,
 			'<h4 class="font-semibold text-sm mt-2 mb-1">$1</h4>',
 		)
-		.replace(
-			/^## (.+)$/gm,
-			'<h3 class="font-semibold mt-2 mb-1">$1</h3>',
-		)
-		.replace(
-			/^# (.+)$/gm,
-			'<h2 class="font-bold text-base mt-2 mb-1">$1</h2>',
-		)
+		.replace(/^## (.+)$/gm, '<h3 class="font-semibold mt-2 mb-1">$1</h3>')
+		.replace(/^# (.+)$/gm, '<h2 class="font-bold text-base mt-2 mb-1">$1</h2>')
 		// Unordered list items
-		.replace(/^[\-\*] (.+)$/gm, '<li class="ml-4 list-disc">$1</li>')
+		.replace(/^[-*] (.+)$/gm, '<li class="ml-4 list-disc">$1</li>')
 		// Numbered list items
 		.replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal">$1</li>')
 		// Line breaks (double newline → paragraph break)
-		.replace(/\n\n/g, '<br/><br/>')
+		.replace(/\n\n/g, "<br/><br/>")
 		// Single newlines
-		.replace(/\n/g, '<br/>');
+		.replace(/\n/g, "<br/>");
 
 	return html;
 }
@@ -827,26 +824,28 @@ function MessageBubble({
 	const [sourcesOpen, setSourcesOpen] = useState(false);
 
 	// Extract RAG source results from search_memory tool calls
-	const ragCalls = message.toolCalls?.filter(
-		(tc) => tc.toolName === "search_memory" && tc.result,
-	) ?? [];
-	const otherToolCalls = message.toolCalls?.filter(
-		(tc) => tc.toolName !== "search_memory",
-	) ?? [];
+	const ragCalls =
+		message.toolCalls?.filter(
+			(tc) => tc.toolName === "search_memory" && tc.result,
+		) ?? [];
+	const otherToolCalls =
+		message.toolCalls?.filter((tc) => tc.toolName !== "search_memory") ?? [];
 
 	return (
 		<div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
 			<div
-				className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${isUser
-					? "bg-primary text-primary-foreground"
-					: "bg-muted text-muted-foreground"
-					}`}
+				className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
+					isUser
+						? "bg-primary text-primary-foreground"
+						: "bg-muted text-muted-foreground"
+				}`}
 			>
 				{isUser ? "You" : <Bot className="size-4" />}
 			</div>
 			<div
-				className={`rounded-xl px-4 py-2.5 max-w-[75%] text-sm leading-relaxed ${isUser ? "bg-primary text-primary-foreground" : "bg-muted"
-					}`}
+				className={`rounded-xl px-4 py-2.5 max-w-[75%] text-sm leading-relaxed ${
+					isUser ? "bg-primary text-primary-foreground" : "bg-muted"
+				}`}
 			>
 				{/* Tool usage badges */}
 				{!isUser && (ragCalls.length > 0 || otherToolCalls.length > 0) && (
@@ -860,12 +859,18 @@ function MessageBubble({
 								<Search className="size-3" />
 								Searched knowledge
 								<span className="text-[10px] opacity-60">
-									({ragCalls.reduce((sum, tc) => {
+									(
+									{ragCalls.reduce((sum, tc) => {
 										const r = tc.result as { results?: unknown[] };
 										return sum + (r?.results?.length ?? 0);
-									}, 0)} sources)
+									}, 0)}{" "}
+									sources)
 								</span>
-								{sourcesOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+								{sourcesOpen ? (
+									<ChevronDown className="size-3" />
+								) : (
+									<ChevronRight className="size-3" />
+								)}
 							</button>
 						)}
 						{otherToolCalls.map((tc, i) => (
@@ -875,7 +880,9 @@ function MessageBubble({
 							>
 								<Wrench className="size-3" />
 								{tc.toolName}
-								<span className="text-[10px] opacity-60">{tc.durationMs}ms</span>
+								<span className="text-[10px] opacity-60">
+									{tc.durationMs}ms
+								</span>
 							</span>
 						))}
 					</div>
@@ -885,7 +892,13 @@ function MessageBubble({
 				{!isUser && sourcesOpen && ragCalls.length > 0 && (
 					<div className="mb-3 space-y-2">
 						{ragCalls.map((tc, ci) => {
-							const r = tc.result as { results?: Array<{ content: string; score: number; metadata?: Record<string, unknown> | null }> };
+							const r = tc.result as {
+								results?: Array<{
+									content: string;
+									score: number;
+									metadata?: Record<string, unknown> | null;
+								}>;
+							};
 							return (
 								<div key={`rag-${ci}`}>
 									<p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
@@ -900,15 +913,23 @@ function MessageBubble({
 											<div className="flex items-center gap-1.5 mb-1">
 												<FileText className="size-3 text-muted-foreground" />
 												<span className="font-medium text-foreground truncate">
-													{(src.metadata as Record<string, unknown>)?.source_file
-														? String((src.metadata as Record<string, unknown>).source_file)
-														: `Chunk ${si + 1}`
-													}
+													{(src.metadata as Record<string, unknown>)
+														?.source_file
+														? String(
+																(src.metadata as Record<string, unknown>)
+																	.source_file,
+															)
+														: `Chunk ${si + 1}`}
 												</span>
-												<span className={`ml-auto shrink-0 rounded px-1 py-0.5 text-[10px] font-mono ${src.score >= 0.8 ? "bg-green-500/10 text-green-700" :
-													src.score >= 0.6 ? "bg-amber-500/10 text-amber-700" :
-														"bg-red-500/10 text-red-700"
-													}`}>
+												<span
+													className={`ml-auto shrink-0 rounded px-1 py-0.5 text-[10px] font-mono ${
+														src.score >= 0.8
+															? "bg-green-500/10 text-green-700"
+															: src.score >= 0.6
+																? "bg-amber-500/10 text-amber-700"
+																: "bg-red-500/10 text-red-700"
+													}`}
+												>
 													{(src.score * 100).toFixed(0)}%
 												</span>
 											</div>
@@ -925,9 +946,7 @@ function MessageBubble({
 
 				{/* Message content */}
 				{isUser ? (
-					<p className="whitespace-pre-wrap break-words">
-						{message.content}
-					</p>
+					<p className="whitespace-pre-wrap break-words">{message.content}</p>
 				) : (
 					<div
 						className="prose prose-sm max-w-none break-words [&_pre]:my-2 [&_li]:my-0.5"
@@ -943,7 +962,13 @@ function MessageBubble({
 
 // ── Agent Tools Tab ─────────────────────────────────────────
 
-function AgentToolsTab({ agentId, knowledgeCollectionId }: { agentId: string; knowledgeCollectionId: string | null }) {
+function AgentToolsTab({
+	agentId,
+	knowledgeCollectionId,
+}: {
+	agentId: string;
+	knowledgeCollectionId: string | null;
+}) {
 	const { tools: agentTools, loading } = useAgentTools(agentId);
 	const { tools: allTools } = useTools();
 	const { attach, loading: attaching } = useAttachTool();
@@ -1019,7 +1044,11 @@ function AgentToolsTab({ agentId, knowledgeCollectionId }: { agentId: string; kn
 												className="size-7"
 												onClick={() => handleDetach(tool.id)}
 												disabled={locked}
-												title={locked ? "Remove the Knowledge Collection first" : "Detach tool"}
+												title={
+													locked
+														? "Remove the Knowledge Collection first"
+														: "Detach tool"
+												}
 											>
 												<X className="size-3.5" />
 											</Button>

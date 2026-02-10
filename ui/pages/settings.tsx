@@ -690,9 +690,9 @@ function ModelsTab() {
 			config:
 				baseUrl.trim() || apiVersion.trim()
 					? {
-						base_url: baseUrl.trim() || undefined,
-						api_version: apiVersion.trim() || undefined,
-					}
+							base_url: baseUrl.trim() || undefined,
+							api_version: apiVersion.trim() || undefined,
+						}
 					: undefined,
 		};
 		const result = await create(input);
@@ -769,9 +769,9 @@ function ModelsTab() {
 					try {
 						modelConfig = model.config_json
 							? (JSON.parse(model.config_json) as {
-								base_url?: string;
-								api_version?: string;
-							})
+									base_url?: string;
+									api_version?: string;
+								})
 							: null;
 					} catch {
 						modelConfig = null;

@@ -273,10 +273,7 @@ export function CreateAgentDrawer({
 									Loading collections…
 								</div>
 							) : (
-								<Select
-									value={collectionId}
-									onValueChange={setCollectionId}
-								>
+								<Select value={collectionId} onValueChange={setCollectionId}>
 									<SelectTrigger id="agent-collection">
 										<SelectValue placeholder="None" />
 									</SelectTrigger>
@@ -308,6 +305,6 @@ export function CreateAgentDrawer({
 					</Button>
 				</SheetFooter>
 			</SheetContent>
-		</Sheet >
+		</Sheet>
 	);
 }

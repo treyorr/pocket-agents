@@ -90,35 +90,6 @@ export interface AgentRow {
 	updated_at: number;
 }
 
-// ── Chat (ephemeral — not persisted) ────────────────────────
-
-export type ChatRole = "system" | "user" | "assistant";
-
-export interface ChatMessage {
-	role: ChatRole;
-	content: string;
-}
-
-export interface ChatRequest {
-	messages: ChatMessage[];
-}
-
-export interface ChatResponse {
-	message: ChatMessage;
-	model: string;
-	toolCalls?: Array<{
-		toolName: string;
-		args: Record<string, unknown>;
-		result: unknown;
-		durationMs: number;
-	}>;
-	usage?: {
-		prompt_tokens: number;
-		completion_tokens: number;
-		total_tokens: number;
-	};
-}
-
 // ── Server Info ─────────────────────────────────────────────
 
 export interface ServerInfo {
@@ -317,26 +288,12 @@ export interface RunApprovalInput {
 	payload_json?: Record<string, unknown>;
 }
 
-// ── Events (append-only timeline) ───────────────────────────
-
-export type EventType =
-	| "llm_call"
-	| "tool_call"
-	| "tool_result"
-	| "memory_search"
-	| "approval_requested"
-	| "approval_approved"
-	| "approval_rejected"
-	| "run_started"
-	| "run_completed"
-	| "run_failed"
-	| "error";
+// ── Events (append-only timeline — AG-UI event types) ───────
 
 export interface EventRow {
 	id: number;
-	run_id: string | null;
-	type: EventType;
-	level: string;
+	run_id: string;
+	type: string;
 	payload_json: string;
 	created_at: number;
 }

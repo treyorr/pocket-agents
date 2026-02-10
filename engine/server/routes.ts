@@ -14,17 +14,16 @@
  */
 
 import { AgentService } from "../api/agents";
-import * as chat from "../api/chat";
+import { handleChat } from "../api/chat";
 import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
-import { EventService, RunService } from "../api/runs";
+import { EventService, handleRun, RunService, replayRun } from "../api/runs";
 import { SecretService } from "../api/secrets";
 import { ToolService } from "../api/tools";
 import { getConfig } from "../config";
 import { db } from "../db";
 import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
-import { executeRun, resumeRunAfterApproval } from "../runtime/executor";
 import { ingestFile } from "../runtime/ingestion";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
@@ -271,14 +270,14 @@ export const routes = {
 		},
 	},
 
-	// ── Chat (ephemeral) ────────────────────────────────────
+	// ── Chat (streaming, ephemeral) ────────────────────────
 	"/api/agents/:id/chat": {
 		async POST(req: Request) {
 			const { id } = getParams<{ id: string }>(req);
 			const auth = await requireAgentAccess(req, id);
 			if (auth instanceof Response) return auth;
 
-			return chat.chat(req, { id });
+			return handleChat(req, { id });
 		},
 	},
 
@@ -840,10 +839,7 @@ export const routes = {
 			const { id, toolId } = getParams<{ id: string; toolId: string }>(req);
 			const result = await ToolService.detachFromAgent(id, toolId);
 			if (result.blocked) {
-				return Response.json(
-					{ error: result.reason },
-					{ status: 409 },
-				);
+				return Response.json({ error: result.reason }, { status: 409 });
 			}
 			logger.info("Tool detached from agent", { agentId: id, toolId });
 			return Response.json({ ok: true });
@@ -922,7 +918,8 @@ export const routes = {
 				pendingCall = { ...pendingCall, arguments: body.payload_json };
 			}
 
-			await EventService.log(id, "approval_approved", {
+			await EventService.log(id, "CUSTOM", {
+				subtype: "approval_approved",
 				original_call: run.pending_tool_call_json
 					? JSON.parse(run.pending_tool_call_json)
 					: null,
@@ -937,14 +934,6 @@ export const routes = {
 					: null,
 			});
 			logger.info("Run approved", { runId: id });
-
-			// Resume execution asynchronously
-			resumeRunAfterApproval(id).catch((e) => {
-				logger.error("Background resume after approval failed", {
-					runId: id,
-					error: e instanceof Error ? e.message : String(e),
-				});
-			});
 
 			return Response.json(updated);
 		},
@@ -970,7 +959,8 @@ export const routes = {
 			const body = await req.json().catch(() => ({}));
 			const reason = body.reason || "Rejected by admin";
 
-			await EventService.log(id, "approval_rejected", {
+			await EventService.log(id, "CUSTOM", {
+				subtype: "approval_rejected",
 				pending_call: run.pending_tool_call_json
 					? JSON.parse(run.pending_tool_call_json)
 					: null,
@@ -986,7 +976,7 @@ export const routes = {
 		},
 	},
 
-	// ── Agent Runs ──────────────────────────────────────────
+	// ── Agent Runs (streaming, durable) ────────────────────
 	"/api/agents/:id/runs": {
 		async GET(req: Request) {
 			const { id } = getParams<{ id: string }>(req);
@@ -1003,55 +993,7 @@ export const routes = {
 			const auth = await requireAgentAccess(req, id);
 			if (auth instanceof Response) return auth;
 
-			const agent = await AgentService.getById(id);
-			if (!agent) {
-				return notFound("Agent");
-			}
-
-			const body = await req.json();
-			if (!body.input || typeof body.input !== "object") {
-				return Response.json(
-					{ error: "input object is required" },
-					{ status: 400 },
-				);
-			}
-
-			try {
-				const run = await RunService.create({
-					agent_id: id,
-					input: body.input,
-					callback_url: body.callback_url,
-				});
-
-				// Store callback if provided
-				if (body.callback_url && typeof body.callback_url === "string") {
-					await db.execute({
-						sql: `INSERT INTO run_callbacks (id, run_id, callback_url, include_full_timeline, created_at)
-             VALUES (?, ?, ?, ?, ?)`,
-						args: [
-							crypto.randomUUID(),
-							run.id,
-							body.callback_url,
-							body.include_full_timeline ? 1 : 0,
-							Date.now(),
-						],
-					});
-				}
-
-				logger.info("Run created", { runId: run.id, agentId: id });
-
-				// Fire the executor asynchronously — don't block the response
-				executeRun(run.id).catch((e) => {
-					logger.error("Background run execution failed", {
-						runId: run.id,
-						error: e instanceof Error ? e.message : String(e),
-					});
-				});
-
-				return Response.json(run, { status: 201 });
-			} catch (e) {
-				return serverError(e, "Run creation");
-			}
+			return handleRun(req, { id });
 		},
 	},
 
@@ -1060,6 +1002,14 @@ export const routes = {
 		async GET() {
 			const events = await EventService.listRecent();
 			return Response.json(events);
+		},
+	},
+
+	// ── Replay (stream stored events as SSE) ────────────────
+	"/api/runs/:id/replay": {
+		async GET(req: Request) {
+			const { id } = getParams<{ id: string }>(req);
+			return replayRun(req, { id });
 		},
 	},
 } as const;
