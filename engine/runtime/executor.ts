@@ -117,7 +117,6 @@ async function flushEvents(runId: string, events: AGUIEvent[]): Promise<void> {
  */
 async function fireCallbackIfNeeded(runId: string): Promise<void> {
 	const { db } = await import("../db");
-	const { EventService } = await import("../api/runs");
 
 	const result = await db.execute({
 		sql: "SELECT * FROM run_callbacks WHERE run_id = ? AND status = 'pending'",

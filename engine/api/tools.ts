@@ -77,7 +77,7 @@ export const ToolService = {
 	async bootstrapInternalTools(): Promise<void> {
 		await this.ensureSearchMemoryTool();
 	},
-	
+
 	/**
 	 * Ensure the built-in `search_memory` internal tool exists.
 	 * Idempotent — returns the existing row if already created.

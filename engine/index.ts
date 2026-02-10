@@ -11,10 +11,10 @@
  */
 
 import homepage from "../ui/index.html";
+import { ToolService } from "./api/tools";
 import parseCli from "./cli";
 import { setConfig } from "./config";
 import { db, initDb } from "./db";
-import { ToolService } from "./api/tools";
 import { routes } from "./server/routes";
 import { logger } from "./utils/logger";
 
