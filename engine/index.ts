@@ -14,6 +14,7 @@ import homepage from "../ui/index.html";
 import parseCli from "./cli";
 import { setConfig } from "./config";
 import { db, initDb } from "./db";
+import { ToolService } from "./api/tools";
 import { routes } from "./server/routes";
 import { logger } from "./utils/logger";
 
@@ -22,6 +23,7 @@ const isDev = process.env.NODE_ENV !== "production";
 
 setConfig(config);
 await initDb(config.dataDir);
+await ToolService.bootstrapInternalTools();
 
 const server = Bun.serve({
 	port: config.port,

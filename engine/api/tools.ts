@@ -70,6 +70,15 @@ export const ToolService = {
 	},
 
 	/**
+	 * Bootstrap all internal tools at server startup.
+	 * Called once after DB init — ensures built-in tools exist
+	 * the same way tables are created on first run.
+	 */
+	async bootstrapInternalTools(): Promise<void> {
+		await this.ensureSearchMemoryTool();
+	},
+	
+	/**
 	 * Ensure the built-in `search_memory` internal tool exists.
 	 * Idempotent — returns the existing row if already created.
 	 */
@@ -216,6 +225,7 @@ export const ToolService = {
 	 * secrets injection. Returns raw result + timing + headers for the
 	 * Network Inspector UI.
 	 */
+
 	async test(tool: ToolRow, input: ToolTestInput): Promise<ToolTestResult> {
 		if (tool.type !== "http") {
 			return {
