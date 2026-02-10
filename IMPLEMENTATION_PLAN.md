@@ -20,7 +20,7 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] React SPA + TanStack Router + TanStack Query
 - [x] Models + Secrets CRUD (admin-only in prod)
 - [x] Agents CRUD (admin-only in prod)
-- [x] Ephemeral chat endpoint (`/api/agents/:id/chat`) — **non-streaming, returns JSON**
+- [x] Ephemeral chat endpoint (`/api/agents/:id/chat`) — **streaming AG-UI SSE**
 - [x] Collections + memory schema (BLOB embeddings, JS cosine similarity)
 - [x] Embedding client (OpenAI, Google, Ollama)
 - [x] Ingestion pipeline (chunk → embed → batch store)
@@ -31,8 +31,8 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] TanStack AI tool bridge (`ToolRow` → `toolDefinition().server()`)
 - [x] JSON Schema validation before HTTP execution
 - [x] Built-in internal tools (search_memory, list_tools, list_collections)
-- [x] Durable run executor (`executor.ts`) — LLM↔tool loop with event logging
-- [x] HITL (requires_approval → pause/approve/reject with payload editing)
+- [x] Durable run executor — `logAndForward()` async generator with event logging
+- [x] HITL (requires_approval → streaming approval via `addToolApprovalResponse()` + server-side for async runs)
 - [x] Async callbacks (exponential backoff, run_callbacks table)
 - [x] PocketBase-style auth (admin/client keys, scoped access)
 - [x] Dashboard, Settings, Monitoring UI pages
@@ -41,9 +41,9 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] RAG auto-attachment (search_memory auto-attach when collection linked)
 - [x] Architectural review (type safety, DRY, validation, error handling)
 
-### Completed: TanStack AI Transformation — Phase 1 + Phase 2
+### Completed: TanStack AI Transformation — Phases 1, 2 & 3
 
-The codebase has been realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI". See `TRANSFORMATION_PLAN.md` for the full analysis.
+The codebase has been fully realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI".
 
 **Phase 1 — Streaming Server + Simplified Executor**:
 - Chat endpoints: JSON response → AG-UI SSE via `toServerSentEventsResponse()`
@@ -55,16 +55,35 @@ The codebase has been realigned from "custom agent runtime" to "infrastructure r
 **Phase 2 — Console Chat → useChat()**:
 - Created `ui/components/chat/chat-panel.tsx` — `useChat()` streaming wrapper (213 LOC)
 - Created `ui/components/chat/message-parts.tsx` — typed `UIMessage.parts` renderer (157 LOC)
-- Created `ui/components/chat/tool-call-card.tsx` — state-aware tool visualization (220 LOC)
+- Created `ui/components/chat/tool-call-card.tsx` — state-aware tool visualization (221 LOC)
 - Refactored `ui/pages/agent-detail.tsx` — Chat tab now uses `<ChatPanel>`
 
-**What stayed unchanged**:
+**Phase 3 — Monitoring + Polish**:
+- Monitoring page renders AG-UI events with type-specific icons, badges, and summaries
+- Run replay UI — "Replay" button on completed/failed runs, `<ReplayPanel>` streams stored events through `useChat()`
+- Created `ui/components/chat/replay-panel.tsx` — custom `stream()` adapter for replaying stored AG-UI events (235 LOC)
+- Chat playground (`ui/pages/chat.tsx`) uses `<ChatPanel>` — no hand-rolled chat code
+- Documentation updated
+
+### Completed: Tools UI Overhaul
+
+Post-transformation polish to distinguish HTTP tools (user-created) from internal/system tools (runtime-provided):
+
+- [x] **Create tool restricted to HTTP-only** — internal tools provided by runtime, not user-creatable
+- [x] **Internal tool delete protection (server)** — `ToolService.deleteById()` blocks with 403 for internal tools
+- [x] **Internal tool delete protection (UI)** — Lock icon replaces delete button, "System" badge on cards
+- [x] **Tool update API** — `PATCH /api/tools/:id` endpoint + `ToolService.update()` method
+- [x] **Tool edit UI tab** — Edit tab on tool detail for description, parameters, config, approval settings
+- [x] **`useUpdateTool` hook** — TanStack Query mutation for PATCH with cache invalidation
+- [x] **`UpdateToolInput` type** — Shared type for partial tool updates
+
+**What stayed unchanged through all transformations**:
 - All CRUD APIs and their handlers
 - Tool bridge (`rowToServerTool`, `executeHttpTool`, `executeInternalTool`)
 - RAG pipeline (chunking, embeddings, vector search)
 - Auth system (middleware, key scoping)
 - Database schema (agents, models, secrets, tools, collections, etc.)
-- UI pages (dashboard, knowledge, tools, settings, monitoring)
+- Dashboard, Knowledge, Settings pages
 - All TanStack Query CRUD hooks
 
 ---
@@ -127,21 +146,6 @@ The codebase has been realigned from "custom agent runtime" to "infrastructure r
   - `conversations` table added
   - Event type values are AG-UI strings
 
-### Validation
-```bash
-# Test streaming
-curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/chat \
-  -H "Content-Type: application/json" \
-  -d '{"messages":[{"role":"user","content":"Hello"}]}'
-# Should see: data: {"type":"RUN_STARTED",...}\n\n etc.
-
-# Test durable run
-curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
-  -H "Content-Type: application/json" \
-  -d '{"input":{"message":"Hello"},"stream":true}'
-# Should see SSE events AND events table should have rows
-```
-
 ---
 
 ## Transformation Phase 2 — Console Chat → useChat() ✅ COMPLETE
@@ -152,7 +156,7 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
 
 - [x] **Created `ui/components/chat/chat-panel.tsx`** (213 LOC)
   - `useChat()` + `fetchServerSentEvents()` wrapper
-  - Props: `agentId`
+  - Props: `agentId`, `agentName`, `missingKey`
   - Message list with auto-scroll + input + loading/thinking state
   - Handles `addToolApprovalResponse()` for inline HITL
 
@@ -162,7 +166,7 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
   - ThinkingPart → collapsible Brain icon with content
   - ToolCallPart → delegates to ToolCallCard
 
-- [x] **Created `ui/components/chat/tool-call-card.tsx`** (220 LOC)
+- [x] **Created `ui/components/chat/tool-call-card.tsx`** (221 LOC)
   - Renders tool call with name, arguments, state badge
   - `approval-requested` state → approve/deny buttons (calls `addToolApprovalResponse`)
   - `executing` state → spinner
@@ -174,54 +178,140 @@ curl -N -X POST http://localhost:4631/api/agents/AGENT_ID/runs \
   - Deleted manual useState, fetch, renderMarkdown
   - Overview tab and Tools tab unchanged
 
-### Validation
-- Open agent detail → Chat tab → send message → streaming tokens appear
-- Tool calls render inline with state transitions
-- `requires_approval` tools show approve/deny buttons inline
-
 ---
 
-## Transformation Phase 3 — Monitoring + Polish ← NEXT
+## Transformation Phase 3 — Monitoring + Polish ✅ COMPLETE
 
 **Goal**: Monitoring page renders AG-UI events natively. Run replay works. Chat playground uses ChatPanel. Docs updated.
 
 ### Tasks
 
-- [ ] **Refactor `ui/pages/monitoring.tsx`**
-  - Render AG-UI event types with type-specific UI
+- [x] **Refactored `ui/pages/monitoring.tsx`** (808 LOC)
+  - Renders AG-UI event types with type-specific UI
   - RUN_STARTED → header, TEXT_MESSAGE → text, TOOL_CALL → cards, STEP → thinking, RUN_FINISHED → completion badge + usage
   - Color coding by event category
+  - Summary cards: total runs, awaiting approval, models, secrets
 
-- [ ] **Add run replay UI**
-  - Backend endpoint already exists: `GET /api/runs/:id/replay` (completed in Phase 1)
-  - Monitoring page "Replay" button on completed runs
-  - Uses `useChat()` with custom `stream()` adapter for replay
+- [x] **Added run replay UI**
+  - Created `ui/components/chat/replay-panel.tsx` (235 LOC)
+  - Custom `stream()` connection adapter fetches `GET /api/runs/:id/replay`
+  - Parses SSE body into `AGUIEvent` objects, feeds through `useChat()`
+  - Identical rendering to live sessions (streaming text, tool calls, thinking)
+  - "Replay" button in monitoring page on completed/failed runs → Dialog modal
 
-- [ ] **Refactor `ui/pages/chat.tsx`** (Chat Playground)
-  - Replace hand-rolled chat code with `<ChatPanel>` component (from Phase 2)
-  - Keep agent selector dropdown
-  - Remove duplicate message state management and streaming logic
+- [x] **Chat playground (`ui/pages/chat.tsx`) uses `<ChatPanel>`**
+  - Agent selector dropdown with model badge
+  - `<ChatPanel agentId={...} agentName={...} missingKey={...} />`
+  - No hand-rolled chat code — fully delegates to useChat()
 
-- [ ] **Update docs**
-  - README.md quick-start with `useChat()` + PocketAgents example
-  - Verify AGENTS.md, PRD.md, DESIGN_GUIDELINES.md are consistent
+- [x] **Updated docs**
+  - IMPLEMENTATION_PLAN.md updated with current status
+  - PRD.md updated to reflect completed transformation
+  - TRANSFORMATION_PLAN.md removed (fully consumed)
+  - AGENTS.md updated (removed TRANSFORMATION_PLAN.md from source of truth)
 
 - [x] **DB migration** (completed in Phase 1)
   - Events table simplified (no `level` column, AG-UI strings)
   - `conversations` table created
 
-### Validation
-- Monitoring page shows AG-UI event types with proper icons/badges
-- Click "Replay" on a completed run → see streaming replay
-- External TanStack AI app connects with `useChat()` → works end-to-end
+---
+
+## Tools UI Overhaul ✅ COMPLETE
+
+**Goal**: Distinguish HTTP tools from internal/system tools. Protect internal tools. Add edit capabilities.
+
+### Tasks
+
+- [x] **HTTP-only tool creation** — removed "Internal" type option from CreateToolDialog
+- [x] **Server-side delete protection** — `ToolService.deleteById()` returns `{ deleted, error }`, blocks internal tools with 403
+- [x] **UI delete protection** — Lock icon + "System" badge on internal tool cards, no delete button
+- [x] **Tool update API** — `PATCH /api/tools/:id` route + `ToolService.update()` (dynamic SQL SET, config restricted to HTTP type)
+- [x] **Tool edit tab** — editable description, parameters JSON, config JSON (HTTP only), requires_approval checkbox, save button
+- [x] **Playground hidden for internal tools** — internal tools don't have HTTP endpoints to test
+- [x] **`useUpdateTool` hook** — TanStack Query mutation with cache invalidation
+- [x] **`UpdateToolInput` type** — shared type in `engine/shared/types.ts`
 
 ---
 
-## Post-Transformation Backlog
+## Phase 4 — Testing, Assessment & Stabilization ← NEXT
 
-These items become available after the transformation is complete:
+**Goal**: Comprehensive testing pass, codebase assessment, bug fixes, and stabilization before new features.
 
-- [ ] Multi-turn conversation persistence (conversations table + UI)
+### 4.1 Manual Testing Checklist
+
+#### A. Streaming Chat
+- [ ] Send message → see SSE events stream (curl)
+- [ ] Console chat → streaming tokens appear
+- [ ] Chat with tools → tool call cards show inline
+- [ ] Chat with `requires_approval` tool → approve/deny buttons work
+- [ ] Chat with RAG collection → context injected (verify via response quality)
+- [ ] Stop mid-stream → clean abort
+- [ ] Error from LLM → graceful error display
+
+#### B. Durable Runs
+- [ ] Create run → SSE events stream + events in DB
+- [ ] Monitoring page → run detail shows AG-UI events with correct icons/badges
+- [ ] Replay a completed run → streaming replay works (text, tool calls, thinking)
+- [ ] Run with callback URL → callback fires on completion
+- [ ] Run with `requires_approval` tool → server-side approval queue works
+
+#### C. Tools
+- [ ] Create HTTP tool → appears in list
+- [ ] Edit tool (description, params, config, approval) → changes persist
+- [ ] Internal tools visible with "System" badge + Lock icon
+- [ ] Internal tools → cannot be deleted (server returns 403, UI hides button)
+- [ ] Tool playground → execute with auto-generated form, Network Inspector works
+- [ ] Attach/detach tools on agent → works correctly
+- [ ] search_memory auto-attaches when collection linked
+
+#### D. Run Replay
+- [ ] Replay completed run → full streaming replay in dialog
+- [ ] Replay failed run → shows events up to failure
+- [ ] Replay with tool calls → tool call cards render correctly
+
+#### E. External Client
+- [ ] Connect with `useChat()` + `fetchServerSentEvents()` from external app
+- [ ] Auth via `Authorization: Bearer pk_client_xxx` header
+- [ ] Client key scoped to agent → can only access that agent
+
+#### F. Backward Compatibility
+- [ ] All CRUD endpoints still work (agents, models, secrets, tools, collections)
+- [ ] Tool playground still works
+- [ ] RAG search tester still works
+- [ ] File upload + ingestion still works
+- [ ] Dashboard metrics still accurate
+
+### 4.2 Codebase Assessment
+
+- [ ] **Lint audit** — fix all remaining biome warnings (noArrayIndexKey in agents.tsx, dashboard.tsx, message-parts.tsx; unused variable in executor.ts)
+- [ ] **Type safety review** — scan for `any` casts, ensure all public APIs have explicit types
+- [ ] **Error handling audit** — verify all API routes return proper error responses
+- [ ] **Dead code scan** — identify unused imports, functions, and components
+- [ ] **Bundle size check** — `bun build --compile` and verify < 100MB
+- [ ] **Startup time** — measure cold start (target < 2s)
+- [ ] **LOC audit** — ensure no file exceeds 400 LOC limit (monitoring.tsx is 808 LOC — needs splitting)
+
+### 4.3 Known Issues to Investigate
+
+- [ ] `engine/runtime/executor.ts:120` — unused `EventService` variable import
+- [ ] `ui/pages/monitoring.tsx` — 808 LOC, exceeds 400 LOC style limit, needs component extraction
+- [ ] `noArrayIndexKey` warnings in message-parts.tsx, agents.tsx, dashboard.tsx — use stable keys
+- [ ] `ui/components/chat/message-parts.tsx:61` — stale biome-ignore suppression comment
+
+### 4.4 Performance Validation
+
+- [ ] Vector search latency (target: < 100ms on 1k items)
+- [ ] Streaming first token latency (target: < 500ms)
+- [ ] DB write throughput for event logging during runs
+- [ ] Memory usage under sustained chat sessions
+
+---
+
+## Post-Stabilization Backlog
+
+These items become available after Phase 4 is complete:
+
+- [ ] Multi-turn conversation persistence (conversations table exists, needs UI + API)
 - [ ] Rate limiting (per-key)
 - [ ] Error boundaries in React UI
 - [ ] Performance testing (1k runs, 10k vectors)
@@ -231,42 +321,10 @@ These items become available after the transformation is complete:
 
 ---
 
-## Testing Checklist (Post-Transformation)
-
-### A. Streaming Chat
-- [ ] Send message → see SSE events stream (curl)
-- [ ] Console chat → streaming tokens appear
-- [ ] Chat with tools → tool call cards show inline
-- [ ] Chat with `requires_approval` tool → approve/deny buttons work
-- [ ] Chat with RAG collection → context injected (verify via response quality)
-- [ ] Stop mid-stream → clean abort
-- [ ] Error from LLM → graceful error display
-
-### B. Durable Runs
-- [ ] Create run → SSE events stream + events in DB
-- [ ] Monitoring page → run detail shows AG-UI events
-- [ ] Replay a completed run → streaming replay works
-- [ ] Run with callback URL → callback fires on completion
-- [ ] Run with `requires_approval` tool → server-side approval queue works
-
-### C. External Client
-- [ ] Connect with `useChat()` + `fetchServerSentEvents()` from external app
-- [ ] Auth via `Authorization: Bearer pk_client_xxx` header
-- [ ] Client key scoped to agent → can only access that agent
-
-### D. Backward Compatibility
-- [ ] All CRUD endpoints still work (agents, models, secrets, tools, collections)
-- [ ] Tool playground still works
-- [ ] RAG search tester still works
-- [ ] File upload + ingestion still works
-- [ ] Dashboard metrics still accurate
-
----
-
 ## Success Metrics
 
 **Technical**: Single binary < 100MB. Startup < 2s. Streaming first token < 500ms. 1000 runs/day.
 
-**Architecture**: Chat handler < 50 LOC. Executor < 80 LOC. Zero custom streaming protocol code.
+**Architecture**: Chat handler < 50 LOC (currently 63). Executor < 100 LOC (currently ~90). Zero custom streaming protocol code.
 
 **User**: `useChat()` connects to PocketAgents in 5 minutes. Backend engineer deletes custom agent infrastructure.

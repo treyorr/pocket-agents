@@ -17,6 +17,7 @@ import type {
 	ToolRow,
 	ToolTestInput,
 	ToolTestResult,
+	UpdateToolInput,
 } from "../shared/types";
 import { resolveSecretPlaceholders } from "../utils/secrets";
 
@@ -100,12 +101,62 @@ export const ToolService = {
 		});
 	},
 
-	async deleteById(id: string): Promise<boolean> {
+	async deleteById(id: string): Promise<{ deleted: boolean; error?: string }> {
+		// Block deletion of internal (system) tools
+		const tool = await this.getById(id);
+		if (tool?.type === "internal") {
+			return {
+				deleted: false,
+				error:
+					"Internal tools are provided by the runtime and cannot be deleted.",
+			};
+		}
+
 		const result = await db.execute({
 			sql: "DELETE FROM tools WHERE id = ?",
 			args: [id],
 		});
-		return result.rowsAffected > 0;
+		return { deleted: result.rowsAffected > 0 };
+	},
+
+	/**
+	 * Update mutable fields on a tool. Internal tools can have their
+	 * description, parameters, and requires_approval updated.
+	 * HTTP tools can also update their config.
+	 */
+	async update(id: string, data: UpdateToolInput): Promise<ToolRow | null> {
+		const existing = await this.getById(id);
+		if (!existing) return null;
+
+		const sets: string[] = [];
+		const args: (string | number | null)[] = [];
+
+		if (data.description !== undefined) {
+			sets.push("description = ?");
+			args.push(data.description);
+		}
+		if (data.parameters !== undefined) {
+			sets.push("parameters_json = ?");
+			args.push(JSON.stringify(data.parameters));
+		}
+		if (data.requires_approval !== undefined) {
+			sets.push("requires_approval = ?");
+			args.push(data.requires_approval ? 1 : 0);
+		}
+		// Only allow config update on HTTP tools
+		if (data.config !== undefined && existing.type === "http") {
+			sets.push("config_json = ?");
+			args.push(JSON.stringify(data.config));
+		}
+
+		if (sets.length === 0) return existing;
+
+		args.push(id);
+		const result = await db.execute({
+			sql: `UPDATE tools SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
+			args,
+		});
+		return (result.rows[0] as unknown as ToolRow) ?? null;
 	},
 
 	// ── Agent-Tool bindings ─────────────────────────────────

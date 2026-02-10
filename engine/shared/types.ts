@@ -90,14 +90,6 @@ export interface AgentRow {
 	updated_at: number;
 }
 
-// ── Server Info ─────────────────────────────────────────────
-
-export interface ServerInfo {
-	service: string;
-	version: string;
-	status: string;
-}
-
 // ── API Keys (PocketBase-style auth) ────────────────────────
 
 export type ApiKeyScope = "admin" | "client";
@@ -219,6 +211,14 @@ export interface CreateToolInput {
 	requires_approval?: boolean;
 }
 
+/** Mutable fields for tool updates. All optional — only provided fields are changed. */
+export interface UpdateToolInput {
+	description?: string;
+	parameters?: Record<string, unknown>;
+	config?: ToolConfig;
+	requires_approval?: boolean;
+}
+
 export interface ToolRow {
 	id: string;
 	name: string;
@@ -243,11 +243,6 @@ export interface ToolTestResult {
 }
 
 // ── Search (RAG) ────────────────────────────────────────────
-
-export interface SearchRequest {
-	query: string;
-	k?: number;
-}
 
 export interface SearchResult {
 	content: string;
@@ -281,11 +276,6 @@ export interface RunRow {
 	pending_tool_call_json: string | null;
 	created_at: number;
 	updated_at: number;
-}
-
-export interface RunApprovalInput {
-	/** Optional payload override — admin can fix agent hallucinations */
-	payload_json?: Record<string, unknown>;
 }
 
 // ── Events (append-only timeline — AG-UI event types) ───────

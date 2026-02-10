@@ -731,12 +731,40 @@ export const routes = {
 			return Response.json(tool);
 		},
 
+		async PATCH(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
+			const { id } = getParams<{ id: string }>(req);
+			const body = await req.json();
+
+			try {
+				const tool = await ToolService.update(id, {
+					description: body.description,
+					parameters: body.parameters,
+					config: body.config,
+					requires_approval: body.requires_approval,
+				});
+				if (!tool) {
+					return notFound("Tool");
+				}
+				logger.info("Tool updated", { id: tool.id, name: tool.name });
+				return Response.json(tool);
+			} catch (e) {
+				return serverError(e, "Tool update");
+			}
+		},
+
 		async DELETE(req: Request) {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
 			const { id } = getParams<{ id: string }>(req);
-			if (!(await ToolService.deleteById(id))) {
+			const result = await ToolService.deleteById(id);
+			if (result.error) {
+				return Response.json({ error: result.error }, { status: 403 });
+			}
+			if (!result.deleted) {
 				return notFound("Tool");
 			}
 			logger.info("Tool deleted", { id });

@@ -1,7 +1,7 @@
 # PocketAgents PRD
 ## Single-Binary Infrastructure Runtime for TanStack AI
 
-**Status**: Transformation in progress — realigning as TanStack AI runtime
+**Status**: Transformation complete — testing & stabilization phase
 **Date**: February 10, 2026
 **Identity**: "PocketBase for TanStack AI apps"
 
@@ -367,10 +367,11 @@ Collections:
   POST   /api/files/:id/retry     → 204
 
 Tools:
-  POST   /api/tools               → { toolId }
+  POST   /api/tools               → { toolId } (HTTP type only)
   GET    /api/tools               → ToolRow[]
   GET    /api/tools/:id           → ToolRow
-  DELETE /api/tools/:id           → 204
+  PATCH  /api/tools/:id           → ToolRow (update description, params, config, approval)
+  DELETE /api/tools/:id           → 204 | 403 (internal tools cannot be deleted)
   POST   /api/tools/:id/test      → { result, duration_ms }
   POST   /api/agents/:id/tools    → 204 (attach)
   DELETE /api/agents/:id/tools/:toolId → 204 (detach)
@@ -395,11 +396,13 @@ API Keys:
 ### 5.3 Tool Execution
 
 PocketAgents acts as a **secure API gateway** for tool calls:
-- HTTP tools: proxy with URL interpolation + secrets injection + JSON Schema validation
-- Internal tools: built-in handlers (`search_memory`, `list_tools`, `list_collections`)
+- HTTP tools: user-created, proxy with URL interpolation + secrets injection + JSON Schema validation
+- Internal tools: runtime-provided (`search_memory`, `list_tools`, `list_collections`), cannot be deleted
 - All tools: `toolDefinition({ inputSchema, needsApproval }).server(executeFn)`
 - Schema validation before any external HTTP call (fail fast)
 - Network Inspector: request/response headers visible in UI (secrets sanitized)
+- Tool creation restricted to HTTP type — internal tools are provided by the runtime
+- Internal tools are editable (description, parameters, approval) but never deletable
 
 ### 5.4 Tool Approval (HITL)
 
@@ -480,15 +483,20 @@ Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own
 - **RAG Search Tester** — query input, top-k selector, similarity score badges
 
 **Tools**: List + detail with tabs:
-- **Overview** — config, parameters schema, type/approval badges
-- **Playground** — auto-generated form from JSON Schema, execute, Network Inspector
+- **Overview** — config, parameters schema, type/approval badges, "System" badge for internal tools
+- **Edit** — editable description, parameters, config (HTTP only), approval settings
+- **Playground** — auto-generated form from JSON Schema, execute, Network Inspector (HTTP tools only)
 
 **Monitoring**: Runs list + detail with tabs:
 - **Approval** (if awaiting) — tool call details, JSON payload editor, approve/reject
-- **Timeline** — AG-UI event rendering with type-specific icons
+- **Timeline** — AG-UI event rendering with type-specific icons, color-coded badges
 - **Details** — input/output JSON
+- **Replay** — "Replay" button on completed/failed runs opens streaming replay dialog
 
-**Settings**: Secrets CRUD + Models CRUD + API Keys (admin/client) management.
+**Settings**: Three tabs:
+- **Provider Keys** — Secrets CRUD (AES-256 encrypted API keys for LLM providers)
+- **Auth Keys** — Admin/client API key management with scope selection
+- **Models** — LLM model registration with provider, type, secret linking, base URL config
 
 ***
 

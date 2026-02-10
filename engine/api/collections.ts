@@ -5,7 +5,7 @@
  * collection are chunked, embedded, and stored as memory_items + vectors.
  *
  * Vector search uses cosine similarity computed in JS over raw BLOB
- * embeddings stored via @libsql/client (replaces sqlite-vec).
+ * embeddings stored via @libsql/client.
  *
  * @module api/collections
  */

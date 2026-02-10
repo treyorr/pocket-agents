@@ -1,9 +1,8 @@
 /**
  * Durable Run Executor — stream interceptor that logs AG-UI events to DB.
  *
- * Replaces the old 608 LOC custom LLM↔tool loop. TanStack AI's chat()
- * now drives the agentic cycle; this module simply tees each event to
- * the events table while forwarding it to the client.
+ * TanStack AI's chat() drives the agentic cycle. This module tees each
+ * AG-UI event to the events table while forwarding it to the client.
  *
  * @module runtime/executor
  */
@@ -12,9 +11,6 @@ import type { AGUIEvent } from "@tanstack/ai";
 import { RunService } from "../api/runs";
 import type { RunRow } from "../shared/types";
 import { logger } from "../utils/logger";
-
-// Re-export for backward compatibility
-export { validateToolArgs } from "../utils/validation";
 
 /** AG-UI event types that trigger an immediate DB flush. */
 const SIGNIFICANT_EVENTS = new Set([

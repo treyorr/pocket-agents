@@ -6,16 +6,19 @@
 
 import {
 	ArrowLeft,
+	Check,
 	Clock,
 	Globe,
 	Loader2,
+	Lock,
+	Pencil,
 	Play,
 	Settings2,
 	ShieldCheck,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { ToolTestResult } from "../../../engine/shared/types";
-import { useTestTool, useTool } from "../../hooks/use-tools";
+import { useTestTool, useTool, useUpdateTool } from "../../hooks/use-tools";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
@@ -53,6 +56,7 @@ export function ToolDetailView({ toolId, onBack }: ToolDetailViewProps) {
 
 	const config = JSON.parse(tool.config_json);
 	const parameters = JSON.parse(tool.parameters_json);
+	const isInternal = tool.type === "internal";
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -75,9 +79,16 @@ export function ToolDetailView({ toolId, onBack }: ToolDetailViewProps) {
 					</div>
 				</div>
 				<div className="ml-auto flex items-center gap-2">
-					<Badge variant="outline" className="capitalize">
-						{tool.type}
-					</Badge>
+					{isInternal ? (
+						<Badge className="bg-slate-500/10 text-slate-700 border-slate-200">
+							<Lock className="size-3 mr-1" />
+							System
+						</Badge>
+					) : (
+						<Badge variant="outline" className="capitalize">
+							{tool.type}
+						</Badge>
+					)}
 					{tool.requires_approval ? (
 						<Badge variant="secondary">
 							<ShieldCheck className="size-3 mr-1" />
@@ -91,16 +102,28 @@ export function ToolDetailView({ toolId, onBack }: ToolDetailViewProps) {
 			<Tabs defaultValue="overview">
 				<TabsList>
 					<TabsTrigger value="overview">Overview</TabsTrigger>
-					<TabsTrigger value="playground">Playground</TabsTrigger>
+					<TabsTrigger value="edit">
+						<Pencil className="size-3.5 mr-1.5" />
+						Edit
+					</TabsTrigger>
+					{!isInternal && (
+						<TabsTrigger value="playground">Playground</TabsTrigger>
+					)}
 				</TabsList>
 
 				<TabsContent value="overview" className="mt-4">
 					<OverviewTab config={config} parameters={parameters} tool={tool} />
 				</TabsContent>
 
-				<TabsContent value="playground" className="mt-4">
-					<PlaygroundTab toolId={tool.id} parameters={parameters} />
+				<TabsContent value="edit" className="mt-4">
+					<EditTab tool={tool} />
 				</TabsContent>
+
+				{!isInternal && (
+					<TabsContent value="playground" className="mt-4">
+						<PlaygroundTab toolId={tool.id} parameters={parameters} />
+					</TabsContent>
+				)}
 			</Tabs>
 		</div>
 	);
@@ -157,6 +180,158 @@ function OverviewTab({
 					</div>
 				</CardContent>
 			</Card>
+		</div>
+	);
+}
+
+// ── Edit Tab ────────────────────────────────────────────────
+
+function EditTab({
+	tool,
+}: {
+	tool: {
+		id: string;
+		type: string;
+		description: string;
+		parameters_json: string;
+		config_json: string;
+		requires_approval: number;
+	};
+}) {
+	const { update, loading: saving, error } = useUpdateTool();
+
+	const [description, setDescription] = useState(tool.description);
+	const [parametersStr, setParametersStr] = useState(
+		JSON.stringify(JSON.parse(tool.parameters_json), null, 2),
+	);
+	const [configStr, setConfigStr] = useState(
+		JSON.stringify(JSON.parse(tool.config_json), null, 2),
+	);
+	const [requiresApproval, setRequiresApproval] = useState(
+		tool.requires_approval === 1,
+	);
+	const [jsonError, setJsonError] = useState<string | null>(null);
+	const [saved, setSaved] = useState(false);
+
+	const isInternal = tool.type === "internal";
+
+	const handleSave = async () => {
+		setJsonError(null);
+		setSaved(false);
+
+		let parameters: Record<string, unknown>;
+		try {
+			parameters = JSON.parse(parametersStr);
+		} catch {
+			setJsonError("Invalid JSON in parameters field");
+			return;
+		}
+
+		let config: Record<string, unknown> | undefined;
+		if (!isInternal) {
+			try {
+				config = JSON.parse(configStr);
+			} catch {
+				setJsonError("Invalid JSON in config field");
+				return;
+			}
+		}
+
+		const result = await update(tool.id, {
+			description: description.trim(),
+			parameters,
+			config: config as undefined,
+			requires_approval: requiresApproval,
+		});
+		if (result) setSaved(true);
+	};
+
+	return (
+		<div className="flex flex-col gap-4 max-w-2xl">
+			{isInternal && (
+				<div className="rounded-lg border border-slate-200 bg-slate-50/50 p-3 text-sm text-slate-700 flex items-center gap-2">
+					<Lock className="size-4 shrink-0" />
+					<span>
+						System tool — you can edit its description, parameters, and approval
+						setting. It cannot be deleted.
+					</span>
+				</div>
+			)}
+
+			{/* Description */}
+			<div className="flex flex-col gap-2">
+				<Label htmlFor="edit-description">Description</Label>
+				<Textarea
+					id="edit-description"
+					value={description}
+					onChange={(e) => setDescription(e.target.value)}
+					className="min-h-16"
+				/>
+				<p className="text-xs text-muted-foreground">
+					Shown to the LLM when deciding whether to use this tool.
+				</p>
+			</div>
+
+			{/* Parameters */}
+			<div className="flex flex-col gap-2">
+				<Label htmlFor="edit-parameters">Parameters (JSON Schema)</Label>
+				<Textarea
+					id="edit-parameters"
+					className="min-h-28 font-mono text-xs"
+					value={parametersStr}
+					onChange={(e) => setParametersStr(e.target.value)}
+					spellCheck={false}
+				/>
+			</div>
+
+			{/* Config — HTTP only */}
+			{!isInternal && (
+				<div className="flex flex-col gap-2">
+					<Label htmlFor="edit-config">Config (JSON)</Label>
+					<Textarea
+						id="edit-config"
+						className="min-h-28 font-mono text-xs"
+						value={configStr}
+						onChange={(e) => setConfigStr(e.target.value)}
+						spellCheck={false}
+					/>
+				</div>
+			)}
+
+			{/* Requires Approval */}
+			<div className="flex items-center gap-2">
+				<input
+					type="checkbox"
+					id="edit-approval"
+					checked={requiresApproval}
+					onChange={(e) => setRequiresApproval(e.target.checked)}
+					className="size-4"
+				/>
+				<Label htmlFor="edit-approval" className="text-sm cursor-pointer">
+					Requires human approval before execution (HITL)
+				</Label>
+			</div>
+
+			{/* Errors */}
+			{jsonError && <p className="text-sm text-destructive">{jsonError}</p>}
+			{error && <p className="text-sm text-destructive">{error}</p>}
+
+			{/* Save */}
+			<div className="flex items-center gap-3">
+				<Button onClick={handleSave} disabled={saving}>
+					{saving ? (
+						<Loader2 className="size-4 animate-spin" />
+					) : saved ? (
+						<Check className="size-4" />
+					) : (
+						<Pencil className="size-4" />
+					)}
+					{saving ? "Saving…" : saved ? "Saved" : "Save Changes"}
+				</Button>
+				{saved && (
+					<span className="text-sm text-emerald-600">Changes saved.</span>
+				)}
+			</div>
 		</div>
 	);
 }

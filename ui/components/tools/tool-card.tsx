@@ -3,7 +3,7 @@
  * Shows name, description, type badge, requires_approval badge.
  */
 
-import { Globe, Settings2, ShieldCheck, Trash2, Wrench } from "lucide-react";
+import { Globe, Lock, Settings2, ShieldCheck, Trash2 } from "lucide-react";
 import { useState } from "react";
 import type { ToolRow } from "../../../engine/shared/types";
 import { Badge } from "../ui/badge";
@@ -25,9 +25,11 @@ interface ToolCardProps {
 export function ToolCard({ tool, onSelect, onDelete }: ToolCardProps) {
 	const [confirmDelete, setConfirmDelete] = useState(false);
 	const [deleting, setDeleting] = useState(false);
+	const isInternal = tool.type === "internal";
 
 	const handleDelete = async (e: React.MouseEvent) => {
 		e.stopPropagation();
+		if (isInternal) return;
 		if (!confirmDelete) {
 			setConfirmDelete(true);
 			return;
@@ -60,27 +62,36 @@ export function ToolCard({ tool, onSelect, onDelete }: ToolCardProps) {
 							</CardDescription>
 						</div>
 					</div>
-					<Button
-						variant={confirmDelete ? "destructive" : "ghost"}
-						size="icon"
-						className="size-7 shrink-0"
-						onClick={handleDelete}
-						disabled={deleting}
-					>
-						<Trash2 className="size-3.5" />
-					</Button>
+					{isInternal ? (
+						<div className="flex size-7 items-center justify-center shrink-0">
+							<Lock className="size-3.5 text-muted-foreground" />
+						</div>
+					) : (
+						<Button
+							variant={confirmDelete ? "destructive" : "ghost"}
+							size="icon"
+							className="size-7 shrink-0"
+							onClick={handleDelete}
+							disabled={deleting}
+						>
+							<Trash2 className="size-3.5" />
+						</Button>
+					)}
 				</div>
 			</CardHeader>
 			<CardContent>
 				<div className="flex items-center gap-2 flex-wrap">
-					<Badge variant="outline" className="text-xs capitalize">
-						{tool.type === "http" ? (
+					{isInternal ? (
+						<Badge className="text-xs bg-slate-500/10 text-slate-700 border-slate-200">
+							<Settings2 className="size-3 mr-1" />
+							System
+						</Badge>
+					) : (
+						<Badge variant="outline" className="text-xs capitalize">
 							<Globe className="size-3 mr-1" />
-						) : (
-							<Wrench className="size-3 mr-1" />
-						)}
-						{tool.type}
-					</Badge>
+							{tool.type}
+						</Badge>
+					)}
 					{tool.requires_approval ? (
 						<Badge variant="secondary" className="text-xs">
 							<ShieldCheck className="size-3 mr-1" />

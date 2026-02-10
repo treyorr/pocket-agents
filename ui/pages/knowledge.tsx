@@ -1,6 +1,5 @@
 /**
  * KnowledgePage — unified collections + documents + RAG tester.
- * Replaces the old separate Memory + Knowledge stubs.
  *
  * Two views:
  *   1. Collections grid (default) — list all, create, delete

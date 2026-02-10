@@ -8,8 +8,9 @@ import type {
 	CreateToolInput,
 	ToolRow,
 	ToolTestResult,
+	UpdateToolInput,
 } from "../../engine/shared/types";
-import { apiDelete, apiGet, apiPost } from "../lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost } from "../lib/api";
 import { queryKeys } from "../lib/query-keys";
 
 function errorMessage(error: unknown): string | null {
@@ -98,6 +99,34 @@ export function useDeleteTool() {
 
 	return {
 		remove,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
+}
+
+// ── Update tool ─────────────────────────────────────────────
+
+export function useUpdateTool() {
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: ({ id, data }: { id: string; data: UpdateToolInput }) =>
+			apiPatch<ToolRow>(`/tools/${id}`, data),
+		onSuccess: (tool) => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.tools });
+			queryClient.invalidateQueries({ queryKey: queryKeys.tool(tool.id) });
+		},
+	});
+
+	const update = async (id: string, data: UpdateToolInput) => {
+		try {
+			return await mutation.mutateAsync({ id, data });
+		} catch {
+			return null;
+		}
+	};
+
+	return {
+		update,
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};

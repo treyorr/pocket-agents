@@ -9,7 +9,7 @@ This document defines **mandatory rules** for any automated agent (LLM, code gen
 ## 0. SOURCE OF TRUTH HIERARCHY
 
 ```
-DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > TRANSFORMATION_PLAN.md > agents.md > existing code > your assumptions
+DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing code > your assumptions
 ```
 
 **Before writing, modifying, or suggesting ANY code:**
@@ -17,8 +17,7 @@ DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > TRANSFORMATION_PLAN.md 
 1. **Read `DESIGN_GUIDELINES.md`** — Architecture rules + TanStack AI contract
 2. **Read `PRD.md`** — Product specification
 3. **Read `IMPLEMENTATION_PLAN.md`** — Technical roadmap + current status
-4. **Read `TRANSFORMATION_PLAN.md`** — Migration plan (current → target)
-5. **Cross-reference the TanStack AI docs in `ai-docs/`** — Authoritative API reference
+4. **Cross-reference the TanStack AI docs in `ai-docs/`** — Authoritative API reference
 
 **Rules:**
 - Do **NOT** reimplement functionality that TanStack AI provides (see Section 2)

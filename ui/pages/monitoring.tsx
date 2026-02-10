@@ -5,20 +5,29 @@
 
 import {
 	ArrowLeft,
+	Brain,
+	Camera,
 	CheckCircle2,
 	Clock,
+	Code,
 	Cpu,
 	KeyRound,
 	Loader2,
+	MessageSquare,
 	Monitor,
 	Play,
+	PlayCircle,
+	RefreshCw,
 	ShieldAlert,
 	ShieldCheck,
 	Trash2,
+	Type,
+	Wrench,
 	XCircle,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 import type { EventRow, RunStatus } from "../../engine/shared/types";
+import { ReplayPanel } from "../components/chat/replay-panel";
 import { Badge } from "../components/ui/badge";
 import { Button } from "../components/ui/button";
 import {
@@ -28,6 +37,12 @@ import {
 	CardHeader,
 	CardTitle,
 } from "../components/ui/card";
+import {
+	Dialog,
+	DialogContent,
+	DialogHeader,
+	DialogTitle,
+} from "../components/ui/dialog";
 import {
 	Tabs,
 	TabsContent,
@@ -348,6 +363,9 @@ function RunDetailView({
 
 	const [payloadEdit, setPayloadEdit] = useState("");
 	const [rejectReason, setRejectReason] = useState("");
+	const [replayOpen, setReplayOpen] = useState(false);
+
+	const canReplay = run?.status === "completed" || run?.status === "failed";
 
 	if (!run) {
 		return (
@@ -384,7 +402,7 @@ function RunDetailView({
 				<Button variant="ghost" size="icon" onClick={onBack}>
 					<ArrowLeft className="size-4" />
 				</Button>
-				<div>
+				<div className="flex-1">
 					<h1 className="text-xl font-bold">
 						{agentMap.get(run.agent_id) ?? "Run"} — {run.id}
 					</h1>
@@ -395,7 +413,31 @@ function RunDetailView({
 						</span>
 					</div>
 				</div>
+				{canReplay && (
+					<Button
+						variant="outline"
+						size="sm"
+						onClick={() => setReplayOpen(true)}
+						className="shrink-0"
+					>
+						<PlayCircle className="size-4 mr-1.5" />
+						Replay
+					</Button>
+				)}
 			</div>
+
+			{/* Replay dialog */}
+			<Dialog open={replayOpen} onOpenChange={setReplayOpen}>
+				<DialogContent className="sm:max-w-3xl max-h-[85vh] p-0 gap-0 overflow-hidden">
+					<DialogHeader className="px-6 pt-6 pb-0">
+						<DialogTitle className="flex items-center gap-2">
+							<PlayCircle className="size-5 text-primary" />
+							Run Replay
+						</DialogTitle>
+					</DialogHeader>
+					{replayOpen && <ReplayPanel runId={runId} />}
+				</DialogContent>
+			</Dialog>
 
 			<Tabs defaultValue={isAwaiting ? "approval" : "timeline"}>
 				<TabsList>
@@ -569,40 +611,166 @@ function RunDetailView({
 
 // ── Event Entry ─────────────────────────────────────────────
 
-function eventIcon(type: string) {
+/** AG-UI event type → icon + color */
+function eventIcon(type: string): React.ReactNode {
 	switch (type) {
-		case "llm_call":
-			return <Cpu className="size-3.5 text-blue-500" />;
-		case "tool_call":
-		case "tool_result":
-			return <Play className="size-3.5 text-purple-500" />;
-		case "memory_search":
-			return <Monitor className="size-3.5 text-cyan-500" />;
-		case "approval_requested":
-			return <ShieldAlert className="size-3.5 text-amber-500" />;
-		case "approval_approved":
-			return <CheckCircle2 className="size-3.5 text-emerald-500" />;
-		case "approval_rejected":
-			return <XCircle className="size-3.5 text-red-500" />;
-		case "run_started":
+		case "RUN_STARTED":
 			return <Play className="size-3.5 text-blue-500" />;
-		case "run_completed":
+		case "TEXT_MESSAGE_START":
+			return <MessageSquare className="size-3.5 text-blue-500" />;
+		case "TEXT_MESSAGE_CONTENT":
+			return <Type className="size-3.5 text-slate-500" />;
+		case "TEXT_MESSAGE_END":
+			return <MessageSquare className="size-3.5 text-blue-500" />;
+		case "TOOL_CALL_START":
+			return <Wrench className="size-3.5 text-purple-500" />;
+		case "TOOL_CALL_ARGS":
+			return <Code className="size-3.5 text-purple-500" />;
+		case "TOOL_CALL_END":
 			return <CheckCircle2 className="size-3.5 text-emerald-500" />;
-		case "run_failed":
+		case "STEP_STARTED":
+			return <Brain className="size-3.5 text-cyan-500" />;
+		case "STEP_FINISHED":
+			return <Brain className="size-3.5 text-cyan-500" />;
+		case "RUN_FINISHED":
+			return <CheckCircle2 className="size-3.5 text-emerald-500" />;
+		case "RUN_ERROR":
 			return <XCircle className="size-3.5 text-red-500" />;
+		case "STATE_SNAPSHOT":
+			return <Camera className="size-3.5 text-slate-500" />;
+		case "STATE_DELTA":
+			return <RefreshCw className="size-3.5 text-slate-500" />;
 		default:
 			return <Clock className="size-3.5 text-muted-foreground" />;
 	}
 }
 
+/** Convert AG-UI event type to a readable label */
+function eventLabel(type: string): string {
+	switch (type) {
+		case "RUN_STARTED":
+			return "Run Started";
+		case "TEXT_MESSAGE_START":
+			return "Message Start";
+		case "TEXT_MESSAGE_CONTENT":
+			return "Text Content";
+		case "TEXT_MESSAGE_END":
+			return "Message Complete";
+		case "TOOL_CALL_START":
+			return "Tool Call Start";
+		case "TOOL_CALL_ARGS":
+			return "Tool Call Args";
+		case "TOOL_CALL_END":
+			return "Tool Call End";
+		case "STEP_STARTED":
+			return "Step Started";
+		case "STEP_FINISHED":
+			return "Step Finished";
+		case "RUN_FINISHED":
+			return "Run Finished";
+		case "RUN_ERROR":
+			return "Run Error";
+		case "STATE_SNAPSHOT":
+			return "State Snapshot";
+		case "STATE_DELTA":
+			return "State Update";
+		default:
+			return type;
+	}
+}
+
+/** Extract a short summary from the AG-UI event payload */
+function eventSummary(
+	type: string,
+	payload: Record<string, unknown> | null,
+): string | null {
+	if (!payload) return null;
+
+	switch (type) {
+		case "RUN_STARTED":
+			return "Run started";
+		case "TEXT_MESSAGE_START":
+			return "Message started";
+		case "TEXT_MESSAGE_CONTENT": {
+			const text = (payload.delta ?? payload.content ?? "") as string;
+			return text.length > 80 ? `${text.slice(0, 80)}…` : text;
+		}
+		case "TEXT_MESSAGE_END":
+			return "Message complete";
+		case "TOOL_CALL_START": {
+			const name = (payload.toolName ?? "unknown") as string;
+			return `Tool: ${name}`;
+		}
+		case "TOOL_CALL_ARGS": {
+			const args = (payload.delta ?? payload.args ?? "") as string;
+			return args.length > 60 ? `${args.slice(0, 60)}…` : args;
+		}
+		case "TOOL_CALL_END": {
+			const toolName = (payload.toolName ?? "") as string;
+			const result = payload.result
+				? JSON.stringify(payload.result).slice(0, 60)
+				: "";
+			return toolName
+				? `Tool: ${toolName}${result ? ` — ${result}` : ""}`
+				: result || "Tool result";
+		}
+		case "STEP_STARTED":
+			return "Thinking…";
+		case "STEP_FINISHED": {
+			const content = (payload.content ?? "") as string;
+			return content.length > 80 ? `${content.slice(0, 80)}…` : content;
+		}
+		case "RUN_FINISHED": {
+			const reason = (payload.finishReason ?? "stop") as string;
+			const usage = payload.usage as
+				| { promptTokens?: number; completionTokens?: number }
+				| undefined;
+			if (usage?.promptTokens != null) {
+				return `Completed (${reason}) — ${usage.promptTokens}p + ${usage.completionTokens ?? 0}c tokens`;
+			}
+			return `Completed (${reason})`;
+		}
+		case "RUN_ERROR": {
+			const err =
+				typeof payload.error === "string"
+					? payload.error
+					: ((payload.message as string) ?? "Unknown error");
+			return err.length > 100 ? `${err.slice(0, 100)}…` : err;
+		}
+		case "STATE_SNAPSHOT":
+			return "State snapshot";
+		case "STATE_DELTA":
+			return "State update";
+		default:
+			return null;
+	}
+}
+
+/** Color accent for the event type badge */
+function eventBadgeClass(type: string): string {
+	if (type.startsWith("TEXT_MESSAGE"))
+		return "bg-blue-500/10 text-blue-700 border-blue-200";
+	if (type.startsWith("TOOL_CALL"))
+		return "bg-purple-500/10 text-purple-700 border-purple-200";
+	if (type.startsWith("STEP_"))
+		return "bg-cyan-500/10 text-cyan-700 border-cyan-200";
+	if (type === "RUN_FINISHED")
+		return "bg-emerald-500/10 text-emerald-700 border-emerald-200";
+	if (type === "RUN_ERROR") return "bg-red-500/10 text-red-700 border-red-200";
+	if (type === "RUN_STARTED")
+		return "bg-blue-500/10 text-blue-700 border-blue-200";
+	return "bg-slate-500/10 text-slate-700 border-slate-200";
+}
+
 function EventEntry({ event }: { event: EventRow }) {
 	const [expanded, setExpanded] = useState(false);
 	const payload = event.payload_json ? JSON.parse(event.payload_json) : null;
+	const summary = eventSummary(event.type, payload);
 
 	return (
 		<button
 			type="button"
-			className="flex gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors"
+			className="flex gap-3 rounded-md border p-3 cursor-pointer hover:bg-muted/50 transition-colors text-left"
 			onClick={() => setExpanded(!expanded)}
 			onKeyDown={(e) => {
 				if (e.key === "Enter") setExpanded(!expanded);
@@ -610,9 +778,21 @@ function EventEntry({ event }: { event: EventRow }) {
 		>
 			<div className="mt-0.5">{eventIcon(event.type)}</div>
 			<div className="flex-1 min-w-0">
-				<div className="flex items-center justify-between">
-					<p className="text-sm font-medium">{event.type}</p>
-					<span className="text-xs text-muted-foreground">
+				<div className="flex items-center justify-between gap-2">
+					<div className="flex items-center gap-2 min-w-0">
+						<Badge
+							variant="outline"
+							className={`text-[10px] shrink-0 ${eventBadgeClass(event.type)}`}
+						>
+							{eventLabel(event.type)}
+						</Badge>
+						{summary && (
+							<span className="text-xs text-muted-foreground truncate">
+								{summary}
+							</span>
+						)}
+					</div>
+					<span className="text-xs text-muted-foreground shrink-0">
 						{formatTime(event.created_at)}
 					</span>
 				</div>

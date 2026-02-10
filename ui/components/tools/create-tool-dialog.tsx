@@ -5,7 +5,7 @@
 
 import { Wrench } from "lucide-react";
 import { useState } from "react";
-import type { CreateToolInput, ToolType } from "../../../engine/shared/types";
+import type { CreateToolInput } from "../../../engine/shared/types";
 import { Button } from "../ui/button";
 import {
 	Dialog,
@@ -17,13 +17,6 @@ import {
 } from "../ui/dialog";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
-import {
-	Select,
-	SelectContent,
-	SelectItem,
-	SelectTrigger,
-	SelectValue,
-} from "../ui/select";
 import { Textarea } from "../ui/textarea";
 
 interface CreateToolDialogProps {
@@ -64,7 +57,6 @@ export function CreateToolDialog({
 }: CreateToolDialogProps) {
 	const [name, setName] = useState("");
 	const [description, setDescription] = useState("");
-	const [type, setType] = useState<ToolType>("http");
 	const [parametersStr, setParametersStr] = useState(DEFAULT_PARAMETERS);
 	const [configStr, setConfigStr] = useState(DEFAULT_HTTP_CONFIG);
 	const [requiresApproval, setRequiresApproval] = useState(false);
@@ -73,7 +65,6 @@ export function CreateToolDialog({
 	const resetForm = () => {
 		setName("");
 		setDescription("");
-		setType("http");
 		setParametersStr(DEFAULT_PARAMETERS);
 		setConfigStr(DEFAULT_HTTP_CONFIG);
 		setRequiresApproval(false);
@@ -103,7 +94,7 @@ export function CreateToolDialog({
 			name: name.trim(),
 			description: description.trim(),
 			parameters,
-			type,
+			type: "http",
 			config: config as unknown as CreateToolInput["config"],
 			requires_approval: requiresApproval,
 		});
@@ -126,7 +117,12 @@ export function CreateToolDialog({
 						Create Tool
 					</DialogTitle>
 					<DialogDescription>
-						Register an HTTP webhook or internal tool that agents can call.
+						Register an HTTP webhook that agents can call. Use{" "}
+						<code className="bg-muted px-1 rounded text-xs">
+							{/* biome-ignore lint/suspicious/noTemplateCurlyInString: showing syntax to user */}
+							{"${secrets.name}"}
+						</code>{" "}
+						in headers for secret injection.
 					</DialogDescription>
 				</DialogHeader>
 
@@ -157,22 +153,6 @@ export function CreateToolDialog({
 							onChange={(e) => setDescription(e.target.value)}
 							className="min-h-16"
 						/>
-					</div>
-
-					{/* Type */}
-					<div className="flex flex-col gap-2">
-						<Label>
-							Type <span className="text-destructive">*</span>
-						</Label>
-						<Select value={type} onValueChange={(v) => setType(v as ToolType)}>
-							<SelectTrigger>
-								<SelectValue />
-							</SelectTrigger>
-							<SelectContent>
-								<SelectItem value="http">HTTP (Webhook)</SelectItem>
-								<SelectItem value="internal">Internal</SelectItem>
-							</SelectContent>
-						</Select>
 					</div>
 
 					{/* Parameters JSON */}

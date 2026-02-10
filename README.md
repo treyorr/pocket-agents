@@ -1,90 +1,107 @@
-# Pocket Agents
+# PocketAgents
 
-**Single-binary AI agent runtime** — SQLite-backed, zero external infrastructure.
+Single-binary infrastructure runtime for TanStack AI.
+
+PocketAgents gives your `useChat()` app production-ready agents, tools, RAG, monitoring, and auth — no external services required. Download one binary, run it, connect your TanStack AI client.
 
 ## Quick Start
 
 ```bash
-# Install dependencies
-bun install
-
-# Development (with HMR + console echo)
-bun run dev
-
-# Production
-bun run build        # → ./pocket-agents binary
+# Download and run
 ./pocket-agents serve --data-dir ./my-data
+
+# Or develop from source
+bun install
+bun run dev
 ```
+
+## Connect with `useChat()`
+
+```tsx
+import { useChat } from "@tanstack/ai-react";
+import { fetchServerSentEvents } from "@tanstack/ai";
+
+const { messages, sendMessage } = useChat({
+  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat"),
+});
+```
+
+With auth:
+
+```tsx
+const { messages, sendMessage } = useChat({
+  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat", {
+    headers: { Authorization: "Bearer pk_client_xxx" },
+  }),
+});
+```
+
+## Features
+
+- **Agents** — configure LLM model, system prompt, temperature, tool attachments, RAG knowledge
+- **Tools** — HTTP proxy gateway with secrets injection, URL interpolation, JSON Schema validation
+- **RAG** — upload documents, chunk/embed/search, passive context injection before `chat()`
+- **Monitoring** — AG-UI event timeline, run replay, token usage, tool health metrics
+- **Auth** — admin/client API keys with agent-scoped access control
+- **Admin Console** — built-in React SPA for managing everything
+
+## Architecture
+
+```
+PocketAgents = resolveAgent() + chat() + toServerSentEventsResponse()
+             + libsql infrastructure
+             + admin console (useChat)
+             + event logging (raw AG-UI → events table)
+```
+
+Three functions for the streaming pipeline. One database for everything else. One binary to ship it.
 
 ## Tech Stack
 
-| Layer   | Technology                        |
-| ------- | --------------------------------- |
-| Runtime | Bun + TypeScript                  |
-| Server  | `Bun.serve()` (native routes)     |
-| DB      | `bun:sqlite` + WAL                |
-| UI      | React SPA (shadcn/ui planned)     |
-| Binary  | `bun build --compile` (fullstack) |
+| Layer | Technology |
+|-------|-----------|
+| Runtime | Bun + TypeScript |
+| AI | TanStack AI (`chat()`, `useChat()`, AG-UI protocol) |
+| Server | `Bun.serve()` |
+| Database | `@libsql/client` (local SQLite, WAL mode) |
+| UI | React + TanStack Router + TanStack Query + shadcn/ui |
+| Binary | `bun build --compile` (single executable) |
 
-**Zero runtime dependencies.** Bun's HTML import bundles the React SPA and all assets directly into the compiled executable.
+## Dev Commands
 
-## Project Structure
-
-```
-engine/
-  index.ts              ← Bun.serve() entry — API routes + HTML import
-  cli/index.ts          ← CLI argument parser
-  config.ts             ← Global config singleton
-  db/index.ts           ← SQLite setup + migrations
-  modules/
-    models/             ← /api/models handlers + service + types
-    secrets/            ← /api/secrets handlers + service + types
-  utils/
-    crypto.ts           ← AES-256 encryption for secrets
-    logger.ts           ← Structured logging (console + JSONL)
-ui/
-  index.html            ← SPA entry (Bun auto-bundles scripts/styles)
-  main.tsx              ← React mount point
-  App.tsx               ← Root component
-  styles.css            ← Global styles
-```
-
-## Scripts
-
-| Command            | Description                              |
-| ------------------ | ---------------------------------------- |
-| `bun run dev`      | Dev server with HMR (`--watch`)          |
-| `bun run start`    | Production server (no HMR)               |
-| `bun run build`    | Compile to single binary                 |
-| `bun run check`    | Biome lint + format check                |
-| `bun run format`   | Biome format (write)                     |
-| `bun run typecheck`| TypeScript type checking                 |
+| Command | Description |
+|---------|-------------|
+| `bun run dev` | Dev server with HMR (`--watch`) |
+| `bun run check` | Biome lint + format check |
+| `bun run build` | Compile to single binary |
+| `bun run typecheck` | TypeScript type checking |
+| `bun run start` | Production server |
 
 ## CLI Options
 
 ```
 ./pocket-agents serve [options]
 
-  --port <number>         Port to listen on (default: 8080)
+  --port <number>         Port (default: 4631)
   --data-dir <path>       Data directory (default: ./pa_data)
-  --encryption-key <key>  Encryption key (auto-generated if omitted)
+  --admin-key <key>       Enable auth (dev mode if omitted)
+  --log-level <level>     debug | info | warn | error
   --help                  Show help
 ```
 
 ## API
 
+### Streaming (AG-UI SSE)
+
 ```
-GET  /health              → { status: "ok" }
-GET  /ready               → { status: "ready" }
-GET  /api/info            → { service, version, status }
-GET  /api/models          → list models
-POST /api/models          → create model
-GET  /api/secrets         → list secrets (values masked)
-POST /api/secrets         → create secret
+POST /api/agents/:id/chat   → ephemeral chat stream
+POST /api/agents/:id/runs   → durable run stream + event logging
+GET  /api/runs/:id/replay   → replay stored events as SSE
 ```
 
-## Architecture
+### CRUD (JSON REST)
 
-- **Dev**: `bun --watch engine/index.ts serve` — Bun's fullstack dev server bundles the HTML import on each request, serves with HMR and sourcemaps.
-- **Build**: `bun build --compile engine/index.ts --outfile pocket-agents` — Bun follows the HTML import, bundles all frontend assets, and embeds everything into one binary.
-- **Run**: `./pocket-agents serve` — single file, no Node, no Bun install needed. Ships the runtime, server, API, UI, and SQLite in one executable.
+```
+/api/agents, /api/models, /api/secrets, /api/tools
+/api/collections, /api/runs, /api/admin/keys, /api/client-keys
+```
