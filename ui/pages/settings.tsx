@@ -136,7 +136,7 @@ export function SettingsPage() {
 function SecretsTab() {
 	const { secrets, loading, error, refresh } = useSecrets();
 	const { create, loading: creating } = useCreateSecret();
-	const { remove } = useDeleteSecret();
+	const { remove, error: deleteError } = useDeleteSecret();
 	const [dialogOpen, setDialogOpen] = useState(false);
 
 	// Form state
@@ -195,6 +195,12 @@ function SecretsTab() {
 			{error && (
 				<div className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive">
 					{error}
+				</div>
+			)}
+
+			{deleteError && (
+				<div className="rounded-lg border border-amber-500/50 bg-amber-50 dark:bg-amber-950/20 p-3 text-sm text-amber-700 dark:text-amber-400">
+					⚠️ {deleteError}
 				</div>
 			)}
 
@@ -684,9 +690,9 @@ function ModelsTab() {
 			config:
 				baseUrl.trim() || apiVersion.trim()
 					? {
-							base_url: baseUrl.trim() || undefined,
-							api_version: apiVersion.trim() || undefined,
-						}
+						base_url: baseUrl.trim() || undefined,
+						api_version: apiVersion.trim() || undefined,
+					}
 					: undefined,
 		};
 		const result = await create(input);
@@ -763,9 +769,9 @@ function ModelsTab() {
 					try {
 						modelConfig = model.config_json
 							? (JSON.parse(model.config_json) as {
-									base_url?: string;
-									api_version?: string;
-								})
+								base_url?: string;
+								api_version?: string;
+							})
 							: null;
 					} catch {
 						modelConfig = null;

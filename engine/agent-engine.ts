@@ -17,6 +17,7 @@ import type {
 	ChatResponse,
 	ModelConfig,
 } from "./shared/types";
+import type { TrackedToolCall } from "./runtime/tools";
 
 /** Provider base URL registry — single source of truth for default endpoints. */
 const PROVIDER_BASE_URLS: Record<string, string> = {
@@ -44,6 +45,7 @@ export interface RunAgentChatParams {
 	modelConfig: ModelConfig;
 	apiKey?: string;
 	tools?: ChatTools;
+	trackedToolCalls?: TrackedToolCall[];
 }
 
 export async function runAgentChat(
@@ -71,6 +73,7 @@ export async function runAgentChat(
 			content: responseText,
 		},
 		model: params.model,
+		toolCalls: params.trackedToolCalls,
 	};
 }
 
@@ -95,7 +98,7 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 		if (!params.apiKey) {
 			throw new Error(
 				`Missing API key for provider "${params.provider}". ` +
-					"Attach a secret to the model or set environment variables.",
+				"Attach a secret to the model or set environment variables.",
 			);
 		}
 		return createOpenaiChat(model, params.apiKey, {
@@ -109,7 +112,7 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 			if (!params.apiKey) {
 				throw new Error(
 					'Missing API key for provider "anthropic". ' +
-						"Attach a secret to the model or set environment variables.",
+					"Attach a secret to the model or set environment variables.",
 				);
 			}
 			return createAnthropicChat(model, params.apiKey, {
@@ -121,7 +124,7 @@ function resolveAdapter(params: RunAgentChatParams): ChatAdapter {
 			if (!params.apiKey) {
 				throw new Error(
 					'Missing API key for provider "google". ' +
-						"Attach a secret to the model or set environment variables.",
+					"Attach a secret to the model or set environment variables.",
 				);
 			}
 			return createGeminiChat(model, params.apiKey, {

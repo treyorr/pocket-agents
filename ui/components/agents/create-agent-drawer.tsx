@@ -10,6 +10,7 @@ import type {
 	AgentConfig,
 	CreateAgentInput,
 } from "../../../engine/shared/types";
+import { useCollections } from "../../hooks/use-collections";
 import { useModels } from "../../hooks/use-models";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -48,6 +49,7 @@ export function CreateAgentDrawer({
 	submitting = false,
 }: CreateAgentDrawerProps) {
 	const { chatModels, loading: modelsLoading } = useModels();
+	const { collections, loading: collectionsLoading } = useCollections();
 
 	// Form state
 	const [name, setName] = useState("");
@@ -56,6 +58,8 @@ export function CreateAgentDrawer({
 	const [systemPrompt, setSystemPrompt] = useState("");
 	const [temperature, setTemperature] = useState("0.7");
 	const [maxTokens, setMaxTokens] = useState("");
+	const [topP, setTopP] = useState("");
+	const [collectionId, setCollectionId] = useState("__none__");
 
 	const resetForm = () => {
 		setName("");
@@ -64,6 +68,8 @@ export function CreateAgentDrawer({
 		setSystemPrompt("");
 		setTemperature("0.7");
 		setMaxTokens("");
+		setTopP("");
+		setCollectionId("__none__");
 	};
 
 	const handleSubmit = async (e: React.FormEvent) => {
@@ -73,11 +79,15 @@ export function CreateAgentDrawer({
 		if (systemPrompt.trim()) config.system_prompt = systemPrompt.trim();
 		if (temperature) config.temperature = Number.parseFloat(temperature);
 		if (maxTokens) config.max_tokens = Number.parseInt(maxTokens, 10);
+		const topPVal = topP ? Number.parseFloat(topP) : undefined;
+		if (topPVal !== undefined && !Number.isNaN(topPVal)) config.top_p = topPVal;
 
 		const input: CreateAgentInput = {
 			name: name.trim(),
 			description: description.trim() || undefined,
 			chat_model_id: chatModelId,
+			knowledge_collection_id:
+				collectionId === "__none__" ? undefined : collectionId,
 			config: Object.keys(config).length > 0 ? config : undefined,
 		};
 
@@ -236,6 +246,54 @@ export function CreateAgentDrawer({
 								</p>
 							</div>
 						</div>
+
+						{/* Top P */}
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="agent-top-p">Top P</Label>
+							<Input
+								id="agent-top-p"
+								type="number"
+								min="0"
+								max="1"
+								step="0.1"
+								placeholder="1.0"
+								value={topP}
+								onChange={(e) => setTopP(e.target.value)}
+							/>
+							<p className="text-xs text-muted-foreground">
+								Nucleus sampling — smaller values narrow token selection
+							</p>
+						</div>
+
+						{/* Knowledge Collection */}
+						<div className="flex flex-col gap-2">
+							<Label htmlFor="agent-collection">Knowledge Collection</Label>
+							{collectionsLoading ? (
+								<div className="text-muted-foreground text-sm">
+									Loading collections…
+								</div>
+							) : (
+								<Select
+									value={collectionId}
+									onValueChange={setCollectionId}
+								>
+									<SelectTrigger id="agent-collection">
+										<SelectValue placeholder="None" />
+									</SelectTrigger>
+									<SelectContent>
+										<SelectItem value="__none__">None</SelectItem>
+										{collections.map((c) => (
+											<SelectItem key={c.id} value={c.id}>
+												{c.name}
+											</SelectItem>
+										))}
+									</SelectContent>
+								</Select>
+							)}
+							<p className="text-xs text-muted-foreground">
+								Optional — attach a collection for RAG-based knowledge
+							</p>
+						</div>
 					</form>
 				</ScrollArea>
 
@@ -250,6 +308,6 @@ export function CreateAgentDrawer({
 					</Button>
 				</SheetFooter>
 			</SheetContent>
-		</Sheet>
+		</Sheet >
 	);
 }

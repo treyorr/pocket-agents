@@ -144,6 +144,19 @@ export const routes = {
 			if (auth instanceof Response) return auth;
 
 			const { id } = getParams<{ id: string }>(req);
+
+			// Check if any models reference this secret
+			const linkedModels = await SecretService.getLinkedModels(id);
+			if (linkedModels.length > 0) {
+				return Response.json(
+					{
+						error: "Secret is in use by models and cannot be deleted",
+						models: linkedModels,
+					},
+					{ status: 409 },
+				);
+			}
+
 			if (!(await SecretService.deleteById(id))) {
 				return notFound("Secret");
 			}
@@ -425,6 +438,31 @@ export const routes = {
 			return Response.json(collection);
 		},
 
+		async PATCH(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
+			const { id } = getParams<{ id: string }>(req);
+			const body = await req.json();
+
+			try {
+				const collection = await CollectionService.update(id, {
+					name: body.name,
+					description: body.description,
+				});
+				if (!collection) {
+					return notFound("Collection");
+				}
+				logger.info("Collection updated", {
+					id: collection.id,
+					name: collection.name,
+				});
+				return Response.json(collection);
+			} catch (e) {
+				return serverError(e, "Collection update");
+			}
+		},
+
 		async DELETE(req: Request) {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
@@ -569,6 +607,56 @@ export const routes = {
 			} catch (e) {
 				return serverError(e, "File upload");
 			}
+		},
+	},
+
+	"/api/files/:id": {
+		async DELETE(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
+			const { id } = getParams<{ id: string }>(req);
+			if (!(await CollectionService.deleteFile(id))) {
+				return notFound("File");
+			}
+			logger.info("File deleted", { id });
+			return Response.json({ ok: true });
+		},
+	},
+
+	"/api/files/:id/retry": {
+		async POST(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
+			const { id } = getParams<{ id: string }>(req);
+			const file = await CollectionService.resetFileForRetry(id);
+			if (!file) {
+				return Response.json(
+					{ error: "File not found or not in failed state" },
+					{ status: 400 },
+				);
+			}
+
+			// Look up the collection's embedding model
+			const collection = await CollectionService.getById(file.collection_id);
+			if (!collection) {
+				return Response.json(
+					{ error: "Collection not found" },
+					{ status: 500 },
+				);
+			}
+
+			// Re-trigger ingestion
+			ingestFile(id, collection.embedding_model_id).catch((e) => {
+				logger.error("Retry ingestion failed", {
+					fileId: id,
+					error: e instanceof Error ? e.message : String(e),
+				});
+			});
+
+			logger.info("File retry triggered", { id });
+			return Response.json(file);
 		},
 	},
 
@@ -750,7 +838,13 @@ export const routes = {
 			if (auth instanceof Response) return auth;
 
 			const { id, toolId } = getParams<{ id: string; toolId: string }>(req);
-			await ToolService.detachFromAgent(id, toolId);
+			const result = await ToolService.detachFromAgent(id, toolId);
+			if (result.blocked) {
+				return Response.json(
+					{ error: result.reason },
+					{ status: 409 },
+				);
+			}
 			logger.info("Tool detached from agent", { agentId: id, toolId });
 			return Response.json({ ok: true });
 		},

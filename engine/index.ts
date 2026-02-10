@@ -46,8 +46,8 @@ const server = Bun.serve({
 	},
 });
 
-logger.info(`🚀 Server running at ${server.url}`);
-logger.info(`📁 Data directory: ${config.dataDir}`);
+logger.info(`Server running at ${server.url}`);
+logger.info(`Data directory: ${config.dataDir}`);
 
 // ── Graceful shutdown ───────────────────────────────────────
 function gracefulShutdown(signal?: string) {

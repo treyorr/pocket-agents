@@ -146,7 +146,7 @@ export async function executeRun(runId: string): Promise<void> {
 			// biome-ignore lint: dynamic tool array from DB
 			let tools: any[] = [];
 			try {
-				tools = await buildAgentTools(agent.id);
+				tools = await buildAgentTools(agent.id, agent.knowledge_collection_id);
 			} catch (e) {
 				const msg = e instanceof Error ? e.message : String(e);
 				logger.warn("Failed to build agent tools", { runId, error: msg });
@@ -259,7 +259,7 @@ export async function executeRun(runId: string): Promise<void> {
 		await EventService.log(runId, "run_failed", { error: msg }, "error");
 
 		// Fire callback even on failure
-		fireCallbackIfNeeded(runId).catch(() => {});
+		fireCallbackIfNeeded(runId).catch(() => { });
 	}
 }
 
@@ -436,7 +436,7 @@ export async function resumeRunAfterApproval(runId: string): Promise<void> {
 		// biome-ignore lint: dynamic tool array from DB
 		let tools: any[] = [];
 		try {
-			tools = await buildAgentTools(agent.id);
+			tools = await buildAgentTools(agent.id, agent.knowledge_collection_id);
 		} catch {
 			tools = [];
 		}
@@ -468,7 +468,7 @@ export async function resumeRunAfterApproval(runId: string): Promise<void> {
 		logger.info("Run completed after approval", { runId });
 
 		// Fire callback
-		fireCallbackIfNeeded(runId).catch(() => {});
+		fireCallbackIfNeeded(runId).catch(() => { });
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		logger.error("resumeRun failed", { runId, error: msg });
@@ -480,7 +480,7 @@ export async function resumeRunAfterApproval(runId: string): Promise<void> {
 
 		await EventService.log(runId, "run_failed", { error: msg }, "error");
 
-		fireCallbackIfNeeded(runId).catch(() => {});
+		fireCallbackIfNeeded(runId).catch(() => { });
 	}
 }
 

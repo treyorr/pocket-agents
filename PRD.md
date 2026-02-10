@@ -1,9 +1,9 @@
 # Agent Runtime PRD
 ## "PocketBase for AI Agents" - Single Binary Production Runtime
 
-**Status**: Feature-complete — All milestones done, architectural review passed, manual testing + production hardening remaining  
+**Status**: Bug-fix pass complete — All milestones done, 15 UI/API fixes applied, regression testing + RAG chat integration remaining  
 **Author**: Collaborative Design (Perplexity + You)  
-**Date**: February 5, 2026 (updated Feb 9, 2026)  
+**Date**: February 5, 2026 (updated Feb 9, 2026 — post bug-fix pass)  
 **Target**: 2-3 month MVP timeline
 
 ***
@@ -241,7 +241,7 @@ POST /api/secrets
 GET /api/models → list all models
 DELETE /api/models/:id
 GET /api/secrets → list (values masked)
-DELETE /api/secrets/:id
+DELETE /api/secrets/:id        → returns 409 + { models: [...] } if secret is in use
 ```
 
 ### 4.2 Collections (Knowledge Bases)
@@ -252,11 +252,21 @@ POST /api/collections
   "embeddingModelId": "model_text-embedding-3-small"
 } → { collectionId }
 
+PATCH /api/collections/:id
+{
+  "name": "updated_name",
+  "description": "updated description"
+} → { collection }
+
 POST /api/files (multipart)
 form: file, collectionId → { fileId, status: "processing" }
 
+DELETE /api/files/:id           → removes file + vectors + memory items
+POST /api/files/:id/retry       → resets failed file to pending for re-ingestion
+
 GET /api/collections → list with item counts
 GET /api/collections/:id/documents → searchable list
+DELETE /api/collections/:id
 ```
 
 ### 4.3 Agents
@@ -440,7 +450,7 @@ Production (--admin-key set):
 
 | Name | Description | Parameters | Implementation |
 |------|-------------|------------|-----------------|
-| `search_memory` | Search knowledge collection by embedding | `{collectionId, query, k}` | JS-side cosine similarity over BLOB vectors |
+| `search_memory` | Search agent's knowledge collection by embedding | `{query, k?}` | JS-side cosine similarity; `collection_id` auto-bound from agent's linked collection |
 | `list_collections` | List all memory collections | `{}` | Query `collections` table |
 | `list_files` | List uploaded files in a collection | `{collectionId?}` | Query `files` table |
 | `list_tools` | List tools attached to an agent | `{agentId?}` | Query `agent_tools` table |
@@ -464,9 +474,10 @@ Quick links: Agents | Runs | Tools | Memory | Models
 
 ### 6.3 Agents (List + Detail with Inline Chat) ✅
 **List**: name, chat model, model provider badge, description, create drawer  
+**Create drawer**: name, description, model, system prompt, temperature, max_tokens, **top_p**, **knowledge collection selector** ← *updated*  
 **Detail** (HuggingFace-style tabs):
-- **Chat** (default tab) — ephemeral inline conversation, messages not persisted ✅
-- **Tools** — attach/detach tools, HITL badge, available tools grid ✅
+- **Chat** (default tab) — ephemeral inline conversation with **markdown rendering**, auto-scroll, empty response guard ← *updated*
+- **Tools** — attach/detach tools, HITL badge, available tools grid; **auto-attached `search_memory` shows lock icon** when agent has a knowledge collection (cannot be detached while linked) ← *updated*
 - **Overview** — model card, configuration (temperature, max_tokens, top_p), system prompt, activity status, timestamps ✅
 
 ### 6.4 Runs (List + Timeline) ✅ (UI built, executor pending)
@@ -499,16 +510,28 @@ The ephemeral `/chat` endpoint also works independently with tools.
 **Sidebar nav**: Agents → Knowledge → Tools → Monitoring → Settings  
 **Collections grid**: name, embedding model badge, dimension badge, chunk count, create + delete  
 **Collection detail** (two tabs):
-- **Documents tab** — drag-and-drop upload zone, file list with ingestion status (pending/processing/completed/failed), chunk counts
-- **RAG Search Tester tab** — query input + top-k selector (3/5/10/20), result cards with similarity score badges (color-coded), metadata display
+- **Documents tab** — drag-and-drop upload zone, file list with ingestion status (pending/processing/completed/failed), chunk counts, **live polling** (3s), **delete file + retry failed** buttons ← *updated*
+- **RAG Search Tester tab** — query input + top-k selector (3/5/10/20), result cards with similarity score badges (color-coded), **truncated content with expand toggle**, **metadata as key-value pairs** ← *updated*
+- **Header actions** — Edit (name/description) + Delete with confirmation dialog ← *added*
 
 Helps users validate retrieval quality *before* wiring to an agent.
+
+> **RAG Auto-Attachment (implemented):** When an agent is linked to a knowledge
+> collection (`knowledge_collection_id`), the `search_memory` internal tool is
+> automatically created and attached. The LLM actively decides when to search —
+> the tool's `collection_id` is pre-bound at runtime so the LLM only provides a
+> `query`. The tool cannot be detached while a collection is linked (409 guard).
+> Removing the collection auto-detaches the tool.
+>
+> **Streaming (v2):** Chat uses synchronous request/response (`stream: false`).
+> Token-by-token streaming (SSE/WebSocket) is deferred to v2.
 
 ### 6.7 Other Console Pages
 - **Monitoring** ✅ — runs list, run detail (Approval/Timeline/Details tabs), HITL approval queue with payload editor, summary cards (runs, awaiting approval, models, secrets), LLM providers
 - **Settings** ✅ — Secrets CRUD + Models CRUD with chat/embedding type support
-- **Dashboard** (stub — needs summary cards, recent activity)
+- **Dashboard** ✅ — summary cards (8 metrics), quick links, recent runs with status badges
 - **Tools** ✅ — full tool registry with create/delete, detail view, playground + Network Inspector
+- **Empty states** — all pages use consistent primary-variant CTA buttons ← *standardized*
 
 ***
 

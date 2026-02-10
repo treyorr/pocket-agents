@@ -36,7 +36,12 @@ export const AgentService = {
 				now,
 			],
 		});
-		return result.rows[0] as unknown as AgentRow;
+		const agent = result.rows[0] as unknown as AgentRow;
+
+		// Auto-attach search_memory if knowledge collection is linked
+		await syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
+
+		return agent;
 	},
 
 	async list(): Promise<AgentRow[]> {
@@ -101,7 +106,14 @@ export const AgentService = {
 			sql: `UPDATE agents SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
 			args: values,
 		});
-		return (result.rows[0] as unknown as AgentRow) ?? null;
+		const agent = (result.rows[0] as unknown as AgentRow) ?? null;
+
+		// Sync search_memory tool if knowledge_collection_id changed
+		if (agent && data.knowledge_collection_id !== undefined) {
+			await syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
+		}
+
+		return agent;
 	},
 
 	async deleteById(id: string): Promise<boolean> {
@@ -112,3 +124,33 @@ export const AgentService = {
 		return result.rowsAffected > 0;
 	},
 };
+
+// ── Helpers ─────────────────────────────────────────────────
+
+/**
+ * Sync the search_memory tool attachment based on knowledge collection.
+ * - If collectionId is set: ensure tool exists + attach
+ * - If collectionId is null/undefined: detach search_memory
+ */
+export async function syncSearchMemoryTool(
+	agentId: string,
+	collectionId: string | null | undefined,
+): Promise<void> {
+	const { ToolService } = await import("./tools");
+
+	if (collectionId) {
+		// Ensure tool exists and attach it
+		const tool = await ToolService.ensureSearchMemoryTool();
+		await ToolService.attachToAgent(agentId, tool.id);
+	} else {
+		// Detach search_memory if it exists
+		const tool = await ToolService.getByName("search_memory");
+		if (tool) {
+			// Bypass the guard — we're the system removing it
+			await db.execute({
+				sql: "DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
+				args: [agentId, tool.id],
+			});
+		}
+	}
+}

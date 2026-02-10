@@ -87,6 +87,31 @@ export const CollectionService = {
 		return (result.rows[0] as unknown as CollectionRow) ?? null;
 	},
 
+	async update(
+		id: string,
+		data: { name?: string; description?: string },
+	): Promise<CollectionRow | null> {
+		const fields: string[] = [];
+		const values: (string | null)[] = [];
+		if (data.name !== undefined) {
+			fields.push("name = ?");
+			values.push(data.name);
+		}
+		if (data.description !== undefined) {
+			fields.push("description = ?");
+			values.push(data.description || null);
+		}
+		if (fields.length === 0) return this.getById(id);
+		fields.push("updated_at = ?");
+		values.push(String(Date.now()));
+		values.push(id);
+		const result = await db.execute({
+			sql: `UPDATE collections SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
+			args: values,
+		});
+		return (result.rows[0] as unknown as CollectionRow) ?? null;
+	},
+
 	async deleteById(id: string): Promise<boolean> {
 		// Clean up memory_vectors (no FK cascade on a regular table)
 		const itemsResult = await db.execute({
@@ -145,6 +170,69 @@ export const CollectionService = {
 			args: [collectionId, limit, offset],
 		});
 		return result.rows as unknown as MemoryItemRow[];
+	},
+
+	/** Delete a file and all its associated memory items + vectors. */
+	async deleteFile(fileId: string): Promise<boolean> {
+		// Find memory items for this file
+		const itemsResult = await db.execute({
+			sql: "SELECT id FROM memory_items WHERE file_id = ?",
+			args: [fileId],
+		});
+		const items = itemsResult.rows as unknown as { id: number }[];
+
+		// Delete vectors + items in a transaction
+		if (items.length > 0) {
+			const tx = await db.transaction("write");
+			try {
+				for (const item of items) {
+					await tx.execute({
+						sql: "DELETE FROM memory_vectors WHERE rowid = ?",
+						args: [item.id],
+					});
+				}
+				await tx.execute({
+					sql: "DELETE FROM memory_items WHERE file_id = ?",
+					args: [fileId],
+				});
+				await tx.commit();
+			} catch {
+				await tx.rollback();
+			}
+		}
+
+		// Get collection_id before deleting
+		const fileResult = await db.execute({
+			sql: "SELECT collection_id FROM files WHERE id = ?",
+			args: [fileId],
+		});
+		const fileRow = fileResult.rows[0] as unknown as
+			| { collection_id: string }
+			| undefined;
+
+		// Delete the file record
+		const result = await db.execute({
+			sql: "DELETE FROM files WHERE id = ?",
+			args: [fileId],
+		});
+
+		// Refresh collection item count
+		if (fileRow) {
+			await this.refreshItemCount(fileRow.collection_id);
+		}
+
+		return result.rowsAffected > 0;
+	},
+
+	/** Reset a failed file for re-ingestion. */
+	async resetFileForRetry(fileId: string): Promise<FileRow | null> {
+		const result = await db.execute({
+			sql: `UPDATE files SET ingestion_status = 'pending', error_message = NULL, chunk_count = 0
+				 WHERE id = ? AND ingestion_status = 'failed'
+				 RETURNING *`,
+			args: [fileId],
+		});
+		return (result.rows[0] as unknown as FileRow) ?? null;
 	},
 
 	/**

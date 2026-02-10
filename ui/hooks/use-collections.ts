@@ -207,3 +207,64 @@ export function useUploadFile() {
 		error: errorMessage(mutation.error),
 	};
 }
+
+// ── Delete file from collection ─────────────────────────────
+
+export function useDeleteFile() {
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (fileId: string) => apiDelete(`/files/${fileId}`),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+		},
+	});
+
+	const remove = async (fileId: string, collectionId: string) => {
+		try {
+			await mutation.mutateAsync(fileId);
+			queryClient.invalidateQueries({
+				queryKey: queryKeys.collectionDocuments(collectionId),
+			});
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	return {
+		remove,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
+}
+
+// ── Retry failed file ingestion ─────────────────────────────
+
+export function useRetryFile() {
+	const queryClient = useQueryClient();
+	const mutation = useMutation({
+		mutationFn: (fileId: string) =>
+			apiPost<FileRow>(`/files/${fileId}/retry`, {}),
+		onSuccess: () => {
+			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+		},
+	});
+
+	const retry = async (fileId: string, collectionId: string) => {
+		try {
+			await mutation.mutateAsync(fileId);
+			queryClient.invalidateQueries({
+				queryKey: queryKeys.collectionDocuments(collectionId),
+			});
+			return true;
+		} catch {
+			return false;
+		}
+	};
+
+	return {
+		retry,
+		loading: mutation.isPending,
+		error: errorMessage(mutation.error),
+	};
+}

@@ -79,7 +79,7 @@ export function AgentsPage() {
 							chat model in Settings first.
 						</p>
 					</div>
-					<Button onClick={() => setDrawerOpen(true)} variant="outline">
+					<Button onClick={() => setDrawerOpen(true)}>
 						<Plus className="size-4" />
 						Create Your First Agent
 					</Button>

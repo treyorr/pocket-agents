@@ -5,7 +5,7 @@ This document tracks **execution goals**, **milestones**, and **current status**
 
 ---
 
-## Current Status (updated Feb 9, 2026 — feature-complete, hardening phase)
+## Current Status (updated Feb 9, 2026 — RAG auto-attachment complete, testing phase)
 
 **Foundation complete (Milestone 1):**
 - [x] Bun.serve() runtime with fullstack dev server + SPA fallback
@@ -88,13 +88,42 @@ This document tracks **execution goals**, **milestones**, and **current status**
 - [x] **Consolidated provider base URLs** in agent-engine.ts into single `PROVIDER_BASE_URLS` registry
 - [x] `bun run check` passes (0 engine errors, only pre-existing UI lint warnings)
 
+**Manual Testing Bug-Fix Pass (completed Feb 9, 2026):**
+- [x] **B1**: Secret deletion guard — `DELETE /api/secrets/:id` returns 409 with linked model names; UI shows amber warning
+- [x] **C1**: Chat markdown rendering — `renderMarkdown()` for assistant messages (bold, italic, code, headers, lists)
+- [x] **C2**: Chat auto-scroll — `useEffect` depends on `messages.length`
+- [x] **C3**: Empty assistant responses — fallback message shown
+- [x] **C4**: Top P field added to Create Agent drawer (parity with Edit)
+- [x] **C5**: Knowledge Collection selector added to Create Agent drawer
+- [x] **D1**: Ingestion status polling (3s interval while files pending/processing)
+- [x] **D2**: File management — `DELETE /api/files/:id` + `POST /api/files/:id/retry` + UI buttons
+- [x] **D3**: Chunk count computed from files (not stale `item_count` column)
+- [x] **D4**: Search result truncation (200 chars) with expand/collapse toggle
+- [x] **D5**: Metadata rendered as key-value pairs instead of raw JSON
+- [x] **D6**: Knowledge collection selector during agent creation (same as C5)
+- [x] **D7**: Collection edit/delete — `PATCH /api/collections/:id` + `CollectionService.update()` + Edit/Delete buttons in header
+- [x] **G1**: Empty-state buttons standardized to default (primary) variant across all pages
+
+**RAG Auto-Attachment (completed Feb 9, 2026):**
+- [x] `ToolService.ensureSearchMemoryTool()` — idempotent creation of built-in `search_memory` internal tool
+- [x] `syncSearchMemoryTool()` in `agents.ts` — auto-attach on agent create/update when `knowledge_collection_id` is set, auto-detach when cleared
+- [x] Detach guard — `ToolService.detachFromAgent()` returns 409 if removing `search_memory` while collection is linked
+- [x] Runtime context binding — `buildAgentTools(agentId, collectionId)` pre-binds collection to `search_memory` handler
+- [x] `handleSearchMemory()` uses pre-bound collection fallback — LLM only provides `query`
+- [x] Chat + executor both pass `agent.knowledge_collection_id` to `buildAgentTools()`
+- [x] UI: Lock icon + disabled detach button for auto-attached `search_memory` in Agent Detail Tools tab
+
 **Remaining — v1 Release (production hardening):**
-- [ ] End-to-end manual testing (see testing checklist below)
+- [ ] End-to-end regression testing (see updated testing checklist below)
 - [ ] README + quickstart guide + auth examples
 - [ ] Multi-platform builds (Linux x64, macOS x64/arm64)
 - [ ] Rate limiting (per-key)
 - [ ] Error boundaries in React UI
 - [ ] Performance testing (1k runs, 10k vectors)
+
+**v2 Backlog:**
+- [ ] Streaming chat (SSE/WebSocket for token-by-token responses)
+- [ ] Passive RAG injection (auto-prepend relevant chunks to system prompt)
 
 ---
 
@@ -254,8 +283,8 @@ The **single most important remaining piece** — without it, runs are just data
 ## Near-Term Next Steps
 
 ### Recommended Order (Updated Feb 9, 2026)
-Steps 1–14 are complete. All features implemented + architectural review passed.
-The remaining work is **manual testing → fix bugs → production hardening → release**.
+Steps 1–15 complete. All features implemented + architectural review passed + first bug-fix pass done.
+The remaining work is **regression testing → RAG chat integration → production hardening → release**.
 
 1. ~~**PocketBase-style auth** — admin key, client key generation, route protection~~ ✅
 2. ~~**Collections + memory schema** — tables, FKs, sqlite-vec setup~~ ✅
@@ -270,17 +299,23 @@ The remaining work is **manual testing → fix bugs → production hardening →
 11. ~~**Async callbacks** — `callback_url` support for fire-and-forget integration~~ ✅
 12. ~~**Dashboard + polish** — summary cards, agent edit, Settings API key UI~~ ✅
 13. ~~**Architectural review** — spec violation fix, type safety, DRY, embeddings robustness~~ ✅
-14. **End-to-end manual testing** ← **YOU ARE HERE**
-15. **Bug fixes** from testing
-16. **README + quickstart guide**
-17. **Multi-platform builds** (Linux x64, macOS arm64/x64)
-18. **Release v1**
+14. ~~**End-to-end manual testing** — first pass complete~~ ✅
+15. ~~**Bug fixes** — 15 fixes across settings, agents, knowledge, UI consistency~~ ✅
+16. **Regression testing** ← **YOU ARE HERE** (re-run testing checklist post-fixes)
+17. **RAG chat integration** — auto-inject collection knowledge into `/api/agents/:id/chat`
+18. **README + quickstart guide**
+19. **Multi-platform builds** (Linux x64, macOS arm64/x64)
+20. **Release v1**
 
 ---
 
 ## Manual Testing Checklist (v1 Release Gate)
 
 Work through each section top-to-bottom. Every failure → file a bug, fix it, re-test.
+
+> **Note (Feb 9, 2026):** First-pass testing completed. Sections B–D + General UI had bugs that
+> have now been fixed (15 fixes total). This checklist should be re-run as a regression test
+> to confirm all fixes work correctly in the browser.
 
 ### A. Fresh Start (clean slate)
 - [ ] Delete `pa_data/` and start server — verify it creates dirs, generates encryption key
@@ -292,22 +327,33 @@ Work through each section top-to-bottom. Every failure → file a bug, fix it, r
 - [ ] Create a **chat** model (e.g. `gpt-4.1-mini` / `gemini-2.5-flash`) linked to the secret
 - [ ] Create an **embedding** model (e.g. `text-embedding-3-small`) linked to the secret
 - [ ] Verify models + secrets show in Settings lists
-- [ ] Delete a secret → verify linked model still shows (FK is nullable)
+- [ ] Delete a secret that is linked to a model → verify **amber warning banner** shows model names (409 guard) ← *FIXED*
+- [ ] Delete a secret that is NOT linked to any model → verify it deletes successfully
 
 ### C. Agents: CRUD + Chat
-- [ ] Create an agent via Agents page (name, description, pick chat model)
+- [ ] Create an agent via Agents page (name, description, pick chat model, **Top P**, **Knowledge Collection**) ← *Top P + Collection selector ADDED*
+- [ ] Verify empty-state "Create Your First Agent" button uses **primary style** (not outline) ← *FIXED*
 - [ ] Open agent detail → Overview tab shows correct model, timestamps
-- [ ] Open agent detail → Chat tab → send a message → get a response
+- [ ] Open agent detail → Chat tab → send a message → get a **markdown-formatted** response ← *FIXED*
+- [ ] Verify chat **auto-scrolls** to latest message ← *FIXED*
+- [ ] Send a message that triggers an empty response → verify fallback text appears ← *FIXED*
 - [ ] Edit agent (change name, description, system prompt, temperature) → verify changes persist
 - [ ] Delete agent → verify it disappears from list
 
 ### D. Knowledge: Collections + RAG
 - [ ] Create a collection (pick embedding model) via Knowledge page
-- [ ] Open collection → upload a `.txt` or `.md` file via drag-and-drop
-- [ ] Verify ingestion status transitions: pending → processing → completed
-- [ ] Check document list shows file + chunk count
+- [ ] Open collection → verify **Edit** and **Delete** buttons in header ← *ADDED*
+- [ ] Edit collection name/description → verify changes persist ← *ADDED*
+- [ ] Upload a `.txt` or `.md` file via drag-and-drop
+- [ ] Verify ingestion status transitions: pending → processing → completed (**live polling, no refresh needed**) ← *FIXED*
+- [ ] Check document list shows file + chunk count; header badge shows **correct total chunks** ← *FIXED*
+- [ ] Click **Delete** (trash icon) on a file → verify file removed ← *ADDED*
+- [ ] Upload a file that fails ingestion → verify **Retry** button appears ← *ADDED*
 - [ ] Switch to RAG Search Tester tab → query → verify results with similarity scores
-- [ ] Attach collection to an agent → chat with the agent → verify it references knowledge
+- [ ] Verify search result text is **truncated** with "Show more" toggle ← *FIXED*
+- [ ] Verify metadata displays as **key-value pairs** (not raw JSON) ← *FIXED*
+- [ ] Delete the collection → verify redirect to Knowledge page ← *ADDED*
+- [ ] Attach collection to an agent → chat with the agent → _Note: RAG auto-injection into `/chat` is not yet implemented_
 
 ### E. Tools: Create + Test + Attach
 - [ ] Create an HTTP tool via Tools page (e.g. a simple GET endpoint like httpbin.org)
@@ -356,9 +402,25 @@ Work through each section top-to-bottom. Every failure → file a bug, fix it, r
 
 ---
 
-### Status: Feature-Complete → Testing Phase (Feb 9, 2026)
-All 4 milestones complete. Architectural review passed (spec violation fixed, robustness
-improvements applied). The codebase is ready for hands-on end-to-end testing. The testing
-checklist above is the v1 release gate — every item must pass before shipping.
+### Status: Bug-Fix Pass Complete → Regression Testing (Feb 9, 2026)
+All 4 milestones complete. Architectural review passed. First manual testing pass identified
+15 bugs; all have been fixed (see "Manual Testing Bug-Fix Pass" section above). The testing
+checklist has been updated with regression items marked ← *FIXED* / ← *ADDED*.
 
-**After testing passes:** Write README, set up multi-platform builds, ship v1.
+**Immediate next steps:**
+1. **Re-run the testing checklist** in the browser to confirm all 15 fixes work
+2. **RAG chat integration** — auto-inject collection context into `/api/agents/:id/chat`
+3. **README + quickstart guide** + auth examples
+4. **Multi-platform builds** → release v1
+
+---
+
+### New API Endpoints Added (Bug-Fix Pass)
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `PATCH` | `/api/collections/:id` | Edit collection name/description |
+| `DELETE` | `/api/files/:id` | Delete a file + its vectors/items |
+| `POST` | `/api/files/:id/retry` | Reset failed file for re-ingestion |
+
+Existing `DELETE /api/secrets/:id` now returns **409 Conflict** with `{ models: [...] }` if the secret is linked to models.

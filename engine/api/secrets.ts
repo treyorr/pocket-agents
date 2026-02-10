@@ -49,6 +49,15 @@ export const SecretService = {
 		return (result.rows[0] as unknown as SecretRow) ?? null;
 	},
 
+	/** Check if any models reference this secret. Returns model names if in use. */
+	async getLinkedModels(id: string): Promise<string[]> {
+		const result = await db.execute({
+			sql: "SELECT name FROM models WHERE secret_id = ?",
+			args: [id],
+		});
+		return (result.rows as unknown as { name: string }[]).map((r) => r.name);
+	},
+
 	async deleteById(id: string): Promise<boolean> {
 		const result = await db.execute({
 			sql: "DELETE FROM secrets WHERE id = ?",

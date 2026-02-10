@@ -11,7 +11,7 @@
  */
 
 import { runAgentChat } from "../agent-engine";
-import { buildAgentTools } from "../runtime/tools";
+import { buildAgentTools, ToolCallTracker } from "../runtime/tools";
 import type {
 	AgentConfig,
 	ChatMessage,
@@ -19,6 +19,7 @@ import type {
 	ModelConfig,
 } from "../shared/types";
 import { logger } from "../utils/logger";
+import { syncSearchMemoryTool } from "./agents";
 import { AgentService } from "./agents";
 import { ModelService } from "./models";
 import { SecretService } from "./secrets";
@@ -114,11 +115,25 @@ export async function chat(
 	}
 	messages.push(...body.messages);
 
-	// 6. Resolve agent's attached tools → TanStack AI server tools
+	// 6. Lazy-sync: ensure search_memory is attached for existing agents
+	//    (one-time catch-up for agents created before auto-attachment code)
+	if (agent.knowledge_collection_id) {
+		try {
+			await syncSearchMemoryTool(params.id, agent.knowledge_collection_id);
+		} catch (e) {
+			logger.warn("Lazy sync of search_memory failed", {
+				agentId: params.id,
+				error: e instanceof Error ? e.message : String(e),
+			});
+		}
+	}
+
+	// 7. Resolve agent's attached tools → TanStack AI server tools
+	const tracker = new ToolCallTracker();
 	// biome-ignore lint: dynamic tool array from DB
 	let tools: any[] = [];
 	try {
-		tools = await buildAgentTools(params.id);
+		tools = await buildAgentTools(params.id, agent.knowledge_collection_id, tracker);
 		if (tools.length > 0) {
 			logger.debug("Chat loaded agent tools", {
 				agentId: params.id,
@@ -134,7 +149,7 @@ export async function chat(
 		tools = [];
 	}
 
-	// 7. Call LLM via TanStack AI (with tools if available)
+	// 8. Call LLM via TanStack AI (with tools if available)
 	try {
 		const response = await runAgentChat({
 			provider: model.provider,
@@ -144,12 +159,18 @@ export async function chat(
 			modelConfig,
 			apiKey,
 			tools: tools.length > 0 ? tools : undefined,
+			trackedToolCalls: tracker.getCalls(),
 		});
+
+		// Re-capture calls after LLM execution (tracker mutates during chat)
+		response.toolCalls = tracker.getCalls();
+
 		logger.info("Chat completed", {
 			agentId: params.id,
 			model: model.name,
 			provider: model.provider,
 			toolsAvailable: tools.length,
+			toolCallsMade: response.toolCalls?.length ?? 0,
 		});
 		return Response.json(response);
 	} catch (e) {

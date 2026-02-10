@@ -9,13 +9,18 @@ import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import {
 	ArrowLeft,
 	Bot,
+	ChevronDown,
+	ChevronRight,
 	Clock,
 	Cpu,
+	FileText,
 	KeyRound,
 	Loader2,
+	Lock,
 	MessageSquare,
 	Pencil,
 	Plus,
+	Search,
 	Send,
 	Settings2,
 	Trash2,
@@ -237,7 +242,7 @@ export function AgentDetailPage() {
 
 				{/* ── Tools Tab ─────────────────────────────────── */}
 				<TabsContent value="tools" className="mt-4">
-					<AgentToolsTab agentId={agent.id} />
+					<AgentToolsTab agentId={agent.id} knowledgeCollectionId={agent.knowledge_collection_id} />
 				</TabsContent>
 
 				{/* ── Overview Tab ──────────────────────────────── */}
@@ -578,9 +583,17 @@ function EditAgentDialog({
 
 // ── Agent Chat Tab (inline, HuggingFace-style) ─────────────
 
+interface ToolCallInfo {
+	toolName: string;
+	args: Record<string, unknown>;
+	result: unknown;
+	durationMs: number;
+}
+
 interface DisplayMessage {
 	role: "user" | "assistant";
 	content: string;
+	toolCalls?: ToolCallInfo[];
 }
 
 function AgentChatTab({
@@ -601,7 +614,7 @@ function AgentChatTab({
 
 	useEffect(() => {
 		messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, []);
+	}, [messages.length]);
 
 	const handleSend = useCallback(async () => {
 		const text = input.trim();
@@ -626,9 +639,21 @@ function AgentChatTab({
 			const response = await apiPost<ChatResponse>(`/agents/${agentId}/chat`, {
 				messages: apiMessages,
 			});
+			const content =
+				response.message.content?.trim() ||
+				"_(Empty response — the model returned no content)_";
 			setMessages((prev) => [
 				...prev,
-				{ role: "assistant", content: response.message.content },
+				{
+					role: "assistant",
+					content,
+					toolCalls: response.toolCalls?.map((tc) => ({
+						toolName: tc.toolName,
+						args: tc.args,
+						result: tc.result,
+						durationMs: tc.durationMs,
+					})),
+				},
 			]);
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e);
@@ -744,6 +769,53 @@ function AgentChatTab({
 
 // ── Message Bubble ──────────────────────────────────────────
 
+/** Minimal markdown-to-HTML for assistant messages. */
+function renderMarkdown(text: string): string {
+	let html = text
+		// Escape HTML
+		.replace(/&/g, "&amp;")
+		.replace(/</g, "&lt;")
+		.replace(/>/g, "&gt;")
+		// Code blocks (```)
+		.replace(
+			/```(\w*)\n([\s\S]*?)```/g,
+			(_m, lang, code) =>
+				`<pre class="bg-background/50 rounded-md p-3 my-2 overflow-x-auto text-xs font-mono">${code.trim()}</pre>`,
+		)
+		// Inline code
+		.replace(
+			/`([^`]+)`/g,
+			'<code class="bg-background/50 rounded px-1 py-0.5 text-xs font-mono">$1</code>',
+		)
+		// Bold
+		.replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
+		// Italic
+		.replace(/\*(.+?)\*/g, "<em>$1</em>")
+		// Headers (### → h4, ## → h3, # → h2)
+		.replace(
+			/^### (.+)$/gm,
+			'<h4 class="font-semibold text-sm mt-2 mb-1">$1</h4>',
+		)
+		.replace(
+			/^## (.+)$/gm,
+			'<h3 class="font-semibold mt-2 mb-1">$1</h3>',
+		)
+		.replace(
+			/^# (.+)$/gm,
+			'<h2 class="font-bold text-base mt-2 mb-1">$1</h2>',
+		)
+		// Unordered list items
+		.replace(/^[\-\*] (.+)$/gm, '<li class="ml-4 list-disc">$1</li>')
+		// Numbered list items
+		.replace(/^\d+\. (.+)$/gm, '<li class="ml-4 list-decimal">$1</li>')
+		// Line breaks (double newline → paragraph break)
+		.replace(/\n\n/g, '<br/><br/>')
+		// Single newlines
+		.replace(/\n/g, '<br/>');
+
+	return html;
+}
+
 function MessageBubble({
 	message,
 	agentName: _agentName,
@@ -752,23 +824,118 @@ function MessageBubble({
 	agentName: string;
 }) {
 	const isUser = message.role === "user";
+	const [sourcesOpen, setSourcesOpen] = useState(false);
+
+	// Extract RAG source results from search_memory tool calls
+	const ragCalls = message.toolCalls?.filter(
+		(tc) => tc.toolName === "search_memory" && tc.result,
+	) ?? [];
+	const otherToolCalls = message.toolCalls?.filter(
+		(tc) => tc.toolName !== "search_memory",
+	) ?? [];
+
 	return (
 		<div className={`flex gap-3 ${isUser ? "flex-row-reverse" : ""}`}>
 			<div
-				className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${
-					isUser
-						? "bg-primary text-primary-foreground"
-						: "bg-muted text-muted-foreground"
-				}`}
+				className={`flex size-8 shrink-0 items-center justify-center rounded-full text-xs font-medium ${isUser
+					? "bg-primary text-primary-foreground"
+					: "bg-muted text-muted-foreground"
+					}`}
 			>
 				{isUser ? "You" : <Bot className="size-4" />}
 			</div>
 			<div
-				className={`rounded-xl px-4 py-2.5 max-w-[75%] text-sm leading-relaxed ${
-					isUser ? "bg-primary text-primary-foreground" : "bg-muted"
-				}`}
+				className={`rounded-xl px-4 py-2.5 max-w-[75%] text-sm leading-relaxed ${isUser ? "bg-primary text-primary-foreground" : "bg-muted"
+					}`}
 			>
-				<p className="whitespace-pre-wrap break-words">{message.content}</p>
+				{/* Tool usage badges */}
+				{!isUser && (ragCalls.length > 0 || otherToolCalls.length > 0) && (
+					<div className="flex flex-wrap gap-1.5 mb-2">
+						{ragCalls.length > 0 && (
+							<button
+								type="button"
+								onClick={() => setSourcesOpen(!sourcesOpen)}
+								className="inline-flex items-center gap-1 rounded-md bg-blue-500/10 text-blue-700 dark:text-blue-400 px-2 py-0.5 text-xs font-medium hover:bg-blue-500/20 transition-colors"
+							>
+								<Search className="size-3" />
+								Searched knowledge
+								<span className="text-[10px] opacity-60">
+									({ragCalls.reduce((sum, tc) => {
+										const r = tc.result as { results?: unknown[] };
+										return sum + (r?.results?.length ?? 0);
+									}, 0)} sources)
+								</span>
+								{sourcesOpen ? <ChevronDown className="size-3" /> : <ChevronRight className="size-3" />}
+							</button>
+						)}
+						{otherToolCalls.map((tc, i) => (
+							<span
+								key={`tc-${i}`}
+								className="inline-flex items-center gap-1 rounded-md bg-amber-500/10 text-amber-700 dark:text-amber-400 px-2 py-0.5 text-xs font-medium"
+							>
+								<Wrench className="size-3" />
+								{tc.toolName}
+								<span className="text-[10px] opacity-60">{tc.durationMs}ms</span>
+							</span>
+						))}
+					</div>
+				)}
+
+				{/* RAG source cards (collapsible) */}
+				{!isUser && sourcesOpen && ragCalls.length > 0 && (
+					<div className="mb-3 space-y-2">
+						{ragCalls.map((tc, ci) => {
+							const r = tc.result as { results?: Array<{ content: string; score: number; metadata?: Record<string, unknown> | null }> };
+							return (
+								<div key={`rag-${ci}`}>
+									<p className="text-[10px] uppercase tracking-wider text-muted-foreground mb-1">
+										Query: "{String(tc.args.query)}"
+										<span className="ml-2 opacity-60">{tc.durationMs}ms</span>
+									</p>
+									{r?.results?.map((src, si) => (
+										<div
+											key={`src-${ci}-${si}`}
+											className="rounded-md border bg-background/50 p-2 text-xs"
+										>
+											<div className="flex items-center gap-1.5 mb-1">
+												<FileText className="size-3 text-muted-foreground" />
+												<span className="font-medium text-foreground truncate">
+													{(src.metadata as Record<string, unknown>)?.source_file
+														? String((src.metadata as Record<string, unknown>).source_file)
+														: `Chunk ${si + 1}`
+													}
+												</span>
+												<span className={`ml-auto shrink-0 rounded px-1 py-0.5 text-[10px] font-mono ${src.score >= 0.8 ? "bg-green-500/10 text-green-700" :
+													src.score >= 0.6 ? "bg-amber-500/10 text-amber-700" :
+														"bg-red-500/10 text-red-700"
+													}`}>
+													{(src.score * 100).toFixed(0)}%
+												</span>
+											</div>
+											<p className="text-muted-foreground line-clamp-2">
+												{src.content}
+											</p>
+										</div>
+									))}
+								</div>
+							);
+						})}
+					</div>
+				)}
+
+				{/* Message content */}
+				{isUser ? (
+					<p className="whitespace-pre-wrap break-words">
+						{message.content}
+					</p>
+				) : (
+					<div
+						className="prose prose-sm max-w-none break-words [&_pre]:my-2 [&_li]:my-0.5"
+						dangerouslySetInnerHTML={{
+							__html: renderMarkdown(message.content),
+						}}
+					/>
+				)}
 			</div>
 		</div>
 	);
@@ -776,7 +943,7 @@ function MessageBubble({
 
 // ── Agent Tools Tab ─────────────────────────────────────────
 
-function AgentToolsTab({ agentId }: { agentId: string }) {
+function AgentToolsTab({ agentId, knowledgeCollectionId }: { agentId: string; knowledgeCollectionId: string | null }) {
 	const { tools: agentTools, loading } = useAgentTools(agentId);
 	const { tools: allTools } = useTools();
 	const { attach, loading: attaching } = useAttachTool();
@@ -792,6 +959,10 @@ function AgentToolsTab({ agentId }: { agentId: string }) {
 	const handleDetach = async (toolId: string) => {
 		await detach(agentId, toolId);
 	};
+
+	/** Check if a tool is auto-attached via knowledge collection and cannot be removed */
+	const isLockedTool = (toolName: string) =>
+		toolName === "search_memory" && !!knowledgeCollectionId;
 
 	return (
 		<div className="flex flex-col gap-6">
@@ -814,39 +985,49 @@ function AgentToolsTab({ agentId }: { agentId: string }) {
 					</Card>
 				) : (
 					<div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-						{agentTools.map((tool) => (
-							<Card key={tool.id}>
-								<CardContent className="flex items-center justify-between py-3 px-4">
-									<div className="flex items-center gap-3">
-										<Wrench className="size-4 text-muted-foreground" />
-										<div>
-											<p className="text-sm font-medium">{tool.name}</p>
-											<p className="text-xs text-muted-foreground line-clamp-1">
-												{tool.description}
-											</p>
+						{agentTools.map((tool) => {
+							const locked = isLockedTool(tool.name);
+							return (
+								<Card key={tool.id}>
+									<CardContent className="flex items-center justify-between py-3 px-4">
+										<div className="flex items-center gap-3">
+											<Wrench className="size-4 text-muted-foreground" />
+											<div>
+												<p className="text-sm font-medium">{tool.name}</p>
+												<p className="text-xs text-muted-foreground line-clamp-1">
+													{tool.description}
+												</p>
+											</div>
 										</div>
-									</div>
-									<div className="flex items-center gap-2">
-										{tool.requires_approval ? (
-											<Badge variant="secondary" className="text-xs">
-												HITL
+										<div className="flex items-center gap-2">
+											{locked && (
+												<span title="Auto-attached via Knowledge Collection">
+													<Lock className="size-3.5 text-amber-500" />
+												</span>
+											)}
+											{tool.requires_approval ? (
+												<Badge variant="secondary" className="text-xs">
+													HITL
+												</Badge>
+											) : null}
+											<Badge variant="outline" className="text-xs capitalize">
+												{tool.type}
 											</Badge>
-										) : null}
-										<Badge variant="outline" className="text-xs capitalize">
-											{tool.type}
-										</Badge>
-										<Button
-											variant="ghost"
-											size="icon"
-											className="size-7"
-											onClick={() => handleDetach(tool.id)}
-										>
-											<X className="size-3.5" />
-										</Button>
-									</div>
-								</CardContent>
-							</Card>
-						))}
+											<Button
+												variant="ghost"
+												size="icon"
+												className="size-7"
+												onClick={() => handleDetach(tool.id)}
+												disabled={locked}
+												title={locked ? "Remove the Knowledge Collection first" : "Detach tool"}
+											>
+												<X className="size-3.5" />
+											</Button>
+										</div>
+									</CardContent>
+								</Card>
+							);
+						})}
 					</div>
 				)}
 			</div>

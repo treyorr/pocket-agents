@@ -106,6 +106,12 @@ export interface ChatRequest {
 export interface ChatResponse {
 	message: ChatMessage;
 	model: string;
+	toolCalls?: Array<{
+		toolName: string;
+		args: Record<string, unknown>;
+		result: unknown;
+		durationMs: number;
+	}>;
 	usage?: {
 		prompt_tokens: number;
 		completion_tokens: number;

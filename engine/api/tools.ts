@@ -60,6 +60,47 @@ export const ToolService = {
 		return (result.rows[0] as unknown as ToolRow) ?? null;
 	},
 
+	async getByName(name: string): Promise<ToolRow | null> {
+		const result = await db.execute({
+			sql: "SELECT * FROM tools WHERE name = ?",
+			args: [name],
+		});
+		return (result.rows[0] as unknown as ToolRow) ?? null;
+	},
+
+	/**
+	 * Ensure the built-in `search_memory` internal tool exists.
+	 * Idempotent — returns the existing row if already created.
+	 */
+	async ensureSearchMemoryTool(): Promise<ToolRow> {
+		const existing = await this.getByName("search_memory");
+		if (existing) return existing;
+
+		return this.create({
+			name: "search_memory",
+			description:
+				"Search your knowledge base for relevant information. Use this when the user asks questions that might be answered by your connected documents.",
+			parameters: {
+				type: "object",
+				properties: {
+					query: {
+						type: "string",
+						description: "The search query to find relevant knowledge",
+					},
+					k: {
+						type: "number",
+						description:
+							"Number of results to return (default: 5)",
+					},
+				},
+				required: ["query"],
+			},
+			type: "internal",
+			config: { handler: "search_memory" },
+			requires_approval: false,
+		});
+	},
+
 	async deleteById(id: string): Promise<boolean> {
 		const result = await db.execute({
 			sql: "DELETE FROM tools WHERE id = ?",
@@ -77,11 +118,34 @@ export const ToolService = {
 		});
 	},
 
-	async detachFromAgent(agentId: string, toolId: string): Promise<void> {
+	/**
+	 * Detach a tool from an agent. Guards against removing `search_memory`
+	 * while the agent has a linked knowledge collection.
+	 * Returns `{ blocked: true, reason: string }` if blocked.
+	 */
+	async detachFromAgent(
+		agentId: string,
+		toolId: string,
+	): Promise<{ blocked: boolean; reason?: string }> {
+		// Check if this is search_memory and agent has a knowledge collection
+		const tool = await this.getById(toolId);
+		if (tool?.name === "search_memory") {
+			const { AgentService } = await import("./agents");
+			const agent = await AgentService.getById(agentId);
+			if (agent?.knowledge_collection_id) {
+				return {
+					blocked: true,
+					reason:
+						"Cannot remove search_memory while a Knowledge Collection is linked. Remove the collection first.",
+				};
+			}
+		}
+
 		await db.execute({
 			sql: "DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
 			args: [agentId, toolId],
 		});
+		return { blocked: false };
 	},
 
 	async listForAgent(agentId: string): Promise<ToolRow[]> {

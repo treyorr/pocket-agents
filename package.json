@@ -3,7 +3,7 @@
 	"type": "module",
 	"version": "0.1.0",
 	"scripts": {
-		"dev": "bun --watch engine/index.ts serve",
+		"dev": "bun --bun --watch engine/index.ts serve",
 		"start": "NODE_ENV=production bun engine/index.ts serve",
 		"build": "bun build --compile engine/index.ts --outfile pocket-agents",
 		"check": "biome check --write",

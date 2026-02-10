@@ -22,21 +22,59 @@ import { resolveSecretPlaceholders } from "../utils/secrets";
 import { validateToolArgs } from "../utils/validation";
 import { embed } from "./embeddings";
 
+// ── Tool Call Tracker ───────────────────────────────────────
+
+/** A single tracked tool call — captured as a side-channel since TanStack AI
+ *  doesn't expose tool call metadata when `stream: false`. */
+export interface TrackedToolCall {
+	toolName: string;
+	args: Record<string, unknown>;
+	result: unknown;
+	durationMs: number;
+}
+
+/**
+ * Collects tool call metadata during a chat request.
+ * Create one per request and pass it to `buildAgentTools`.
+ */
+export class ToolCallTracker {
+	private calls: TrackedToolCall[] = [];
+
+	record(call: TrackedToolCall) {
+		this.calls.push(call);
+	}
+
+	getCalls(): TrackedToolCall[] {
+		return [...this.calls];
+	}
+}
+
 // ── Public API ──────────────────────────────────────────────
 
 /**
  * Build TanStack AI server tools from an agent's attached tool rows.
  * Returns an array suitable for passing to `chat({ tools: [...] })`.
+ *
+ * @param agentId - The agent whose tools to build
+ * @param collectionId - Optional knowledge collection ID to pre-bind to search_memory
+ * @param tracker - Optional tracker to capture tool call metadata
  */
-export async function buildAgentTools(agentId: string) {
+export async function buildAgentTools(
+	agentId: string,
+	collectionId?: string | null,
+	tracker?: ToolCallTracker,
+) {
 	const rows = await ToolService.listForAgent(agentId);
 	if (rows.length === 0) return [];
 
-	const tools = rows.map((row) => rowToServerTool(row));
+	const tools = rows.map((row) =>
+		rowToServerTool(row, collectionId ?? undefined, tracker),
+	);
 	logger.debug("Built agent tools", {
 		agentId,
 		toolCount: tools.length,
 		names: rows.map((r) => r.name),
+		collectionId: collectionId ?? null,
 	});
 	return tools;
 }
@@ -45,8 +83,12 @@ export async function buildAgentTools(agentId: string) {
  * Convert a single ToolRow into a TanStack AI server tool.
  * HTTP tools become proxy fetch calls; internal tools dispatch
  * to built-in handlers.
+ *
+ * @param row - The tool row from the database
+ * @param collectionId - Optional collection ID to pre-bind for search_memory
+ * @param tracker - Optional tool call tracker
  */
-function rowToServerTool(row: ToolRow) {
+function rowToServerTool(row: ToolRow, collectionId?: string, tracker?: ToolCallTracker) {
 	const inputSchema: JSONSchema = JSON.parse(row.parameters_json);
 
 	const def = toolDefinition({
@@ -58,13 +100,33 @@ function rowToServerTool(row: ToolRow) {
 
 	if (row.type === "http") {
 		return def.server(async (args: unknown) => {
-			return executeHttpTool(row, args as Record<string, unknown>);
+			const start = Date.now();
+			const result = await executeHttpTool(row, args as Record<string, unknown>);
+			tracker?.record({
+				toolName: row.name,
+				args: args as Record<string, unknown>,
+				result,
+				durationMs: Date.now() - start,
+			});
+			return result;
 		});
 	}
 
 	// Internal tool — dispatch to built-in handler
 	return def.server(async (args: unknown) => {
-		return executeInternalTool(row, args as Record<string, unknown>);
+		const start = Date.now();
+		const result = await executeInternalTool(
+			row,
+			args as Record<string, unknown>,
+			collectionId,
+		);
+		tracker?.record({
+			toolName: row.name,
+			args: args as Record<string, unknown>,
+			result,
+			durationMs: Date.now() - start,
+		});
+		return result;
 	});
 }
 
@@ -174,10 +236,14 @@ async function executeHttpTool(
 
 // ── Internal Tool Executor ──────────────────────────────────
 
-/** Dispatch to built-in internal tool handlers. */
+/**
+ * Dispatch to built-in internal tool handlers.
+ * @param collectionId - Optional pre-bound collection for search_memory
+ */
 async function executeInternalTool(
 	row: ToolRow,
 	args: Record<string, unknown>,
+	collectionId?: string,
 ): Promise<unknown> {
 	// Validate args against schema (same guard as HTTP tools)
 	const schema = JSON.parse(row.parameters_json);
@@ -194,7 +260,7 @@ async function executeInternalTool(
 
 	switch (config.handler) {
 		case "search_memory":
-			return handleSearchMemory(args);
+			return handleSearchMemory(args, collectionId);
 		case "list_tools":
 			return handleListTools();
 		case "list_collections":
@@ -206,15 +272,27 @@ async function executeInternalTool(
 
 // ── Built-in Handlers ───────────────────────────────────────
 
+/**
+ * Search memory handler.
+ * @param args - LLM-provided arguments (query, k, optionally collection_id)
+ * @param boundCollectionId - Pre-bound collection from the agent's knowledge link
+ */
 async function handleSearchMemory(
 	args: Record<string, unknown>,
+	boundCollectionId?: string,
 ): Promise<unknown> {
-	const collectionId = args.collection_id as string | undefined;
+	// Use LLM-provided collection_id, or fall back to the agent's bound collection
+	const collectionId =
+		(args.collection_id as string | undefined) ?? boundCollectionId;
 	const query = args.query as string | undefined;
 	const k = typeof args.k === "number" ? args.k : 5;
 
 	if (!collectionId || !query) {
-		return { error: "collection_id and query are required" };
+		return {
+			error: collectionId
+				? "query is required"
+				: "collection_id and query are required",
+		};
 	}
 
 	const collection = await CollectionService.getById(collectionId);
