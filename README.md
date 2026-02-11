@@ -39,7 +39,7 @@ const { messages, sendMessage } = useChat({
 ## Features
 
 - **Agents** — configure LLM model, system prompt, temperature, tool attachments, RAG knowledge
-- **Tools** — HTTP proxy gateway with secrets injection, URL interpolation, JSON Schema validation
+- **Tools** — HTTP proxy gateway with JSON Editor, secrets injection, URL interpolation
 - **RAG** — upload documents, chunk/embed/search, passive context injection before `chat()`
 - **Monitoring** — AG-UI event timeline, run replay, token usage, tool health metrics
 - **Auth** — admin/client API keys with agent-scoped access control
@@ -64,7 +64,7 @@ Three functions for the streaming pipeline. One database for everything else. On
 | AI | TanStack AI (`chat()`, `useChat()`, AG-UI protocol) |
 | Server | `Bun.serve()` |
 | Database | `@libsql/client` (local SQLite, WAL mode) |
-| UI | React + TanStack Router + TanStack Query + shadcn/ui |
+| UI | React + TanStack Router + TanStack Query + Ant Design (Dark Theme) |
 | Binary | `bun build --compile` (single executable) |
 
 ## Dev Commands

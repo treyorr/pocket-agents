@@ -20,8 +20,8 @@ import {
 import type { ColumnsType } from "antd/es/table";
 import { useState } from "react";
 import type { CreateToolInput, ToolRow } from "../../engine/shared/types";
-import { useCreateTool, useDeleteTool, useTools } from "../hooks/use-tools";
 import { JsonEditor } from "../components/JsonEditor";
+import { useCreateTool, useDeleteTool, useTools } from "../hooks/use-tools";
 
 const { Text } = Typography;
 

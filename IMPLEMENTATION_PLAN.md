@@ -233,91 +233,42 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 
 ---
 
-## Phase 4 — Testing, Assessment & Stabilization ← NEXT
+## Phase 8: Enhancing Tool Security and UX ✅ COMPLETE
 
-**Goal**: Comprehensive testing pass, codebase assessment, bug fixes, and stabilization before new features.
+**Goal**: Secure internal tools and improve JSON editing experience.
 
-### 4.1 Manual Testing Checklist
+- [x] **Backend blocks updates to internal tools**
+- [x] **Install frontend dependencies** (react-simple-code-editor, prismjs)
+- [x] **Create JsonEditor component** — syntax highlighting, formatting, validation
+- [x] **Update Tool Detail** — use JsonEditor, read-only mode for internal tools
+- [x] **Fix PrismJS "Prism is not defined" error**
+- [x] **Add JsonEditor to Tools Page modal**
 
-#### A. Streaming Chat
-- [ ] Send message → see SSE events stream (curl)
-- [ ] Console chat → streaming tokens appear
-- [ ] Chat with tools → tool call cards show inline
-- [ ] Chat with `requires_approval` tool → approve/deny buttons work
-- [ ] Chat with RAG collection → context injected (verify via response quality)
-- [ ] Stop mid-stream → clean abort
-- [ ] Error from LLM → graceful error display
+## Phase 9: Settings UX Improvements ✅ COMPLETE
 
-#### B. Durable Runs
-- [ ] Create run → SSE events stream + events in DB
-- [ ] Monitoring page → run detail shows AG-UI events with correct icons/badges
-- [ ] Replay a completed run → streaming replay works (text, tool calls, thinking)
-- [ ] Run with callback URL → callback fires on completion
-- [ ] Run with `requires_approval` tool → server-side approval queue works
+**Goal**: Clarify distinction between Provider Secrets and App API Keys.
 
-#### C. Tools
-- [ ] Create HTTP tool → appears in list
-- [ ] Edit tool (description, params, config, approval) → changes persist
-- [ ] Internal tools visible with "System" badge + Lock icon
-- [ ] Internal tools → cannot be deleted (server returns 403, UI hides button)
-- [ ] Tool playground → execute with auto-generated form, Network Inspector works
-- [ ] Attach/detach tools on agent → works correctly
-- [ ] search_memory auto-attaches when collection linked
+- [x] **Rename "Secrets" to "Provider Secrets"**
+- [x] **Rename "API Keys" to "PocketAgent API Keys"**
+- [x] **Reorder Settings sections** (Secrets -> Models -> API Keys -> System Info)
 
-#### D. Run Replay
-- [ ] Replay completed run → full streaming replay in dialog
-- [ ] Replay failed run → shows events up to failure
-- [ ] Replay with tool calls → tool call cards render correctly
+## Phase 10: Admin Authentication UI ← DEFERRED
 
-#### E. External Client
-- [ ] Connect with `useChat()` + `fetchServerSentEvents()` from external app
-- [ ] Auth via `Authorization: Bearer pk_client_xxx` header
-- [ ] Client key scoped to agent → can only access that agent
+**Goal**: Implement UI for Admin Authentication to support production mode (`--admin-key`).
 
-#### F. Backward Compatibility
-- [ ] All CRUD endpoints still work (agents, models, secrets, tools, collections)
-- [ ] Tool playground still works
-- [ ] RAG search tester still works
-- [ ] File upload + ingestion still works
-- [ ] Dashboard metrics still accurate
+- [ ] **Global 401 Interceptor** — detect unauthorized requests
+- [ ] **Admin Login Modal** — prompt for admin key
+- [ ] **Local Storage Persistence** — save key as `pa_admin_key`
+- [ ] **API Client Update** — attach `Authorization: Bearer <key>` to all requests
 
-### 4.2 Codebase Assessment
+## Phase 11: Documentation & Polish ← NEXT
 
-- [ ] **Lint audit** — fix all remaining biome warnings (noArrayIndexKey in agents.tsx, dashboard.tsx, message-parts.tsx; unused variable in executor.ts)
-- [ ] **Type safety review** — scan for `any` casts, ensure all public APIs have explicit types
-- [ ] **Error handling audit** — verify all API routes return proper error responses
-- [ ] **Dead code scan** — identify unused imports, functions, and components
-- [ ] **Bundle size check** — `bun build --compile` and verify < 100MB
-- [ ] **Startup time** — measure cold start (target < 2s)
-- [ ] **LOC audit** — ensure no file exceeds 400 LOC limit (monitoring.tsx is 808 LOC — needs splitting)
+**Goal**: Ensure all project documentation is up-to-date and reflects the v1 state.
 
-### 4.3 Known Issues to Investigate
-
-- [ ] `engine/runtime/executor.ts:120` — unused `EventService` variable import
-- [ ] `ui/pages/monitoring.tsx` — 808 LOC, exceeds 400 LOC style limit, needs component extraction
-- [ ] `noArrayIndexKey` warnings in message-parts.tsx, agents.tsx, dashboard.tsx — use stable keys
-- [ ] `ui/components/chat/message-parts.tsx:61` — stale biome-ignore suppression comment
-
-### 4.4 Performance Validation
-
-- [ ] Vector search latency (target: < 100ms on 1k items)
-- [ ] Streaming first token latency (target: < 500ms)
-- [ ] DB write throughput for event logging during runs
-- [ ] Memory usage under sustained chat sessions
-
----
-
-## Post-Stabilization Backlog
-
-These items become available after Phase 4 is complete:
-
-- [ ] Multi-turn conversation persistence (conversations table exists, needs UI + API)
-- [ ] Rate limiting (per-key)
-- [ ] Error boundaries in React UI
-- [ ] Performance testing (1k runs, 10k vectors)
-- [ ] Multi-platform builds (Linux x64, macOS x64/arm64)
-- [ ] OpenAPI spec generation
-- [ ] Code snippet generator in UI (TypeScript, Python, Go)
+- [ ] **Update README.md**
+- [ ] **Update PRD.md**
+- [ ] **Update DESIGN_GUIDELINES.md** (Switch to Ant Design)
+- [ ] **Update IMPLEMENTATION_PLAN.md** (Recursive!)
 
 ---
 
@@ -325,6 +276,6 @@ These items become available after Phase 4 is complete:
 
 **Technical**: Single binary < 100MB. Startup < 2s. Streaming first token < 500ms. 1000 runs/day.
 
-**Architecture**: Chat handler < 50 LOC (currently 63). Executor < 100 LOC (currently ~90). Zero custom streaming protocol code.
+**Architecture**: Chat handler < 50 LOC. Executor < 100 LOC. Zero custom streaming protocol code.
 
 **User**: `useChat()` connects to PocketAgents in 5 minutes. Backend engineer deletes custom agent infrastructure.

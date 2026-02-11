@@ -334,6 +334,8 @@ function MessageParts({ message, onApprove }) {
 
 ### 6.3 CRUD = TanStack Query
 
+UI Framework:   React SPA + TanStack Router + TanStack Query
+UI Components:  Ant Design (Dark Theme, Compact Mode)
 All non-chat data uses TanStack Query hooks (unchanged from current):
 
 ```tsx
@@ -458,7 +460,9 @@ logs/               — JSONL application logs
 @tanstack/ai, @tanstack/ai-react, @tanstack/ai-*    AI runtime + UI
 @tanstack/react-query, @tanstack/react-router         UI data + routing
 @libsql/client                                         Database
-radix-ui, tailwind, shadcn/ui                          UI components
+@tanstack/react-query, @tanstack/react-router         UI data + routing
+@libsql/client                                         Database
+antd, @ant-design/icons                                UI components
 ```
 
 ---

@@ -1,8 +1,8 @@
 # PocketAgents PRD
 ## Single-Binary Infrastructure Runtime for TanStack AI
 
-**Status**: Transformation complete — testing & stabilization phase
-**Date**: February 10, 2026
+**Status**: Transformation complete — polishing & security phase
+**Date**: February 11, 2026
 **Identity**: "PocketBase for TanStack AI apps"
 
 ***
@@ -403,6 +403,7 @@ PocketAgents acts as a **secure API gateway** for tool calls:
 - Network Inspector: request/response headers visible in UI (secrets sanitized)
 - Tool creation restricted to HTTP type — internal tools are provided by the runtime
 - Internal tools are editable (description, parameters, approval) but never deletable
+- **JSON Editor**: Built-in syntax highlighting, formatting, and validation for all JSON fields (headers, params, config)
 
 ### 5.4 Tool Approval (HITL)
 
@@ -493,10 +494,11 @@ Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own
 - **Details** — input/output JSON
 - **Replay** — "Replay" button on completed/failed runs opens streaming replay dialog
 
-**Settings**: Three tabs:
-- **Provider Keys** — Secrets CRUD (AES-256 encrypted API keys for LLM providers)
-- **Auth Keys** — Admin/client API key management with scope selection
-- **Models** — LLM model registration with provider, type, secret linking, base URL config
+**Settings**: Four sections:
+- **Provider Secrets** — encrypted API keys for external LLM/Tool providers (OpenAI, Anthropic, etc.)
+- **Models** — LLM model registration linked to provider secrets
+- **PocketAgent API Keys** — Admin/Client keys for accessing this application's API
+- **System Info** — Version, environment, health status
 
 ***
 
