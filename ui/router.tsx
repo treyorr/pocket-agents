@@ -4,25 +4,26 @@ import {
 	createRouter,
 	Outlet,
 } from "@tanstack/react-router";
-import { AppLayout } from "./components/layout/app-layout";
+import { Layout } from "./components/Layout";
 import { AgentDetailPage } from "./pages/agent-detail";
 import { AgentsPage } from "./pages/agents";
 import { DashboardPage } from "./pages/dashboard";
 import { KnowledgePage } from "./pages/knowledge";
+import { KnowledgeDetailPage } from "./pages/knowledge-detail";
 import { MonitoringPage } from "./pages/monitoring";
+import { RunDetailPage } from "./pages/run-detail";
 import { SettingsPage } from "./pages/settings";
+import { ToolDetailPage } from "./pages/tool-detail";
 import { ToolsPage } from "./pages/tools";
 
-// ── Root route with layout shell ────────────────────────────
 const rootRoute = createRootRoute({
 	component: () => (
-		<AppLayout>
+		<Layout>
 			<Outlet />
-		</AppLayout>
+		</Layout>
 	),
 });
 
-// ── Page routes ─────────────────────────────────────────────
 const indexRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/",
@@ -37,14 +38,8 @@ const agentsRoute = createRoute({
 
 const agentDetailRoute = createRoute({
 	getParentRoute: () => rootRoute,
-	path: "/agents/$agentId",
+	path: "/agents/$id",
 	component: AgentDetailPage,
-});
-
-const knowledgeRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/knowledge",
-	component: KnowledgePage,
 });
 
 const toolsRoute = createRoute({
@@ -53,10 +48,34 @@ const toolsRoute = createRoute({
 	component: ToolsPage,
 });
 
+const toolDetailRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/tools/$id",
+	component: ToolDetailPage,
+});
+
+const knowledgeRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/knowledge",
+	component: KnowledgePage,
+});
+
+const knowledgeDetailRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/knowledge/$id",
+	component: KnowledgeDetailPage,
+});
+
 const monitoringRoute = createRoute({
 	getParentRoute: () => rootRoute,
 	path: "/monitoring",
 	component: MonitoringPage,
+});
+
+const runDetailRoute = createRoute({
+	getParentRoute: () => rootRoute,
+	path: "/monitoring/$runId",
+	component: RunDetailPage,
 });
 
 const settingsRoute = createRoute({
@@ -65,24 +84,24 @@ const settingsRoute = createRoute({
 	component: SettingsPage,
 });
 
-// ── Route tree ──────────────────────────────────────────────
 const routeTree = rootRoute.addChildren([
 	indexRoute,
 	agentsRoute,
 	agentDetailRoute,
-	knowledgeRoute,
 	toolsRoute,
+	toolDetailRoute,
+	knowledgeRoute,
+	knowledgeDetailRoute,
 	monitoringRoute,
+	runDetailRoute,
 	settingsRoute,
 ]);
 
-// ── Router instance ─────────────────────────────────────────
 export const router = createRouter({
 	routeTree,
 	defaultPreload: "intent",
 });
 
-// ── Type registration ───────────────────────────────────────
 declare module "@tanstack/react-router" {
 	interface Register {
 		router: typeof router;

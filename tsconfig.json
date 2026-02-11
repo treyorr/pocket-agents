@@ -24,12 +24,6 @@
 		// Some stricter flags (disabled by default)
 		"noUnusedLocals": false,
 		"noUnusedParameters": false,
-		"noPropertyAccessFromIndexSignature": false,
-
-		// Shdcn
-		"baseUrl": ".",
-		"paths": {
-			"@/*": ["./ui/*"]
-		}
+		"noPropertyAccessFromIndexSignature": false
 	}
 }

@@ -1,8 +1,3 @@
-/**
- * React hooks for Models API — list, create, delete.
- * Uses TanStack Query for caching and invalidation.
- */
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { CreateModelInput, ModelRow } from "../../engine/shared/types";
 import { apiDelete, apiGet, apiPost } from "../lib/api";
@@ -18,65 +13,49 @@ export function useModels() {
 		queryKey: queryKeys.models,
 		queryFn: () => apiGet<ModelRow[]>("/models"),
 	});
-
-	/** Only chat-type models (used by agent chat_model_id) */
-	const models = query.data ?? [];
-	const chatModels = models.filter((m) => m.type === "chat");
-
 	return {
-		models,
-		chatModels,
+		models: query.data ?? [],
 		loading: query.isLoading,
 		error: errorMessage(query.error),
-		refresh: query.refetch,
+		refetch: query.refetch,
 	};
 }
 
 export function useCreateModel() {
-	const queryClient = useQueryClient();
+	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (input: CreateModelInput) =>
-			apiPost<ModelRow>("/models", input),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.models });
-		},
+			apiPost<{ modelId: string }>("/models", input),
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.models }),
 	});
-
-	const create = async (input: CreateModelInput) => {
-		try {
-			return await mutation.mutateAsync(input);
-		} catch {
-			return null;
-		}
-	};
-
 	return {
-		create,
+		create: async (input: CreateModelInput) => {
+			try {
+				return await mutation.mutateAsync(input);
+			} catch {
+				return null;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
 }
 
 export function useDeleteModel() {
-	const queryClient = useQueryClient();
+	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (id: string) => apiDelete(`/models/${id}`),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.models });
-		},
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.models }),
 	});
-
-	const remove = async (id: string) => {
-		try {
-			await mutation.mutateAsync(id);
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	return {
-		remove,
+		remove: async (id: string) => {
+			try {
+				await mutation.mutateAsync(id);
+				return true;
+			} catch {
+				return false;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};

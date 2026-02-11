@@ -1,111 +1,267 @@
-/**
- * AgentsPage — lists all agents as cards with a "Create Agent" button.
- * The create button opens a right-side drawer (Sheet) for agent creation.
- */
-
-import { Bot, Plus } from "lucide-react";
-import { useMemo, useState } from "react";
-import type { CreateAgentInput, ModelRow } from "../../engine/shared/types";
-import { AgentCard } from "../components/agents/agent-card";
-import { CreateAgentDrawer } from "../components/agents/create-agent-drawer";
-import { Button } from "../components/ui/button";
-import { Skeleton } from "../components/ui/skeleton";
-import { useAgents, useCreateAgent } from "../hooks/use-agents";
+import {
+	DeleteOutlined,
+	EditOutlined,
+	PlusOutlined,
+	SearchOutlined,
+} from "@ant-design/icons";
+import { Link } from "@tanstack/react-router";
+import {
+	Badge,
+	Button,
+	Form,
+	Input,
+	Modal,
+	message,
+	Select,
+	Slider,
+	Space,
+	Table,
+	Typography,
+} from "antd";
+import type { ColumnsType } from "antd/es/table";
+import { useState } from "react";
+import type { AgentConfig, CreateAgentInput } from "../../engine/shared/types";
+import {
+	useAgents,
+	useCreateAgent,
+	useDeleteAgent,
+	useUpdateAgent,
+} from "../hooks/use-agents";
+import { useCollections } from "../hooks/use-collections";
 import { useModels } from "../hooks/use-models";
 
+const { Text } = Typography;
+
 export function AgentsPage() {
-	const { agents, loading, error, refresh } = useAgents();
+	const { agents, loading } = useAgents();
 	const { models } = useModels();
+	const { collections } = useCollections();
 	const { create, loading: creating } = useCreateAgent();
-	const [drawerOpen, setDrawerOpen] = useState(false);
+	const { update, loading: updating } = useUpdateAgent();
+	const { remove } = useDeleteAgent();
+	const [modalOpen, setModalOpen] = useState(false);
+	const [editId, setEditId] = useState<string | null>(null);
+	const [search, setSearch] = useState("");
+	const [form] = Form.useForm();
 
-	// Build a lookup map: model id → ModelRow for card display
-	const modelMap = useMemo(() => {
-		const map = new Map<string, ModelRow>();
-		for (const m of models) map.set(m.id, m);
-		return map;
-	}, [models]);
+	const chatModels = models.filter((m) => m.type === "chat");
 
-	const handleCreate = async (input: CreateAgentInput) => {
-		const agent = await create(input);
-		if (agent) {
-			setDrawerOpen(false);
-			refresh();
+	const filtered = agents.filter((a) =>
+		a.name.toLowerCase().includes(search.toLowerCase()),
+	);
+
+	function openCreate() {
+		setEditId(null);
+		form.resetFields();
+		form.setFieldsValue({ temperature: 0.7, max_tokens: 4096 });
+		setModalOpen(true);
+	}
+
+	function openEdit(id: string) {
+		const agent = agents.find((a) => a.id === id);
+		if (!agent) return;
+		const config: AgentConfig = agent.config_json
+			? JSON.parse(agent.config_json)
+			: {};
+		setEditId(id);
+		form.setFieldsValue({
+			name: agent.name,
+			chat_model_id: agent.chat_model_id,
+			knowledge_collection_id: agent.knowledge_collection_id || undefined,
+			temperature: config.temperature ?? 0.7,
+			max_tokens: config.max_tokens ?? 4096,
+			system_prompt: config.system_prompt ?? "",
+		});
+		setModalOpen(true);
+	}
+
+	async function handleSubmit() {
+		try {
+			const values = await form.validateFields();
+			const config: AgentConfig = {
+				temperature: values.temperature,
+				max_tokens: values.max_tokens,
+				system_prompt: values.system_prompt,
+			};
+			if (editId) {
+				await update(editId, {
+					name: values.name,
+					chat_model_id: values.chat_model_id,
+					knowledge_collection_id: values.knowledge_collection_id || null,
+					config,
+				});
+				message.success("Agent updated");
+			} else {
+				const input: CreateAgentInput = {
+					name: values.name,
+					chat_model_id: values.chat_model_id,
+					knowledge_collection_id: values.knowledge_collection_id,
+					config,
+				};
+				await create(input);
+				message.success("Agent created");
+			}
+			setModalOpen(false);
+		} catch {
+			/* validation error */
 		}
-	};
+	}
+
+	async function handleDelete(id: string) {
+		Modal.confirm({
+			title: "Delete Agent?",
+			content: "This action cannot be undone.",
+			onOk: async () => {
+				await remove(id);
+				message.success("Agent deleted");
+			},
+		});
+	}
+
+	const columns: ColumnsType<(typeof agents)[number]> = [
+		{
+			title: "",
+			width: 32,
+			render: () => <Badge status="success" />,
+		},
+		{
+			title: "Name",
+			dataIndex: "name",
+			sorter: (a, b) => a.name.localeCompare(b.name),
+			render: (name: string, record) => (
+				<Link to="/agents/$id" params={{ id: record.id }}>
+					<Text strong>{name}</Text>
+				</Link>
+			),
+		},
+		{
+			title: "Model",
+			dataIndex: "chat_model_id",
+			render: (id: string) => {
+				const model = models.find((m) => m.id === id);
+				return <Text className="mono">{model?.name ?? id.slice(0, 12)}</Text>;
+			},
+		},
+		{
+			title: "Collection",
+			dataIndex: "knowledge_collection_id",
+			render: (id: string | null) => {
+				if (!id) return <Text type="secondary">—</Text>;
+				const col = collections.find((c) => c.id === id);
+				return <Text>{col?.name ?? id.slice(0, 12)}</Text>;
+			},
+		},
+		{
+			title: "Created",
+			dataIndex: "created_at",
+			width: 140,
+			render: (ts: number) => new Date(ts).toLocaleDateString(),
+		},
+		{
+			title: "Actions",
+			width: 120,
+			render: (_, record) => (
+				<Space size="small">
+					<Button
+						size="small"
+						icon={<EditOutlined />}
+						onClick={() => openEdit(record.id)}
+					>
+						Edit
+					</Button>
+					<Button
+						size="small"
+						danger
+						icon={<DeleteOutlined />}
+						onClick={() => handleDelete(record.id)}
+					>
+						×
+					</Button>
+				</Space>
+			),
+		},
+	];
 
 	return (
-		<div className="flex flex-col gap-6">
-			{/* Header */}
-			<div className="flex items-center justify-between">
-				<div>
-					<h1 className="text-2xl font-bold tracking-tight">Agents</h1>
-					<p className="text-muted-foreground text-sm mt-1">
-						Create and manage your AI agents.
-					</p>
-				</div>
-				<Button onClick={() => setDrawerOpen(true)}>
-					<Plus className="size-4" />
-					Create Agent
+		<div>
+			<div
+				style={{
+					display: "flex",
+					justifyContent: "space-between",
+					marginBottom: 12,
+				}}
+			>
+				<Input
+					prefix={<SearchOutlined />}
+					placeholder="Search agents…"
+					value={search}
+					onChange={(e) => setSearch(e.target.value)}
+					style={{ width: 260 }}
+				/>
+				<Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
+					New Agent
 				</Button>
 			</div>
 
-			{/* Loading state */}
-			{loading && (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{Array.from({ length: 3 }).map((_, i) => (
-						<Skeleton key={`skeleton-${i}`} className="h-48 rounded-xl" />
-					))}
-				</div>
-			)}
-
-			{/* Error state */}
-			{error && (
-				<div className="rounded-lg border border-destructive/50 bg-destructive/5 p-4 text-sm text-destructive">
-					Failed to load agents: {error}
-				</div>
-			)}
-
-			{/* Empty state */}
-			{!loading && !error && agents.length === 0 && (
-				<div className="flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed py-16">
-					<div className="flex size-14 items-center justify-center rounded-full bg-muted">
-						<Bot className="size-7 text-muted-foreground" />
-					</div>
-					<div className="text-center">
-						<h3 className="font-semibold">No agents yet</h3>
-						<p className="text-muted-foreground text-sm mt-1 max-w-sm">
-							Create your first AI agent to get started. You'll need to add a
-							chat model in Settings first.
-						</p>
-					</div>
-					<Button onClick={() => setDrawerOpen(true)}>
-						<Plus className="size-4" />
-						Create Your First Agent
-					</Button>
-				</div>
-			)}
-
-			{/* Agent cards grid */}
-			{!loading && !error && agents.length > 0 && (
-				<div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-					{agents.map((agent) => (
-						<AgentCard
-							key={agent.id}
-							agent={agent}
-							model={modelMap.get(agent.chat_model_id)}
-						/>
-					))}
-				</div>
-			)}
-
-			{/* Create Agent Drawer */}
-			<CreateAgentDrawer
-				open={drawerOpen}
-				onOpenChange={setDrawerOpen}
-				onSubmit={handleCreate}
-				submitting={creating}
+			<Table
+				dataSource={filtered}
+				columns={columns}
+				rowKey="id"
+				size="small"
+				bordered
+				loading={loading}
+				pagination={{ pageSize: 20, size: "small" }}
 			/>
+
+			<Modal
+				title={editId ? "Edit Agent" : "New Agent"}
+				open={modalOpen}
+				onCancel={() => setModalOpen(false)}
+				onOk={handleSubmit}
+				confirmLoading={creating || updating}
+				okText={editId ? "Save" : "Create"}
+				width={520}
+			>
+				<Form form={form} layout="vertical" size="small">
+					<Form.Item name="name" label="Name" rules={[{ required: true }]}>
+						<Input />
+					</Form.Item>
+					<Form.Item
+						name="chat_model_id"
+						label="Model"
+						rules={[{ required: true }]}
+					>
+						<Select placeholder="Select model">
+							{chatModels.map((m) => (
+								<Select.Option key={m.id} value={m.id}>
+									{m.name} ({m.provider})
+								</Select.Option>
+							))}
+						</Select>
+					</Form.Item>
+					<Form.Item name="temperature" label="Temperature">
+						<Slider min={0} max={2} step={0.1} />
+					</Form.Item>
+					<Form.Item name="max_tokens" label="Max Tokens">
+						<Input type="number" />
+					</Form.Item>
+					<Form.Item name="system_prompt" label="System Prompt">
+						<Input.TextArea rows={4} />
+					</Form.Item>
+					<Form.Item
+						name="knowledge_collection_id"
+						label="Knowledge Collection"
+					>
+						<Select placeholder="None" allowClear>
+							{collections.map((c) => (
+								<Select.Option key={c.id} value={c.id}>
+									{c.name} ({c.item_count} items)
+								</Select.Option>
+							))}
+						</Select>
+					</Form.Item>
+				</Form>
+			</Modal>
 		</div>
 	);
 }

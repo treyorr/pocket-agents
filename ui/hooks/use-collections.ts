@@ -1,17 +1,11 @@
-/**
- * React hooks for Collections API — list, get, create, delete, documents, search.
- * Uses TanStack Query for caching and invalidation.
- */
-
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
 	CollectionRow,
 	CreateCollectionInput,
 	FileRow,
-	MemoryItemRow,
 	SearchResult,
 } from "../../engine/shared/types";
-import { apiDelete, apiGet, apiPost } from "../lib/api";
+import { apiDelete, apiGet, apiPost, apiUpload } from "../lib/api";
 import { queryKeys } from "../lib/query-keys";
 
 function errorMessage(error: unknown): string | null {
@@ -19,23 +13,18 @@ function errorMessage(error: unknown): string | null {
 	return error instanceof Error ? error.message : String(error);
 }
 
-// ── List all collections ────────────────────────────────────
-
 export function useCollections() {
 	const query = useQuery({
 		queryKey: queryKeys.collections,
 		queryFn: () => apiGet<CollectionRow[]>("/collections"),
 	});
-
 	return {
 		collections: query.data ?? [],
 		loading: query.isLoading,
 		error: errorMessage(query.error),
-		refresh: query.refetch,
+		refetch: query.refetch,
 	};
 }
-
-// ── Get a single collection by ID ───────────────────────────
 
 export function useCollection(id: string | undefined) {
 	const query = useQuery({
@@ -43,228 +32,149 @@ export function useCollection(id: string | undefined) {
 		queryFn: () => apiGet<CollectionRow>(`/collections/${id}`),
 		enabled: Boolean(id),
 	});
-
 	return {
 		collection: query.data ?? null,
 		loading: query.isLoading,
 		error: errorMessage(query.error),
-		refresh: query.refetch,
+		refetch: query.refetch,
 	};
 }
 
-// ── Create collection ───────────────────────────────────────
-
 export function useCreateCollection() {
-	const queryClient = useQueryClient();
+	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (input: CreateCollectionInput) =>
 			apiPost<CollectionRow>("/collections", input),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-		},
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collections }),
 	});
-
-	const create = async (input: CreateCollectionInput) => {
-		try {
-			return await mutation.mutateAsync(input);
-		} catch {
-			return null;
-		}
-	};
-
 	return {
-		create,
+		create: async (input: CreateCollectionInput) => {
+			try {
+				return await mutation.mutateAsync(input);
+			} catch {
+				return null;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
 }
-
-// ── Delete collection ───────────────────────────────────────
 
 export function useDeleteCollection() {
-	const queryClient = useQueryClient();
+	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (id: string) => apiDelete(`/collections/${id}`),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-		},
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collections }),
 	});
-
-	const remove = async (id: string) => {
-		try {
-			await mutation.mutateAsync(id);
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	return {
-		remove,
+		remove: async (id: string) => {
+			try {
+				await mutation.mutateAsync(id);
+				return true;
+			} catch {
+				return false;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
-}
-
-// ── Collection documents (files + memory items) ─────────────
-
-interface DocumentsResponse {
-	files: FileRow[];
-	items: MemoryItemRow[];
 }
 
 export function useCollectionDocuments(collectionId: string | undefined) {
 	const query = useQuery({
 		queryKey: queryKeys.collectionDocuments(collectionId),
-		queryFn: () =>
-			apiGet<DocumentsResponse>(`/collections/${collectionId}/documents`),
+		queryFn: () => apiGet<FileRow[]>(`/collections/${collectionId}/documents`),
 		enabled: Boolean(collectionId),
 	});
-
 	return {
-		files: query.data?.files ?? [],
-		items: query.data?.items ?? [],
+		documents: query.data ?? [],
 		loading: query.isLoading,
 		error: errorMessage(query.error),
-		refresh: query.refetch,
+		refetch: query.refetch,
 	};
 }
 
-// ── Search collection (RAG) ─────────────────────────────────
-
-interface SearchResponse {
-	results: SearchResult[];
-}
-
-export function useCollectionSearch(collectionId: string | undefined) {
+export function useUploadDocument() {
+	const qc = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: (params: { query: string; k?: number }) =>
-			apiPost<SearchResponse>(`/collections/${collectionId}/search`, params),
-	});
-
-	const search = async (query: string, k = 5) => {
-		try {
-			const res = await mutation.mutateAsync({ query, k });
-			return res.results;
-		} catch {
-			return null;
-		}
-	};
-
-	return {
-		search,
-		results: mutation.data?.results ?? [],
-		loading: mutation.isPending,
-		error: errorMessage(mutation.error),
-	};
-}
-
-// ── Upload file to collection ───────────────────────────────
-
-export function useUploadFile() {
-	const queryClient = useQueryClient();
-	const mutation = useMutation({
-		mutationFn: async ({
-			file,
+		mutationFn: ({
 			collectionId,
+			file,
 		}: {
-			file: File;
 			collectionId: string;
+			file: File;
 		}) => {
-			const formData = new FormData();
-			formData.append("file", file);
-			formData.append("collection_id", collectionId);
-
-			const res = await fetch("/api/files", {
-				method: "POST",
-				body: formData,
-			});
-			if (!res.ok) {
-				const body = await res.json().catch(() => ({ error: res.statusText }));
-				throw new Error(body.error || res.statusText);
-			}
-			return res.json() as Promise<FileRow>;
+			const fd = new FormData();
+			fd.append("file", file);
+			fd.append("collection_id", collectionId);
+			return apiUpload<FileRow>("/files", fd);
 		},
-		onSuccess: (_data, variables) => {
-			queryClient.invalidateQueries({
-				queryKey: queryKeys.collectionDocuments(variables.collectionId),
-			});
-			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+		onSuccess: () => {
+			qc.invalidateQueries({ queryKey: queryKeys.collections });
 		},
 	});
-
-	const upload = async (file: File, collectionId: string) => {
-		try {
-			return await mutation.mutateAsync({ file, collectionId });
-		} catch {
-			return null;
-		}
-	};
-
 	return {
-		upload,
+		upload: async (collectionId: string, file: File) => {
+			try {
+				return await mutation.mutateAsync({ collectionId, file });
+			} catch {
+				return null;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
 }
 
-// ── Delete file from collection ─────────────────────────────
-
-export function useDeleteFile() {
-	const queryClient = useQueryClient();
+export function useDeleteDocument() {
+	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (fileId: string) => apiDelete(`/files/${fileId}`),
 		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
+			qc.invalidateQueries({ queryKey: queryKeys.collections });
 		},
 	});
-
-	const remove = async (fileId: string, collectionId: string) => {
-		try {
-			await mutation.mutateAsync(fileId);
-			queryClient.invalidateQueries({
-				queryKey: queryKeys.collectionDocuments(collectionId),
-			});
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	return {
-		remove,
+		remove: async (fileId: string) => {
+			try {
+				await mutation.mutateAsync(fileId);
+				return true;
+			} catch {
+				return false;
+			}
+		},
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
 }
 
-// ── Retry failed file ingestion ─────────────────────────────
-
-export function useRetryFile() {
-	const queryClient = useQueryClient();
+export function useSearchCollection() {
 	const mutation = useMutation({
-		mutationFn: (fileId: string) =>
-			apiPost<FileRow>(`/files/${fileId}/retry`, {}),
-		onSuccess: () => {
-			queryClient.invalidateQueries({ queryKey: queryKeys.collections });
-		},
+		mutationFn: ({
+			collectionId,
+			query,
+			top_k,
+		}: {
+			collectionId: string;
+			query: string;
+			top_k?: number;
+		}) =>
+			apiPost<{ results: SearchResult[] }>(
+				`/collections/${collectionId}/search`,
+				{ query, top_k: top_k ?? 5 },
+			),
 	});
-
-	const retry = async (fileId: string, collectionId: string) => {
-		try {
-			await mutation.mutateAsync(fileId);
-			queryClient.invalidateQueries({
-				queryKey: queryKeys.collectionDocuments(collectionId),
-			});
-			return true;
-		} catch {
-			return false;
-		}
-	};
-
 	return {
-		retry,
+		search: async (collectionId: string, query: string, topK?: number) => {
+			try {
+				return await mutation.mutateAsync({ collectionId, query, top_k: topK });
+			} catch {
+				return null;
+			}
+		},
+		results: mutation.data?.results ?? [],
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
+		reset: mutation.reset,
 	};
 }

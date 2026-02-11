@@ -137,6 +137,11 @@ export const ToolService = {
 		const existing = await this.getById(id);
 		if (!existing) return null;
 
+		// Block updates to internal tools
+		if (existing.type === "internal") {
+			throw new Error("Internal tools cannot be modified.");
+		}
+
 		const sets: string[] = [];
 		const args: (string | number | null)[] = [];
 
