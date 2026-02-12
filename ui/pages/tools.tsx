@@ -126,7 +126,7 @@ export function ToolsPage() {
 			width: 80,
 			render: (_, record) =>
 				record.type === "internal" ? (
-					<Tag>🔒 System</Tag>
+					<Tag>None</Tag>
 				) : (
 					<Button
 						size="small"

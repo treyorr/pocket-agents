@@ -12,13 +12,17 @@ export interface ModelConfig {
 	base_url?: string;
 	/** API version string (used by Azure OpenAI) */
 	api_version?: string;
+	/** OpenRouter: Your site URL for rankings */
+	httpReferer?: string;
+	/** OpenRouter: Your site name for rankings */
+	xTitle?: string;
 }
 
 export interface CreateModelInput {
 	name: string;
 	provider: string;
 	type: ModelType;
-	secret_id?: string;
+	provider_key_id?: string;
 	config?: ModelConfig;
 }
 
@@ -27,21 +31,21 @@ export interface ModelRow {
 	name: string;
 	provider: string;
 	type: string;
-	secret_id: string | null;
+	provider_key_id: string | null;
 	config_json: string | null;
 	created_at: number;
 }
 
-// ── Secrets ─────────────────────────────────────────────────
+// ── Provider Keys ───────────────────────────────────────────
 
-export interface CreateSecretInput {
+export interface CreateProviderKeyInput {
 	name: string;
 	value: string;
 	description?: string;
 }
 
 /** Row returned to clients — never includes the encrypted value */
-export interface SecretRow {
+export interface ProviderKeyRow {
 	id: string;
 	name: string;
 	description: string | null;
@@ -61,6 +65,10 @@ export interface AgentConfig {
 	top_p?: number;
 	/** Maximum tool-calling loop iterations before halting. Default: 20 */
 	max_iterations?: number;
+	/** Top-k sampling for Anthropic, Gemini, Ollama. */
+	top_k?: number;
+	/** OpenRouter routing strategy: 'fallback' | 'load-balance' (optional) */
+	route?: string;
 }
 
 export interface CreateAgentInput {

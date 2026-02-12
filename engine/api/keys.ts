@@ -1,7 +1,7 @@
 /**
  * API Key service — PocketBase-style admin/client key management.
  *
- * Admin keys: full access to all endpoints (CRUD agents, models, secrets, keys).
+ * Admin keys: full access to all endpoints (CRUD agents, models, provider keys, keys).
  * Client keys: scoped to specific agent IDs (run agents only).
  *
  * Keys are stored as SHA-256 hashes. The raw key is shown once at creation.

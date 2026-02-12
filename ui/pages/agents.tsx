@@ -53,7 +53,12 @@ export function AgentsPage() {
 	function openCreate() {
 		setEditId(null);
 		form.resetFields();
-		form.setFieldsValue({ temperature: 0.7, max_tokens: 4096 });
+		form.setFieldsValue({
+			temperature: 0.7,
+			max_tokens: 4096,
+			top_p: 1,
+			top_k: 40,
+		});
 		setModalOpen(true);
 	}
 
@@ -70,6 +75,8 @@ export function AgentsPage() {
 			knowledge_collection_id: agent.knowledge_collection_id || undefined,
 			temperature: config.temperature ?? 0.7,
 			max_tokens: config.max_tokens ?? 4096,
+			top_p: config.top_p ?? 1,
+			top_k: config.top_k ?? 40,
 			system_prompt: config.system_prompt ?? "",
 		});
 		setModalOpen(true);
@@ -81,6 +88,8 @@ export function AgentsPage() {
 			const config: AgentConfig = {
 				temperature: values.temperature,
 				max_tokens: values.max_tokens,
+				top_p: values.top_p,
+				top_k: values.top_k,
 				system_prompt: values.system_prompt,
 			};
 			if (editId) {
@@ -119,11 +128,6 @@ export function AgentsPage() {
 	}
 
 	const columns: ColumnsType<(typeof agents)[number]> = [
-		{
-			title: "",
-			width: 32,
-			render: () => <Badge status="success" />,
-		},
 		{
 			title: "Name",
 			dataIndex: "name",
@@ -175,7 +179,7 @@ export function AgentsPage() {
 						icon={<DeleteOutlined />}
 						onClick={() => handleDelete(record.id)}
 					>
-						×
+						Delete
 					</Button>
 				</Space>
 			),
@@ -239,12 +243,6 @@ export function AgentsPage() {
 							))}
 						</Select>
 					</Form.Item>
-					<Form.Item name="temperature" label="Temperature">
-						<Slider min={0} max={2} step={0.1} />
-					</Form.Item>
-					<Form.Item name="max_tokens" label="Max Tokens">
-						<Input type="number" />
-					</Form.Item>
 					<Form.Item name="system_prompt" label="System Prompt">
 						<Input.TextArea rows={4} />
 					</Form.Item>
@@ -260,8 +258,47 @@ export function AgentsPage() {
 							))}
 						</Select>
 					</Form.Item>
+
+					<Form.Item
+						noStyle
+						shouldUpdate={(prev, curr) => prev.chat_model_id !== curr.chat_model_id}
+					>
+						{({ getFieldValue }) => {
+							const modelId = getFieldValue("chat_model_id");
+							const model = models.find((m) => m.id === modelId);
+							const provider = model?.provider;
+							const supportsTopK =
+								provider === "anthropic" ||
+								provider === "google" ||
+								provider === "ollama" ||
+								provider === "openrouter" ||
+								provider === "grok";
+
+							return (
+								<>
+									<Form.Item name="temperature" label="Temperature">
+										<Slider min={0} max={2} step={0.1} />
+									</Form.Item>
+
+									{supportsTopK && (
+										<Form.Item name="top_k" label="Top K">
+											<Slider min={0} max={100} step={1} />
+										</Form.Item>
+									)}
+
+									<Form.Item name="top_p" label="Top P">
+										<Slider min={0} max={1} step={0.01} />
+									</Form.Item>
+
+									<Form.Item name="max_tokens" label="Max Tokens">
+										<Input type="number" />
+									</Form.Item>
+								</>
+							);
+						}}
+					</Form.Item>
 				</Form>
 			</Modal>
-		</div>
+		</div >
 	);
 }

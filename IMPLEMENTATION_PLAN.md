@@ -14,11 +14,11 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] Bun.serve() with fullstack dev server + SPA fallback
 - [x] libsql + WAL + migrations (all tables)
 - [x] Config system (CLI flags, --admin-key for prod mode)
-- [x] Secrets encryption (AES-256)
+- [x] Provider API Key encryption (AES-256)
 - [x] Structured logging (JSONL)
 - [x] Health checks, graceful shutdown, WAL checkpoint
 - [x] React SPA + TanStack Router + TanStack Query
-- [x] Models + Secrets CRUD (admin-only in prod)
+- [x] Models + Provider API Keys CRUD (admin-only in prod)
 - [x] Agents CRUD (admin-only in prod)
 - [x] Ephemeral chat endpoint (`/api/agents/:id/chat`) — **streaming AG-UI SSE**
 - [x] Collections + memory schema (BLOB embeddings, JS cosine similarity)
@@ -26,7 +26,7 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] Ingestion pipeline (chunk → embed → batch store)
 - [x] Collections CRUD + file upload + search endpoint
 - [x] Knowledge UI (collections grid, file upload, RAG search tester)
-- [x] Tool registry + HTTP proxy gateway (secrets injection, URL interpolation)
+- [x] Tool registry + HTTP proxy gateway (provider keys injection, URL interpolation)
 - [x] Tool playground with Network Inspector
 - [x] TanStack AI tool bridge (`ToolRow` → `toolDefinition().server()`)
 - [x] JSON Schema validation before HTTP execution
@@ -82,7 +82,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 - Tool bridge (`rowToServerTool`, `executeHttpTool`, `executeInternalTool`)
 - RAG pipeline (chunking, embeddings, vector search)
 - Auth system (middleware, key scoping)
-- Database schema (agents, models, secrets, tools, collections, etc.)
+- Database schema (agents, models, provider_keys, tools, collections, etc.)
 - Dashboard, Knowledge, Settings pages
 - All TanStack Query CRUD hooks
 
@@ -95,7 +95,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 ### Tasks
 
 - [x] **Created `engine/runtime/resolve.ts`** — shared `resolveAgent()` function
-  - Central pipeline: agent → model → secret → adapter → tools → RAG → config
+  - Central pipeline: agent → model → provider key → adapter → tools → RAG → config
   - Returns `{ adapter, systemPrompts, tools, agentConfig, modelOptions }`
   - Both chat and run endpoints call this
 
@@ -190,7 +190,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
   - Renders AG-UI event types with type-specific UI
   - RUN_STARTED → header, TEXT_MESSAGE → text, TOOL_CALL → cards, STEP → thinking, RUN_FINISHED → completion badge + usage
   - Color coding by event category
-  - Summary cards: total runs, awaiting approval, models, secrets
+  - Summary cards: total runs, awaiting approval, models, provider keys
 
 - [x] **Added run replay UI**
   - Created `ui/components/chat/replay-panel.tsx` (235 LOC)
@@ -246,11 +246,11 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 
 ## Phase 9: Settings UX Improvements ✅ COMPLETE
 
-**Goal**: Clarify distinction between Provider Secrets and App API Keys.
+**Goal**: Clarify distinction between Provider API Keys and App API Keys.
 
-- [x] **Rename "Secrets" to "Provider Secrets"**
-- [x] **Rename "API Keys" to "PocketAgent API Keys"**
-- [x] **Reorder Settings sections** (Secrets -> Models -> API Keys -> System Info)
+- [x] **Rename "Secrets" to "Provider API Keys"**
+- [x] **Rename "API Keys" to "PocketAgents API Keys"**
+- [x] **Reorder Settings sections** (Provider API Keys -> Models -> PocketAgents API Keys -> System Info)
 
 ## Phase 10: Admin Authentication UI ← DEFERRED
 
@@ -261,14 +261,14 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 - [ ] **Local Storage Persistence** — save key as `pa_admin_key`
 - [ ] **API Client Update** — attach `Authorization: Bearer <key>` to all requests
 
-## Phase 11: Documentation & Polish ← NEXT
+## Phase 11: Documentation & Polish ✅ COMPLETE
 
 **Goal**: Ensure all project documentation is up-to-date and reflects the v1 state.
 
-- [ ] **Update README.md**
-- [ ] **Update PRD.md**
-- [ ] **Update DESIGN_GUIDELINES.md** (Switch to Ant Design)
-- [ ] **Update IMPLEMENTATION_PLAN.md** (Recursive!)
+- [x] **Update README.md**
+- [x] **Update PRD.md**
+- [x] **Update DESIGN_GUIDELINES.md**
+- [x] **Update IMPLEMENTATION_PLAN.md**
 
 ---
 

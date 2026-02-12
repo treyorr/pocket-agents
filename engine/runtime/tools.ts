@@ -1,9 +1,9 @@
 /**
- * Tool runtime — converts PocketAgent ToolRow records into TanStack AI
+ * Tool runtime — converts PocketAgents ToolRow records into TanStack AI
  * server tools for use in the agent chat loop.
  *
  * Two tool types:
- *   - "http": Proxy gateway — fetch() with secrets injection
+ *   - "http": Proxy gateway — fetch() with provider keys injection
  *   - "internal": Built-in handlers (search_memory, list_tools, etc.)
  *
  * Uses TanStack AI's `toolDefinition().server()` with JSON Schema
@@ -18,7 +18,7 @@ import { CollectionService } from "../api/collections";
 import { ToolService } from "../api/tools";
 import type { ToolHttpConfig, ToolRow } from "../shared/types";
 import { logger } from "../utils/logger";
-import { resolveSecretPlaceholders } from "../utils/secrets";
+import { resolveProviderKeyPlaceholders } from "../utils/provider-keys";
 import { validateToolArgs } from "../utils/validation";
 import { embed } from "./embeddings";
 
@@ -87,7 +87,7 @@ function rowToServerTool(row: ToolRow, collectionId?: string) {
 // ── HTTP Tool Executor ──────────────────────────────────────
 
 /**
- * Execute an HTTP tool: interpolate URL params, inject secrets into
+ * Execute an HTTP tool: interpolate URL params, inject provider keys into
  * headers, perform fetch, return parsed result.
  */
 async function executeHttpTool(
@@ -115,13 +115,13 @@ async function executeHttpTool(
 		url = url.replaceAll(`{${key}}`, encodeURIComponent(String(value)));
 	}
 
-	// Build headers with secrets injection
+	// Build headers with provider keys injection
 	const headers: Record<string, string> = {
 		"Content-Type": "application/json",
 	};
 	if (config.headers) {
 		for (const [key, value] of Object.entries(config.headers)) {
-			headers[key] = await resolveSecretPlaceholders(value);
+			headers[key] = await resolveProviderKeyPlaceholders(value);
 		}
 	}
 

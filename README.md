@@ -39,7 +39,7 @@ const { messages, sendMessage } = useChat({
 ## Features
 
 - **Agents** — configure LLM model, system prompt, temperature, tool attachments, RAG knowledge
-- **Tools** — HTTP proxy gateway with JSON Editor, secrets injection, URL interpolation
+- **Tools** — HTTP proxy gateway with JSON Editor, provider keys injection, URL interpolation
 - **RAG** — upload documents, chunk/embed/search, passive context injection before `chat()`
 - **Monitoring** — AG-UI event timeline, run replay, token usage, tool health metrics
 - **Auth** — admin/client API keys with agent-scoped access control
@@ -102,6 +102,6 @@ GET  /api/runs/:id/replay   → replay stored events as SSE
 ### CRUD (JSON REST)
 
 ```
-/api/agents, /api/models, /api/secrets, /api/tools
+/api/agents, /api/models, /api/provider-keys, /api/tools
 /api/collections, /api/runs, /api/admin/keys, /api/client-keys
 ```

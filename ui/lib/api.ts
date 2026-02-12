@@ -1,5 +1,5 @@
 /**
- * Generic fetch wrapper for the PocketAgent API.
+ * Generic fetch wrapper for the PocketAgents API.
  * Provides typed GET / POST / PATCH / DELETE helpers with error handling.
  */
 

@@ -66,20 +66,20 @@ AG-UI event types               — RUN_STARTED, TEXT_MESSAGE_*, TOOL_CALL_*, et
 
 ### What PocketAgents Owns
 ```
-resolveAgent()                  — DB lookup: agent → model → secret → tools → RAG
-Tool HTTP proxy                 — executeHttpTool() with secrets injection
+resolveAgent()                  — DB lookup: agent → model → provider key → tools → RAG
+Tool HTTP proxy                 — executeHttpTool() with provider keys injection
 Tool internal handlers          — search_memory, list_tools, list_collections
 RAG pipeline                    — chunk → embed → store → search → inject
 Event logging                   — Store raw AG-UI events to events table
 Auth middleware                 — Admin/client key validation
-CRUD API routes                 — agents, models, secrets, tools, collections
+CRUD API routes                 — agents, models, provider keys, tools, collections
 Admin console                   — React SPA using useChat() + TanStack Query
 Single binary                   — bun build --compile
 ```
 
 ### The Chat Pipeline (Entire Server-Side Streaming)
 ```ts
-const resolved = await resolveAgent(agentId);     // 1. Resolve from DB
+const resolved = await resolveAgent(agentId);     // 1. Resolve from DB (agent, model, provider key, tools)
 const stream = chat({ adapter, messages, tools }); // 2. TanStack AI does everything
 return toServerSentEventsResponse(stream);          // 3. Return SSE
 ```
@@ -114,8 +114,8 @@ engine/
 │   ├── collections.ts
 │   ├── keys.ts
 │   ├── models.ts
+│   ├── provider-keys.ts
 │   ├── runs.ts           # handleRun() — logAndForward() async generator
-│   ├── secrets.ts
 │   └── tools.ts
 ├── server/
 │   ├── routes.ts         # Bun.serve route handlers
@@ -134,7 +134,7 @@ engine/
 └── utils/
     ├── logger.ts
     ├── crypto.ts
-    ├── secrets.ts
+    ├── provider-keys.ts
     └── validation.ts     # JSON Schema validation for tool args
 ```
 

@@ -15,7 +15,7 @@ export const ModelService = {
 	async create(data: CreateModelInput): Promise<ModelRow> {
 		const id = `model_${randomUUID()}`;
 		const result = await db.execute({
-			sql: `INSERT INTO models (id, name, provider, type, secret_id, config_json, created_at)
+			sql: `INSERT INTO models (id, name, provider, type, provider_key_id, config_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
 			args: [
@@ -23,7 +23,7 @@ export const ModelService = {
 				data.name,
 				data.provider,
 				data.type,
-				data.secret_id || null,
+				data.provider_key_id || null,
 				data.config ? JSON.stringify(data.config) : null,
 				Date.now(),
 			],

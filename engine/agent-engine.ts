@@ -2,29 +2,35 @@
  * Agent Engine — TanStack AI adapter resolution.
  *
  * Provides resolveAdapter() — the provider adapter factory that maps
- * PocketAgent's models, secrets, and configs to TanStack AI adapters.
+ * PocketAgent's models, provider keys, and configs to TanStack AI adapters.
  * Also provides buildModelOptions() for provider-specific model config.
  */
 
 import type { chat } from "@tanstack/ai";
 import { anthropicText, createAnthropicChat } from "@tanstack/ai-anthropic";
 import { createGeminiChat, geminiText } from "@tanstack/ai-gemini";
+import { createGrokText, grokText } from "@tanstack/ai-grok";
 import { createOllamaChat, ollamaText } from "@tanstack/ai-ollama";
 import { createOpenaiChat, openaiText } from "@tanstack/ai-openai";
+import {
+	createOpenRouterText,
+	openRouterText,
+} from "@tanstack/ai-openrouter";
 import type { AgentConfig, ModelConfig } from "./shared/types";
+
 
 /** Provider base URL registry — single source of truth for default endpoints. */
 const PROVIDER_BASE_URLS: Record<string, string> = {
 	openai: "https://api.openai.com/v1",
-	groq: "https://api.groq.com/openai/v1",
-	together: "https://api.together.xyz/v1",
 	anthropic: "https://api.anthropic.com",
 	google: "https://generativelanguage.googleapis.com/v1beta",
 	ollama: "http://localhost:11434",
+	openrouter: "https://openrouter.ai/api/v1",
+	grok: "https://api.x.ai/v1",
 };
 
 /** Providers that use OpenAI-compatible API shape. */
-const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai", "groq", "together"]);
+const OPENAI_COMPATIBLE_PROVIDERS = new Set(["openai"]);
 
 type ChatOptions = Parameters<typeof chat>[0];
 type ChatAdapter = ChatOptions["adapter"];
@@ -50,16 +56,26 @@ export function resolveAdapter(
 
 	if (OPENAI_COMPATIBLE_PROVIDERS.has(provider)) {
 		const resolvedBaseUrl = baseUrl ?? PROVIDER_BASE_URLS[provider];
-		if (provider === "openai" && !apiKey && !baseUrl) {
+
+		// Resolving API Key: Argument > Env Var > Error
+		let resolvedApiKey = apiKey;
+		if (!resolvedApiKey) {
+			if (provider === "openai") resolvedApiKey = process.env.OPENAI_API_KEY;
+		}
+
+		// OpenAI adapter handles its own env var lookup if we pass undefined, but for others we must be explicit
+		if (provider === "openai" && !resolvedApiKey && !baseUrl) {
 			return openaiText(model);
 		}
-		if (!apiKey) {
+
+		if (!resolvedApiKey) {
 			throw new Error(
 				`Missing API key for provider "${provider}". ` +
-					"Attach a secret to the model or set environment variables.",
+				"Attach a provider key to the model or set environment variables.",
 			);
 		}
-		return createOpenaiChat(model, apiKey, {
+
+		return createOpenaiChat(model, resolvedApiKey, {
 			baseURL: resolvedBaseUrl,
 		});
 	}
@@ -70,7 +86,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "anthropic". ' +
-						"Attach a secret to the model or set environment variables.",
+					"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createAnthropicChat(model, apiKey, {
@@ -82,7 +98,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "google". ' +
-						"Attach a secret to the model or set environment variables.",
+					"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createGeminiChat(model, apiKey, {
@@ -92,6 +108,32 @@ export function resolveAdapter(
 		case "ollama": {
 			if (!baseUrl) return ollamaText(modelName);
 			return createOllamaChat(modelName, baseUrl ?? PROVIDER_BASE_URLS.ollama);
+		}
+		case "openrouter": {
+			if (!apiKey && !baseUrl) return openRouterText(model);
+			if (!apiKey) {
+				throw new Error(
+					'Missing API key for provider "openrouter". ' +
+					"Attach a provider key to the model or set environment variables.",
+				);
+			}
+			return createOpenRouterText(model, apiKey, {
+				baseURL: baseUrl ?? PROVIDER_BASE_URLS.openrouter,
+				httpReferer: modelConfig?.httpReferer,
+				xTitle: modelConfig?.xTitle,
+			} as any);
+		}
+		case "grok": {
+			if (!apiKey && !baseUrl) return grokText(model);
+			if (!apiKey) {
+				throw new Error(
+					'Missing API key for provider "grok". ' +
+					"Attach a provider key to the model or set environment variables.",
+				);
+			}
+			return createGrokText(model, apiKey, {
+				baseURL: baseUrl ?? PROVIDER_BASE_URLS.grok,
+			});
 		}
 		default:
 			throw new Error(`Unsupported provider: ${provider}`);
@@ -106,27 +148,38 @@ export function buildModelOptions(
 	const temperature = config.temperature;
 	const maxTokens = config.max_tokens;
 	const topP = config.top_p;
+	const topK = config.top_k;
 
 	if (
 		temperature === undefined &&
 		maxTokens === undefined &&
-		topP === undefined
+		topP === undefined &&
+		topK === undefined
 	) {
 		return undefined;
 	}
 
 	switch (provider) {
+		case "anthropic":
+			return compactModelOptions({
+				temperature,
+				max_tokens: maxTokens,
+				top_p: topP,
+				top_k: topK,
+			});
 		case "google":
 			return compactModelOptions({
 				temperature,
 				maxOutputTokens: maxTokens,
 				topP,
+				topK,
 			});
 		case "ollama":
 			return compactModelOptions({
 				temperature,
 				num_predict: maxTokens,
 				top_p: topP,
+				top_k: topK,
 			});
 		default:
 			return compactModelOptions({

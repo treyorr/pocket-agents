@@ -11,7 +11,7 @@ export const queryKeys = {
 			? (["agents", id, "runs"] as const)
 			: (["agents", "unknown", "runs"] as const),
 	models: ["models"] as const,
-	secrets: ["secrets"] as const,
+	providerKeys: ["provider-keys"] as const,
 	collections: ["collections"] as const,
 	collection: (id: string | undefined) =>
 		id ? (["collections", id] as const) : (["collections", "unknown"] as const),

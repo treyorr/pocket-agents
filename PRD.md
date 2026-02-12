@@ -13,7 +13,7 @@
 A single-binary, libsql-backed infrastructure runtime that gives TanStack AI apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
 ### 1.2 Core Value Proposition
-TanStack AI provides `chat()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the secret vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your TanStack AI app.
+TanStack AI provides `chat()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the provider key vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your TanStack AI app.
 
 ### 1.3 What PocketAgents Is NOT
 PocketAgents is not an AI framework. It does not compete with TanStack AI. It does not reimplement:
@@ -25,8 +25,8 @@ PocketAgents is not an AI framework. It does not compete with TanStack AI. It do
 ### 1.4 Target User
 Backend/product engineers building AI features with TanStack AI who want to delete custom infrastructure and get:
 - A managed backend their `useChat()` connects to
-- Durable agent config, model routing, and encrypted secrets
-- Tool registry with HTTP proxy gateway and secret injection
+- Durable agent config, model routing, and encrypted provider keys
+- Tool registry with HTTP proxy gateway and provider key injection
 - RAG knowledge bases (upload docs, get smarter agents)
 - Monitoring with full AG-UI event replay
 - Admin console to manage everything
@@ -118,7 +118,7 @@ resolveAgent(agentId) → {
 │  │              POST /api/agents/:id/runs (durable + logged)  │ │
 │  │              GET  /api/runs/:id/replay (from DB)           │ │
 │  │                                                           │ │
-│  │  JSON REST:  /api/agents, /models, /secrets, /tools,      │ │
+│  │  JSON REST:  /api/agents, /models, /provider-keys, /tools,      │ │
 │  │              /collections, /runs, /admin/keys              │ │
 │  └────────┬──────────────────────────────────────────────────┘ │
 │           │                                                    │
@@ -134,7 +134,7 @@ resolveAgent(agentId) → {
 │  ┌────────▼──────────────────────────────────────────────────┐ │
 │  │              Infrastructure Layer (libsql)                 │ │
 │  │                                                           │ │
-│  │  agents │ models │ secrets │ tools │ agent_tools            │ │
+│  │  agents │ models │ provider_keys │ tools │ agent_tools            │ │
 │  │  collections │ memory_items │ memory_vectors │ files        │ │
 │  │  runs │ events │ run_callbacks │ api_keys │ conversations   │ │
 │  └───────────────────────────────────────────────────────────┘ │
@@ -145,19 +145,19 @@ resolveAgent(agentId) → {
 
 ## 4. DATABASE SCHEMA
 
-### 4.1 Models & Secrets
+### 4.1 Models & Provider Keys
 ```sql
 models (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,        -- "gpt-4.1-turbo", "text-embedding-3-small"
   provider TEXT NOT NULL,           -- "openai", "anthropic", "google", "groq", "ollama"
   type TEXT NOT NULL,               -- "chat", "embedding"
-  secret_id TEXT REFERENCES secrets(id),
+  provider_key_id TEXT REFERENCES provider_keys(id),
   config_json TEXT,                 -- provider-specific: base_url, api_version
   created_at INTEGER NOT NULL
 );
 
-secrets (
+provider_keys (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
   value BLOB NOT NULL,              -- AES-256 encrypted
@@ -340,13 +340,13 @@ data: [DONE]\n\n
 ### 5.2 CRUD Endpoints (JSON REST)
 
 ```
-Models & Secrets:
+Models & Provider Keys:
   POST   /api/models              → { modelId }
   GET    /api/models              → ModelRow[]
   DELETE /api/models/:id          → 204
-  POST   /api/secrets             → { secretId }
-  GET    /api/secrets             → SecretRow[] (values masked)
-  DELETE /api/secrets/:id         → 204 | 409 (if linked to models)
+  POST   /api/provider-keys       → { keyId }
+  GET    /api/provider-keys       → ProviderKeyRow[] (values masked)
+  DELETE /api/provider-keys/:id   → 204 | 409 (if linked to models)
 
 Agents:
   POST   /api/agents              → { agentId }
@@ -396,11 +396,11 @@ API Keys:
 ### 5.3 Tool Execution
 
 PocketAgents acts as a **secure API gateway** for tool calls:
-- HTTP tools: user-created, proxy with URL interpolation + secrets injection + JSON Schema validation
+- HTTP tools: user-created, proxy with URL interpolation + provider keys injection + JSON Schema validation
 - Internal tools: runtime-provided (`search_memory`, `list_tools`, `list_collections`), cannot be deleted
 - All tools: `toolDefinition({ inputSchema, needsApproval }).server(executeFn)`
 - Schema validation before any external HTTP call (fail fast)
-- Network Inspector: request/response headers visible in UI (secrets sanitized)
+- Network Inspector: request/response headers visible in UI (keys sanitized)
 - Tool creation restricted to HTTP type — internal tools are provided by the runtime
 - Internal tools are editable (description, parameters, approval) but never deletable
 - **JSON Editor**: Built-in syntax highlighting, formatting, and validation for all JSON fields (headers, params, config)
@@ -495,9 +495,9 @@ Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own
 - **Replay** — "Replay" button on completed/failed runs opens streaming replay dialog
 
 **Settings**: Four sections:
-- **Provider Secrets** — encrypted API keys for external LLM/Tool providers (OpenAI, Anthropic, etc.)
-- **Models** — LLM model registration linked to provider secrets
-- **PocketAgent API Keys** — Admin/Client keys for accessing this application's API
+- **Provider API Keys** — encrypted API keys for external LLM/Tool providers (OpenAI, Anthropic, etc.)
+- **Models** — LLM model registration linked to provider API keys
+- **PocketAgents API Keys** — Admin/Client keys for accessing this application's API
 - **System Info** — Version, environment, health status
 
 ***
@@ -509,7 +509,7 @@ Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own
   - Admin key → full CRUD access to everything
   - Client key → scoped to specific `agent_ids` (chat/runs only)
 - Chat/streaming endpoints pass auth via `fetchServerSentEvents()` headers
-- Secrets encrypted at rest (AES-256), decrypted only for tool execution
+- Provider keys encrypted at rest (AES-256), decrypted only for tool execution
 
 ***
 

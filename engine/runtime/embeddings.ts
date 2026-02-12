@@ -10,7 +10,7 @@
  */
 
 import { ModelService } from "../api/models";
-import { SecretService } from "../api/secrets";
+import { ProviderKeyService } from "../api/provider-keys";
 import type { ModelRow } from "../shared/types";
 import { logger } from "../utils/logger";
 
@@ -52,7 +52,7 @@ export interface EmbedResult {
 
 /**
  * Generate embeddings for one or more texts using the specified model.
- * Resolves API key from the model's linked secret automatically.
+ * Resolves API key from the model's linked provider key automatically.
  */
 export async function embed(
 	modelId: string,
@@ -66,8 +66,8 @@ export async function embed(
 		);
 	}
 
-	const apiKey = model.secret_id
-		? ((await SecretService.getDecryptedValue(model.secret_id)) ?? undefined)
+	const apiKey = model.provider_key_id
+		? ((await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ?? undefined)
 		: undefined;
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};

@@ -1,7 +1,7 @@
 /**
  * Agent resolution pipeline — shared by chat and run endpoints.
  *
- * Loads agent from DB, resolves model + secret + adapter + tools + RAG context.
+ * Loads agent from DB, resolves model + provider key + adapter + tools + RAG context.
  * Both POST /api/agents/:id/chat and POST /api/agents/:id/runs call this
  * before invoking TanStack AI's chat().
  *
@@ -12,7 +12,7 @@ import type { chat } from "@tanstack/ai";
 import { buildModelOptions, resolveAdapter } from "../agent-engine";
 import { AgentService, syncSearchMemoryTool } from "../api/agents";
 import { ModelService } from "../api/models";
-import { SecretService } from "../api/secrets";
+import { ProviderKeyService } from "../api/provider-keys";
 import type { AgentConfig, ModelConfig } from "../shared/types";
 import { logger } from "../utils/logger";
 import { buildRagContext } from "./rag";
@@ -42,14 +42,14 @@ export async function resolveAgent(
 	const agent = await AgentService.getById(agentId);
 	if (!agent) throw new Error(`Agent not found: ${agentId}`);
 
-	// 2. Resolve model + API key
+	// 2. Resolve model + provider key
 	const model = await ModelService.getById(agent.chat_model_id);
 	if (!model) throw new Error(`Model not found: ${agent.chat_model_id}`);
 
 	let apiKey: string | undefined;
-	if (model.secret_id) {
+	if (model.provider_key_id) {
 		apiKey =
-			(await SecretService.getDecryptedValue(model.secret_id)) ?? undefined;
+			(await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ?? undefined;
 	}
 
 	// 3. Parse configs

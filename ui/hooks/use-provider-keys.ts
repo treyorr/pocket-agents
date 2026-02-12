@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import type { CreateSecretInput, SecretRow } from "../../engine/shared/types";
+import type { CreateProviderKeyInput, ProviderKeyRow } from "../../engine/shared/types";
 import { apiDelete, apiGet, apiPost } from "../lib/api";
 import { queryKeys } from "../lib/query-keys";
 
@@ -8,28 +8,28 @@ function errorMessage(error: unknown): string | null {
 	return error instanceof Error ? error.message : String(error);
 }
 
-export function useSecrets() {
+export function useProviderKeys() {
 	const query = useQuery({
-		queryKey: queryKeys.secrets,
-		queryFn: () => apiGet<SecretRow[]>("/secrets"),
+		queryKey: queryKeys.providerKeys,
+		queryFn: () => apiGet<ProviderKeyRow[]>("/provider-keys"),
 	});
 	return {
-		secrets: query.data ?? [],
+		providerKeys: query.data ?? [],
 		loading: query.isLoading,
 		error: errorMessage(query.error),
 		refetch: query.refetch,
 	};
 }
 
-export function useCreateSecret() {
+export function useCreateProviderKey() {
 	const qc = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: (input: CreateSecretInput) =>
-			apiPost<{ secretId: string }>("/secrets", input),
-		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.secrets }),
+		mutationFn: (input: CreateProviderKeyInput) =>
+			apiPost<{ keyId: string }>("/provider-keys", input),
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providerKeys }),
 	});
 	return {
-		create: async (input: CreateSecretInput) => {
+		create: async (input: CreateProviderKeyInput) => {
 			try {
 				return await mutation.mutateAsync(input);
 			} catch {
@@ -41,11 +41,11 @@ export function useCreateSecret() {
 	};
 }
 
-export function useDeleteSecret() {
+export function useDeleteProviderKey() {
 	const qc = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: (id: string) => apiDelete(`/secrets/${id}`),
-		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.secrets }),
+		mutationFn: (id: string) => apiDelete(`/provider-keys/${id}`),
+		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providerKeys }),
 	});
 	return {
 		remove: async (id: string) => {

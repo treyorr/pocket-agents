@@ -16,16 +16,16 @@ export let db: Client;
  * creates all tables, and returns the client.
  */
 export async function initDb(dataDir: string): Promise<Client> {
-	const dbPath = join(dataDir, "runtime.db");
-	db = createClient({ url: `file:${dbPath}` });
+  const dbPath = join(dataDir, "runtime.db");
+  db = createClient({ url: `file:${dbPath}` });
 
-	await db.execute("PRAGMA journal_mode = WAL");
-	await db.execute("PRAGMA foreign_keys = ON");
+  await db.execute("PRAGMA journal_mode = WAL");
+  await db.execute("PRAGMA foreign_keys = ON");
 
-	await db.batch(
-		[
-			// ── Secrets (must come before models) ──────────────────
-			`CREATE TABLE IF NOT EXISTS secrets (
+  await db.batch(
+    [
+      // ── Provider Keys (must come before models) ───────────
+      `CREATE TABLE IF NOT EXISTS provider_keys (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         value BLOB NOT NULL,
@@ -33,19 +33,19 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Models ─────────────────────────────────────────────
-			`CREATE TABLE IF NOT EXISTS models (
+      // ── Models ─────────────────────────────────────────────
+      `CREATE TABLE IF NOT EXISTS models (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         provider TEXT NOT NULL,
         type TEXT NOT NULL,
-        secret_id TEXT REFERENCES secrets(id),
+        provider_key_id TEXT REFERENCES provider_keys(id),
         config_json TEXT,
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Agents ─────────────────────────────────────────────
-			`CREATE TABLE IF NOT EXISTS agents (
+      // ── Agents ─────────────────────────────────────────────
+      `CREATE TABLE IF NOT EXISTS agents (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT,
@@ -56,8 +56,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         updated_at INTEGER NOT NULL
       )`,
 
-			// ── Collections (RAG knowledge bases) ──────────────────
-			`CREATE TABLE IF NOT EXISTS collections (
+      // ── Collections (RAG knowledge bases) ──────────────────
+      `CREATE TABLE IF NOT EXISTS collections (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         description TEXT,
@@ -67,8 +67,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Memory items (chunks in a collection) ──────────────
-			`CREATE TABLE IF NOT EXISTS memory_items (
+      // ── Memory items (chunks in a collection) ──────────────
+      `CREATE TABLE IF NOT EXISTS memory_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
         content TEXT NOT NULL,
@@ -77,14 +77,14 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Memory vectors (rowid matches memory_items.id) ─────
-			`CREATE TABLE IF NOT EXISTS memory_vectors (
+      // ── Memory vectors (rowid matches memory_items.id) ─────
+      `CREATE TABLE IF NOT EXISTS memory_vectors (
         rowid INTEGER PRIMARY KEY,
         embedding BLOB NOT NULL
       )`,
 
-			// ── Files (uploaded documents) ─────────────────────────
-			`CREATE TABLE IF NOT EXISTS files (
+      // ── Files (uploaded documents) ─────────────────────────
+      `CREATE TABLE IF NOT EXISTS files (
         id TEXT PRIMARY KEY,
         filename TEXT NOT NULL,
         mime_type TEXT NOT NULL,
@@ -97,8 +97,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Tools ──────────────────────────────────────────────
-			`CREATE TABLE IF NOT EXISTS tools (
+      // ── Tools ──────────────────────────────────────────────
+      `CREATE TABLE IF NOT EXISTS tools (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         description TEXT NOT NULL,
@@ -109,15 +109,15 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Agent ↔ Tool join table ────────────────────────────
-			`CREATE TABLE IF NOT EXISTS agent_tools (
+      // ── Agent ↔ Tool join table ────────────────────────────
+      `CREATE TABLE IF NOT EXISTS agent_tools (
         agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
         tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
         PRIMARY KEY (agent_id, tool_id)
       )`,
 
-			// ── Runs (durable agent execution) ─────────────────────
-			`CREATE TABLE IF NOT EXISTS runs (
+      // ── Runs (durable agent execution) ─────────────────────
+      `CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY,
         agent_id TEXT NOT NULL REFERENCES agents(id),
         input_json TEXT NOT NULL,
@@ -128,8 +128,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         updated_at INTEGER NOT NULL
       )`,
 
-			// ── Events (raw AG-UI event log) ───────────────────────
-			`CREATE TABLE IF NOT EXISTS events (
+      // ── Events (raw AG-UI event log) ───────────────────────
+      `CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
         type TEXT NOT NULL,
@@ -137,8 +137,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         created_at INTEGER NOT NULL
       )`,
 
-			// ── Run callbacks ──────────────────────────────────────
-			`CREATE TABLE IF NOT EXISTS run_callbacks (
+      // ── Run callbacks ──────────────────────────────────────
+      `CREATE TABLE IF NOT EXISTS run_callbacks (
         id TEXT PRIMARY KEY,
         run_id TEXT NOT NULL REFERENCES runs(id),
         callback_url TEXT NOT NULL,
@@ -151,8 +151,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         completed_at INTEGER
       )`,
 
-			// ── API keys (admin + client) ──────────────────────────
-			`CREATE TABLE IF NOT EXISTS api_keys (
+      // ── API keys (admin + client) ──────────────────────────
+      `CREATE TABLE IF NOT EXISTS api_keys (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         key_hash TEXT NOT NULL UNIQUE,
@@ -164,8 +164,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         revoked_at INTEGER
       )`,
 
-			// ── Conversations (multi-turn chat persistence) ────────
-			`CREATE TABLE IF NOT EXISTS conversations (
+      // ── Conversations (multi-turn chat persistence) ────────
+      `CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY,
         agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
         title TEXT,
@@ -174,12 +174,12 @@ export async function initDb(dataDir: string): Promise<Client> {
         updated_at INTEGER NOT NULL
       )`,
 
-			// ── Indexes ────────────────────────────────────────────
-			`CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)`,
-			`CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)`,
-		],
-		"write",
-	);
+      // ── Indexes ────────────────────────────────────────────
+      `CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)`,
+      `CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)`,
+    ],
+    "write",
+  );
 
-	return db;
+  return db;
 }

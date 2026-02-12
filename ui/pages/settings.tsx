@@ -5,6 +5,7 @@ import {
 	KeyOutlined,
 	LockOutlined,
 	PlusOutlined,
+	RobotOutlined,
 } from "@ant-design/icons";
 import {
 	Button,
@@ -25,9 +26,9 @@ import type {
 	ApiKeyPublic,
 	CreateApiKeyInput,
 	CreateModelInput,
-	CreateSecretInput,
+	CreateProviderKeyInput,
 	ModelRow,
-	SecretRow,
+	ProviderKeyRow,
 } from "../../engine/shared/types";
 import {
 	useApiKeys,
@@ -36,31 +37,31 @@ import {
 } from "../hooks/use-api-keys";
 import { useCreateModel, useDeleteModel, useModels } from "../hooks/use-models";
 import {
-	useCreateSecret,
-	useDeleteSecret,
-	useSecrets,
-} from "../hooks/use-secrets";
+	useCreateProviderKey,
+	useDeleteProviderKey,
+	useProviderKeys,
+} from "../hooks/use-provider-keys";
 
 const { Text, Title } = Typography;
 
-// ── Secrets Section ────────────────────────────────────────
-function SecretsSection() {
-	const { secrets, loading } = useSecrets();
-	const { create, loading: creating } = useCreateSecret();
-	const { remove } = useDeleteSecret();
+// ── Provider Keys Section ───────────────────────────────────
+function ProviderKeysSection() {
+	const { providerKeys, loading } = useProviderKeys();
+	const { create, loading: creating } = useCreateProviderKey();
+	const { remove } = useDeleteProviderKey();
 	const [modalOpen, setModalOpen] = useState(false);
 	const [form] = Form.useForm();
 
 	async function handleSubmit() {
 		try {
 			const values = await form.validateFields();
-			const input: CreateSecretInput = {
+			const input: CreateProviderKeyInput = {
 				name: values.name,
 				value: values.value,
 				description: values.description,
 			};
 			await create(input);
-			message.success("Secret created");
+			message.success("Provider key created");
 			setModalOpen(false);
 			form.resetFields();
 		} catch {
@@ -68,7 +69,7 @@ function SecretsSection() {
 		}
 	}
 
-	const columns: ColumnsType<SecretRow> = [
+	const columns: ColumnsType<ProviderKeyRow> = [
 		{
 			title: "Name",
 			dataIndex: "name",
@@ -86,8 +87,9 @@ function SecretsSection() {
 			render: (ts: number) => new Date(ts).toLocaleDateString(),
 		},
 		{
-			title: "",
-			width: 50,
+			title: "Actions",
+			width: 60,
+			align: "center",
 			render: (_, record) => (
 				<Button
 					size="small"
@@ -95,8 +97,8 @@ function SecretsSection() {
 					icon={<DeleteOutlined />}
 					onClick={async () => {
 						const ok = await remove(record.id);
-						if (ok) message.success("Secret deleted");
-						else message.error("Secret is in use");
+						if (ok) message.success("Provider key deleted");
+						else message.error("Key is in use by a model");
 					}}
 				/>
 			),
@@ -114,7 +116,7 @@ function SecretsSection() {
 				}}
 			>
 				<Title level={5} style={{ margin: 0 }}>
-					<LockOutlined /> Provider Secrets
+					<LockOutlined /> Provider API Keys
 				</Title>
 				<Button
 					size="small"
@@ -124,11 +126,11 @@ function SecretsSection() {
 						setModalOpen(true);
 					}}
 				>
-					Add Secret
+					Add Provider Key
 				</Button>
 			</div>
 			<Table
-				dataSource={secrets}
+				dataSource={providerKeys}
 				columns={columns}
 				rowKey="id"
 				size="small"
@@ -137,7 +139,7 @@ function SecretsSection() {
 				pagination={false}
 			/>
 			<Modal
-				title="Add Secret"
+				title="Add Provider API Key"
 				open={modalOpen}
 				onCancel={() => setModalOpen(false)}
 				onOk={handleSubmit}
@@ -146,11 +148,16 @@ function SecretsSection() {
 				width={420}
 			>
 				<Form form={form} layout="vertical" size="small">
-					<Form.Item name="name" label="Name" rules={[{ required: true }]}>
+					<Form.Item
+						name="name"
+						label="Name"
+						rules={[{ required: true }]}
+						tooltip="e.g. My OpenAI Key"
+					>
 						<Input />
 					</Form.Item>
-					<Form.Item name="value" label="Value" rules={[{ required: true }]}>
-						<Input.Password />
+					<Form.Item name="value" label="API Key Value" rules={[{ required: true }]}>
+						<Input.Password placeholder="sk-..." />
 					</Form.Item>
 					<Form.Item name="description" label="Description">
 						<Input />
@@ -220,8 +227,9 @@ function ApiKeysSection() {
 				),
 		},
 		{
-			title: "",
+			title: "Actions",
 			width: 60,
+			align: "center",
 			render: (_, record) => (
 				<Button
 					size="small"
@@ -249,7 +257,7 @@ function ApiKeysSection() {
 				}}
 			>
 				<Title level={5} style={{ margin: 0 }}>
-					<KeyOutlined /> PocketAgent API Keys
+					<KeyOutlined /> PocketAgents API Keys
 				</Title>
 				<Button
 					size="small"
@@ -339,7 +347,7 @@ function ModelsSection() {
 	const { models, loading } = useModels();
 	const { create, loading: creating } = useCreateModel();
 	const { remove } = useDeleteModel();
-	const { secrets } = useSecrets();
+	const { providerKeys } = useProviderKeys();
 	const [modalOpen, setModalOpen] = useState(false);
 	const [form] = Form.useForm();
 
@@ -350,8 +358,12 @@ function ModelsSection() {
 				name: values.name,
 				provider: values.provider,
 				type: values.type,
-				secret_id: values.secret_id || undefined,
-				config: values.base_url ? { base_url: values.base_url } : undefined,
+				provider_key_id: values.provider_key_id || undefined,
+				config: {
+					...(values.base_url ? { base_url: values.base_url } : {}),
+					...(values.httpReferer ? { httpReferer: values.httpReferer } : {}),
+					...(values.xTitle ? { xTitle: values.xTitle } : {}),
+				},
 			};
 			await create(input);
 			message.success("Model added");
@@ -383,18 +395,19 @@ function ModelsSection() {
 			),
 		},
 		{
-			title: "Secret",
-			dataIndex: "secret_id",
-			width: 100,
+			title: "Provider Key",
+			dataIndex: "provider_key_id",
+			width: 120,
 			render: (id: string | null) => {
 				if (!id) return <Text type="secondary">—</Text>;
-				const s = secrets.find((s) => s.id === id);
+				const s = providerKeys.find((s) => s.id === id);
 				return <Text>{s?.name ?? "linked"}</Text>;
 			},
 		},
 		{
-			title: "",
-			width: 50,
+			title: "Actions",
+			width: 60,
+			align: "center",
 			render: (_, record) => (
 				<Button
 					size="small"
@@ -420,7 +433,7 @@ function ModelsSection() {
 				}}
 			>
 				<Title level={5} style={{ margin: 0 }}>
-					LLM Models
+					<RobotOutlined /> LLM Models
 				</Title>
 				<Button
 					size="small"
@@ -452,7 +465,7 @@ function ModelsSection() {
 				width={480}
 			>
 				<Form form={form} layout="vertical" size="small">
-					<Form.Item name="name" label="Name" rules={[{ required: true }]}>
+					<Form.Item name="name" label="Model ID" rules={[{ required: true }]}>
 						<Input placeholder="gpt-4o" />
 					</Form.Item>
 					<Form.Item
@@ -461,7 +474,14 @@ function ModelsSection() {
 						rules={[{ required: true }]}
 					>
 						<Select placeholder="Select provider">
-							{["openai", "anthropic", "google", "groq", "ollama"].map((p) => (
+							{[
+								"openai",
+								"anthropic",
+								"google",
+								"ollama",
+								"openrouter",
+								"grok",
+							].map((p) => (
 								<Select.Option key={p} value={p}>
 									{p}
 								</Select.Option>
@@ -474,9 +494,9 @@ function ModelsSection() {
 							<Select.Option value="embedding">Embedding</Select.Option>
 						</Select>
 					</Form.Item>
-					<Form.Item name="secret_id" label="API Key (Secret)">
+					<Form.Item name="provider_key_id" label="Provider API Key">
 						<Select placeholder="None" allowClear>
-							{secrets.map((s) => (
+							{providerKeys.map((s) => (
 								<Select.Option key={s.id} value={s.id}>
 									{s.name}
 								</Select.Option>
@@ -485,6 +505,32 @@ function ModelsSection() {
 					</Form.Item>
 					<Form.Item name="base_url" label="Base URL (optional)">
 						<Input placeholder="https://api.openai.com/v1" />
+					</Form.Item>
+					<Form.Item
+						noStyle
+						shouldUpdate={(prev, curr) => prev.provider !== curr.provider}
+					>
+						{({ getFieldValue }) => {
+							const provider = getFieldValue("provider");
+							return provider === "openrouter" ? (
+								<>
+									<Form.Item
+										name="httpReferer"
+										label="Site URL (OpenRouter)"
+										tooltip="For rankings"
+									>
+										<Input placeholder="https://your-site.com" />
+									</Form.Item>
+									<Form.Item
+										name="xTitle"
+										label="Site Name (OpenRouter)"
+										tooltip="For rankings"
+									>
+										<Input placeholder="My App" />
+									</Form.Item>
+								</>
+							) : null;
+						}}
 					</Form.Item>
 				</Form>
 			</Modal>
@@ -524,7 +570,7 @@ function SystemInfoSection() {
 export function SettingsPage() {
 	return (
 		<div>
-			<SecretsSection />
+			<ProviderKeysSection />
 			<ModelsSection />
 			<ApiKeysSection />
 			<SystemInfoSection />

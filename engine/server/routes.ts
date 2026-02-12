@@ -19,7 +19,7 @@ import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
 import { EventService, handleRun, RunService, replayRun } from "../api/runs";
-import { SecretService } from "../api/secrets";
+import { ProviderKeyService } from "../api/provider-keys";
 import { ToolService } from "../api/tools";
 import { getConfig } from "../config";
 import { db } from "../db";
@@ -77,7 +77,7 @@ export const routes = {
 					name: body.name,
 					provider: body.provider,
 					type: body.type,
-					secret_id: body.secret_id,
+					provider_key_id: body.provider_key_id,
 					config: body.config,
 				});
 				logger.info("Model created", { id: model.id, name: model.name });
@@ -102,12 +102,12 @@ export const routes = {
 		},
 	},
 
-	// ── Secrets ─────────────────────────────────────────────
-	"/api/secrets": {
+	// ── Provider Keys ──────────────────────────────────────
+	"/api/provider-keys": {
 		async GET() {
-			const secrets = await SecretService.list();
-			logger.debug("Listed secrets", { count: secrets.length });
-			return Response.json(secrets);
+			const keys = await ProviderKeyService.list();
+			logger.debug("Listed provider keys", { count: keys.length });
+			return Response.json(keys);
 		},
 
 		async POST(req: Request) {
@@ -124,42 +124,42 @@ export const routes = {
 			}
 
 			try {
-				const secret = await SecretService.create({
+				const key = await ProviderKeyService.create({
 					name: body.name,
 					value: body.value,
 					description: body.description,
 				});
-				logger.info("Secret created", { id: secret.id, name: secret.name });
-				return Response.json(secret, { status: 201 });
+				logger.info("Provider key created", { id: key.id, name: key.name });
+				return Response.json(key, { status: 201 });
 			} catch (e) {
-				return serverError(e, "Secret creation");
+				return serverError(e, "Provider key creation");
 			}
 		},
 	},
 
-	"/api/secrets/:id": {
+	"/api/provider-keys/:id": {
 		async DELETE(req: Request) {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 
 			const { id } = getParams<{ id: string }>(req);
 
-			// Check if any models reference this secret
-			const linkedModels = await SecretService.getLinkedModels(id);
+			// Check if any models reference this key
+			const linkedModels = await ProviderKeyService.getLinkedModels(id);
 			if (linkedModels.length > 0) {
 				return Response.json(
 					{
-						error: "Secret is in use by models and cannot be deleted",
+						error: "Key is in use by models and cannot be deleted",
 						models: linkedModels,
 					},
 					{ status: 409 },
 				);
 			}
 
-			if (!(await SecretService.deleteById(id))) {
-				return notFound("Secret");
+			if (!(await ProviderKeyService.deleteById(id))) {
+				return notFound("Provider Key");
 			}
-			logger.info("Secret deleted", { id });
+			logger.info("Provider key deleted", { id });
 			return Response.json({ ok: true });
 		},
 	},

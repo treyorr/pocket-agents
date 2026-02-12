@@ -20,16 +20,16 @@ bun run dev
 *Goal: Ensure the system can be configured.*
 
 1.  **Navigate to Settings**.
-2.  **Provider Secrets**:
-    *   [ ] Add a new secret (e.g., `OPENAI_API_KEY`).
+2.  **Provider Keys**:
+    *   [ ] Add a new provider key (e.g., `OPENAI_API_KEY`).
     *   [ ] Verify the value is masked (`**********`).
     *   [ ] Try to copy the ID.
 3.  **Models**:
     *   [ ] Add a new model (e.g., `gpt-4o`).
     *   [ ] Select Provider: `openai`.
-    *   [ ] Link the secret you just created.
+    *   [ ] Link the provider key you just created.
     *   [ ] Save and verify it appears in the list.
-4.  **PocketAgent API Keys**:
+4.  **PocketAgents API Keys**:
     *   [ ] Create a new Client Key (Scope: "Client").
     *   [ ] Copy the raw key shown (it should verify it won't be shown again).
 

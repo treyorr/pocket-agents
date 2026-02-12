@@ -1,5 +1,5 @@
 /**
- * PocketAgent entrypoint — CLI → DB → Bun.serve().
+ * PocketAgents entrypoint — CLI → DB → Bun.serve().
  *
  * Follows Bun fullstack docs exactly:
  * - HTML import in `routes` for SPA (bundling + HMR in dev)

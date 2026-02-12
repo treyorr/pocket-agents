@@ -11,10 +11,10 @@
 PocketAgents owns:                    TanStack AI owns:
 ─────────────────                     ──────────────────
 Database (libsql)                     chat() — agentic loop + streaming
-Agent/model/secret/tool CRUD          toolDefinition() — schema + execution
+Agent/model/provider key/tool CRUD      toolDefinition() — schema + execution
 RAG pipeline (chunk, embed, search)   toServerSentEventsResponse() — SSE
 Auth (admin/client API keys)          useChat() — React message state
-Tool HTTP proxy (secrets injection)   fetchServerSentEvents() — SSE client
+Tool HTTP proxy (provider keys injection) fetchServerSentEvents() — SSE client
 Event logging + monitoring            UIMessage with typed parts
 Single binary distribution            AG-UI protocol (event types)
 Admin console (SPA)                   Provider adapters (OpenAI, Anthropic...)
@@ -49,7 +49,7 @@ That's the entire server-side streaming implementation. `chat()` handles the age
 
 ```ts
 resolveAgent(agentId) → {
-  adapter,        // Provider adapter from model config + decrypted API key
+  adapter,        // Provider adapter from model config + decrypted provider key
   systemPrompts,  // Agent's system prompt + passive RAG context
   tools,          // ToolRow[] → toolDefinition().server() array
   agentConfig,    // temperature, max_tokens, max_iterations, etc.
@@ -75,7 +75,7 @@ POST /api/agents       → { agentId }
 POST /api/models       → { modelId }
 POST /api/tools        → { toolId }
 GET  /api/collections  → [...]
-DELETE /api/secrets/:id → 204
+DELETE /api/provider-keys/:id → 204
 ```
 
 Only chat/run endpoints stream. Everything else is simple JSON REST.
@@ -183,7 +183,7 @@ return def.server(async (args) => executeHttpTool(row, args));
 
 ### 4.2 Two Tool Types
 
-- **HTTP**: PocketAgents proxies the request. Injects secrets into headers. Interpolates URL params. Validates args against JSON Schema before calling external URLs.
+- **HTTP**: PocketAgents proxies the request. Injects provider keys into headers. Interpolates URL params. Validates args against JSON Schema before calling external URLs.
 - **Internal**: Built-in handlers (`search_memory`, `list_tools`, `list_collections`). Same schema validation.
 
 ### 4.3 Tool Approval (HITL)
@@ -423,7 +423,7 @@ GET /api/admin/backup            → admin endpoint for download
   - Admin key → full CRUD access
   - Client key → scoped to specific `agent_ids`
 - **Chat auth**: `Authorization: Bearer <key>` header, validated in middleware
-- **Secrets**: AES-256 encrypted at rest, decrypted only for tool execution, never exposed via API
+- **Provider Keys**: AES-256 encrypted at rest, decrypted only for tool execution, never exposed via API
 
 ---
 
@@ -449,7 +449,7 @@ logs/               — JSONL application logs
 
 - **TypeScript strict**: no `any` except documented TanStack AI adapter casts
 - **Max 400 LOC per file**, single responsibility
-- **No catch-all utils files** — use specific names (`validation.ts`, `secrets.ts`)
+- **No catch-all utils files** — use specific names (`validation.ts`, `provider-keys.ts`)
 - **Bun-native APIs first**, web standards second, approved deps third
 - **2-space indent, semicolons, explicit returns, named functions**
 - **Comments explain WHY**, JSDoc for public module exports

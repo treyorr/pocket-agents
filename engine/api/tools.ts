@@ -3,7 +3,7 @@
  * Route handlers in engine/server/routes.ts wire HTTP to these methods.
  *
  * Tools are either "http" (external webhook) or "internal" (built-in).
- * HTTP tools act as an API Gateway: secrets injected into headers before
+ * HTTP tools act as an API Gateway: provider keys injected into headers before
  * forwarding requests, so the LLM never sees credentials.
  *
  * @module api/tools
@@ -19,7 +19,7 @@ import type {
 	ToolTestResult,
 	UpdateToolInput,
 } from "../shared/types";
-import { resolveSecretPlaceholders } from "../utils/secrets";
+import { resolveProviderKeyPlaceholders } from "../utils/provider-keys";
 
 // ── Service ─────────────────────────────────────────────────
 
@@ -227,7 +227,7 @@ export const ToolService = {
 
 	/**
 	 * Execute a tool in isolation. For HTTP tools, performs the fetch with
-	 * secrets injection. Returns raw result + timing + headers for the
+	 * provider keys injection. Returns raw result + timing + headers for the
 	 * Network Inspector UI.
 	 */
 
@@ -249,13 +249,13 @@ export const ToolService = {
 			url = url.replaceAll(`{${key}}`, encodeURIComponent(String(value)));
 		}
 
-		// Build headers, injecting secrets where ${secrets.name} is used
+		// Build headers, injecting provider keys where ${provider_keys.name} is used
 		const headers: Record<string, string> = {
 			"Content-Type": "application/json",
 		};
 		if (config.headers) {
 			for (const [key, value] of Object.entries(config.headers)) {
-				headers[key] = await resolveSecretPlaceholders(value);
+				headers[key] = await resolveProviderKeyPlaceholders(value);
 			}
 		}
 
@@ -296,7 +296,7 @@ export const ToolService = {
 				responseHeaders[k] = v;
 			});
 
-			// Sanitize request headers (strip secret values for display)
+			// Sanitize request headers (strip provider key values for display)
 			const requestHeaders = sanitizeHeaders(headers);
 
 			if (!res.ok) {
@@ -329,9 +329,9 @@ export const ToolService = {
 };
 
 // ── Helpers ───────────────────────────────────────────────────
-// resolveSecretPlaceholders imported from ../utils/secrets
+// resolveProviderKeyPlaceholders imported from ../utils/provider-keys
 
-/** Strip likely-secret header values for safe display in Network Inspector */
+/** Strip likely-key header values for safe display in Network Inspector */
 function sanitizeHeaders(
 	headers: Record<string, string>,
 ): Record<string, string> {
@@ -340,7 +340,7 @@ function sanitizeHeaders(
 		const lk = key.toLowerCase();
 		if (
 			lk === "authorization" ||
-			lk.includes("secret") ||
+			lk.includes("key") ||
 			lk.includes("token")
 		) {
 			sanitized[key] = `${value.slice(0, 8)}***`;
