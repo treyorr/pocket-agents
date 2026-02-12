@@ -29,13 +29,7 @@ export function useCreateProviderKey() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providerKeys }),
 	});
 	return {
-		create: async (input: CreateProviderKeyInput) => {
-			try {
-				return await mutation.mutateAsync(input);
-			} catch {
-				return null;
-			}
-		},
+		create: (input: CreateProviderKeyInput) => mutation.mutateAsync(input),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -48,14 +42,7 @@ export function useDeleteProviderKey() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.providerKeys }),
 	});
 	return {
-		remove: async (id: string) => {
-			try {
-				await mutation.mutateAsync(id);
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		remove: (id: string) => mutation.mutateAsync(id),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};

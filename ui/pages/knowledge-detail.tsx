@@ -10,6 +10,7 @@ import {
 	Descriptions,
 	Input,
 	message,
+	Popconfirm,
 	Space,
 	Table,
 	Tag,
@@ -43,16 +44,28 @@ export function KnowledgeDetailPage() {
 	async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
 		const file = e.target.files?.[0];
 		if (!file) return;
-		await upload(id, file);
-		refetchDocs();
-		message.success("File uploaded");
+		try {
+			await upload(id, file);
+			refetchDocs();
+			message.success("File uploaded");
+		} catch (err) {
+			message.error(
+				err instanceof Error ? err.message : "Failed to upload file",
+			);
+		}
 		if (fileRef.current) fileRef.current.value = "";
 	}
 
 	async function handleDeleteDoc(fileId: string) {
-		await removeDoc(fileId);
-		refetchDocs();
-		message.success("Document deleted");
+		try {
+			await removeDoc(fileId);
+			refetchDocs();
+			message.success("Document deleted");
+		} catch (err) {
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete document",
+			);
+		}
 	}
 
 	async function handleSearch() {
@@ -99,12 +112,16 @@ export function KnowledgeDetailPage() {
 			title: "",
 			width: 40,
 			render: (_, record) => (
-				<Button
-					size="small"
-					danger
-					icon={<DeleteOutlined />}
-					onClick={() => handleDeleteDoc(record.id)}
-				/>
+				<Popconfirm
+					title="Delete Document?"
+					description="This action cannot be undone."
+					onConfirm={() => handleDeleteDoc(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
+				>
+					<Button size="small" danger icon={<DeleteOutlined />} />
+				</Popconfirm>
 			),
 		},
 	];

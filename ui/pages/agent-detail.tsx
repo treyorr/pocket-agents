@@ -1,6 +1,6 @@
 import { ClearOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
-import { useParams } from "@tanstack/react-router";
+import { useParams, useRouter } from "@tanstack/react-router";
 import {
 	Badge,
 	Button,
@@ -76,6 +76,7 @@ export function AgentDetailPage() {
 	const { attach } = useAttachTool();
 	const { detach } = useDetachTool();
 	const [form] = Form.useForm();
+	const router = useRouter();
 
 	const chatModels = models.filter((m) => m.type === "chat");
 
@@ -159,39 +160,45 @@ export function AgentDetailPage() {
 
 	// ── Save — applies config + tool changes ────────────────
 	async function handleSave() {
-		const values = form.getFieldsValue();
-		const input: UpdateAgentInput = {
-			chat_model_id: values.chat_model_id,
-			knowledge_collection_id: values.knowledge_collection_id || null,
-			config: {
-				temperature: values.temperature,
-				max_tokens: values.max_tokens,
-				top_p: values.top_p,
-				top_k: values.top_k,
-				system_prompt: values.system_prompt,
-			},
-		};
-		await update(id, input);
+		try {
+			const values = form.getFieldsValue();
+			const input: UpdateAgentInput = {
+				chat_model_id: values.chat_model_id,
+				knowledge_collection_id: values.knowledge_collection_id || null,
+				config: {
+					temperature: values.temperature,
+					max_tokens: values.max_tokens,
+					top_p: values.top_p,
+					top_k: values.top_k,
+					system_prompt: values.system_prompt,
+				},
+			};
+			await update(id, input);
 
-		// Apply pending tool changes
-		const attachPromises = [...pendingToolAdds].map((toolId) =>
-			attach(id, toolId),
-		);
-		const detachPromises = [...pendingToolRemoves].map((toolId) =>
-			detach(id, toolId),
-		);
-		await Promise.all([...attachPromises, ...detachPromises]);
+			// Apply pending tool changes
+			const attachPromises = [...pendingToolAdds].map((toolId) =>
+				attach(id, toolId),
+			);
+			const detachPromises = [...pendingToolRemoves].map((toolId) =>
+				detach(id, toolId),
+			);
+			await Promise.all([...attachPromises, ...detachPromises]);
 
-		refetchAgentTools();
-		setPendingToolAdds(new Set());
-		setPendingToolRemoves(new Set());
+			refetchAgentTools();
+			setPendingToolAdds(new Set());
+			setPendingToolRemoves(new Set());
 
-		// Re-snapshot so dirty resets
-		const snap = buildSnapshot(values);
-		setInitialSnapshot(snap);
-		setCurrent(snap);
+			// Re-snapshot so dirty resets
+			const snap = buildSnapshot(values);
+			setInitialSnapshot(snap);
+			setCurrent(snap);
 
-		message.success("Agent updated");
+			message.success("Agent updated");
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
+		}
 	}
 
 	function handleCancel() {
@@ -227,6 +234,7 @@ export function AgentDetailPage() {
 		messages,
 		sendMessage,
 		isLoading: chatLoading,
+		reload,
 	} = useChat({
 		id,
 		connection,
@@ -493,7 +501,7 @@ export function AgentDetailPage() {
 					<Button
 						size="small"
 						icon={<ClearOutlined />}
-						onClick={() => window.location.reload()}
+						onClick={() => reload()}
 					>
 						Clear
 					</Button>

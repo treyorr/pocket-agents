@@ -59,22 +59,28 @@ export function ToolDetailPage() {
 	}, [tool, form]);
 
 	async function handleSave() {
-		const values = form.getFieldsValue();
-		const data: UpdateToolInput = {
-			description: values.description,
-			parameters: JSON.parse(values.parameters_json || "{}"),
-			requires_approval: values.requires_approval,
-		};
-		if (tool?.type === "http") {
-			data.config = {
-				url: values.url,
-				method: values.method,
-				headers: values.headers ? JSON.parse(values.headers) : undefined,
-				timeout_ms: values.timeout_ms,
+		try {
+			const values = form.getFieldsValue();
+			const data: UpdateToolInput = {
+				description: values.description,
+				parameters: JSON.parse(values.parameters_json || "{}"),
+				requires_approval: values.requires_approval,
 			};
+			if (tool?.type === "http") {
+				data.config = {
+					url: values.url,
+					method: values.method,
+					headers: values.headers ? JSON.parse(values.headers) : undefined,
+					timeout_ms: values.timeout_ms,
+				};
+			}
+			await update(id, data);
+			message.success("Tool updated");
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
 		}
-		await update(id, data);
-		message.success("Tool updated");
 	}
 
 	async function handleTest() {

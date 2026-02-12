@@ -47,13 +47,7 @@ export function useCreateAgent() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.agents }),
 	});
 	return {
-		create: async (input: CreateAgentInput) => {
-			try {
-				return await mutation.mutateAsync(input);
-			} catch {
-				return null;
-			}
-		},
+		create: (input: CreateAgentInput) => mutation.mutateAsync(input),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -70,13 +64,8 @@ export function useUpdateAgent() {
 		},
 	});
 	return {
-		update: async (id: string, input: UpdateAgentInput) => {
-			try {
-				return await mutation.mutateAsync({ id, input });
-			} catch {
-				return null;
-			}
-		},
+		update: (id: string, input: UpdateAgentInput) =>
+			mutation.mutateAsync({ id, input }),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -92,14 +81,7 @@ export function useDeleteAgent() {
 		},
 	});
 	return {
-		remove: async (id: string) => {
-			try {
-				await mutation.mutateAsync(id);
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		remove: (id: string) => mutation.mutateAsync(id),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};

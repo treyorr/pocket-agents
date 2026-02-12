@@ -10,6 +10,7 @@ import {
 	Input,
 	Modal,
 	message,
+	Popconfirm,
 	Select,
 	Table,
 	Typography,
@@ -56,21 +57,22 @@ export function KnowledgePage() {
 			message.success("Collection created");
 			setModalOpen(false);
 			form.resetFields();
-		} catch {
-			/* validation */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
 		}
 	}
 
 	async function handleDelete(id: string) {
-		Modal.confirm({
-			title: "Delete Collection?",
-			content:
-				"All documents and embeddings in this collection will be deleted.",
-			onOk: async () => {
-				await remove(id);
-				message.success("Collection deleted");
-			},
-		});
+		try {
+			await remove(id);
+			message.success("Collection deleted");
+		} catch (err) {
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete collection",
+			);
+		}
 	}
 
 	const columns: ColumnsType<CollectionRow> = [
@@ -114,14 +116,18 @@ export function KnowledgePage() {
 			title: "Actions",
 			width: 80,
 			render: (_, record) => (
-				<Button
-					size="small"
-					danger
-					icon={<DeleteOutlined />}
-					onClick={() => handleDelete(record.id)}
+				<Popconfirm
+					title="Delete Collection?"
+					description="All documents and embeddings will be deleted."
+					onConfirm={() => handleDelete(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
 				>
-					×
-				</Button>
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						×
+					</Button>
+				</Popconfirm>
 			),
 		},
 	];

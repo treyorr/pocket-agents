@@ -81,7 +81,7 @@ body,
 	height: calc(100vh - 100px);
 }
 
-.detail-columns > div {
+.detail-columns>div {
 	overflow: auto;
 	border: 1px solid #303030;
 	border-radius: 4px;
@@ -96,10 +96,35 @@ body,
 	margin-bottom: 16px;
 }
 
-.stat-row > div {
+.stat-row>div {
 	flex: 1;
 	border: 1px solid #303030;
 	border-radius: 4px;
 	padding: 12px;
 	background: #141414;
+}
+
+/* Ant Design Message & Popover overrides for dark mode */
+.ant-message-notice-content {
+	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
+	background: #1f1f1f !important;
+	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
+	color: #e0e0e0 !important;
+	border: 1px solid #303030;
+}
+
+.ant-popover-inner {
+	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
+	background: #1f1f1f !important;
+	border: 1px solid #303030;
+}
+
+.ant-popover-message {
+	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
+	color: #e0e0e0 !important;
+}
+
+.ant-popover-arrow::after {
+	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
+	background: #1f1f1f !important;
 }

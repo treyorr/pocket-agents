@@ -47,13 +47,7 @@ export function useCreateTool() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.tools }),
 	});
 	return {
-		create: async (input: CreateToolInput) => {
-			try {
-				return await mutation.mutateAsync(input);
-			} catch {
-				return null;
-			}
-		},
+		create: (input: CreateToolInput) => mutation.mutateAsync(input),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -70,13 +64,8 @@ export function useUpdateTool() {
 		},
 	});
 	return {
-		update: async (id: string, data: UpdateToolInput) => {
-			try {
-				return await mutation.mutateAsync({ id, data });
-			} catch {
-				return null;
-			}
-		},
+		update: (id: string, data: UpdateToolInput) =>
+			mutation.mutateAsync({ id, data }),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -89,14 +78,7 @@ export function useDeleteTool() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.tools }),
 	});
 	return {
-		remove: async (id: string) => {
-			try {
-				await mutation.mutateAsync(id);
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		remove: (id: string) => mutation.mutateAsync(id),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -113,13 +95,8 @@ export function useTestTool() {
 		}) => apiPost<ToolTestResult>(`/tools/${toolId}/test`, { parameters }),
 	});
 	return {
-		test: async (toolId: string, parameters: Record<string, unknown>) => {
-			try {
-				return await mutation.mutateAsync({ toolId, parameters });
-			} catch {
-				return null;
-			}
-		},
+		test: (toolId: string, parameters: Record<string, unknown>) =>
+			mutation.mutateAsync({ toolId, parameters }),
 		result: mutation.data ?? null,
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
@@ -153,14 +130,8 @@ export function useAttachTool() {
 		},
 	});
 	return {
-		attach: async (agentId: string, toolId: string) => {
-			try {
-				await mutation.mutateAsync({ agentId, toolId });
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		attach: (agentId: string, toolId: string) =>
+			mutation.mutateAsync({ agentId, toolId }),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -178,14 +149,8 @@ export function useDetachTool() {
 		},
 	});
 	return {
-		detach: async (agentId: string, toolId: string) => {
-			try {
-				await mutation.mutateAsync({ agentId, toolId });
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		detach: (agentId: string, toolId: string) =>
+			mutation.mutateAsync({ agentId, toolId }),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};

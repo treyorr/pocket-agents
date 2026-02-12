@@ -12,6 +12,7 @@ import {
 	Input,
 	Modal,
 	message,
+	Popconfirm,
 	Select,
 	Slider,
 	Space,
@@ -111,20 +112,20 @@ export function AgentsPage() {
 				message.success("Agent created");
 			}
 			setModalOpen(false);
-		} catch {
-			/* validation error */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
 		}
 	}
 
 	async function handleDelete(id: string) {
-		Modal.confirm({
-			title: "Delete Agent?",
-			content: "This action cannot be undone.",
-			onOk: async () => {
-				await remove(id);
-				message.success("Agent deleted");
-			},
-		});
+		try {
+			await remove(id);
+			message.success("Agent deleted");
+		} catch (err) {
+			message.error(err instanceof Error ? err.message : "Failed to delete agent");
+		}
 	}
 
 	const columns: ColumnsType<(typeof agents)[number]> = [
@@ -173,14 +174,18 @@ export function AgentsPage() {
 					>
 						Edit
 					</Button>
-					<Button
-						size="small"
-						danger
-						icon={<DeleteOutlined />}
-						onClick={() => handleDelete(record.id)}
+					<Popconfirm
+						title="Delete Agent?"
+						description="This action cannot be undone."
+						onConfirm={() => handleDelete(record.id)}
+						okText="Yes"
+						cancelText="No"
+						okButtonProps={{ danger: true }}
 					>
-						Delete
-					</Button>
+						<Button size="small" danger icon={<DeleteOutlined />}>
+							Delete
+						</Button>
+					</Popconfirm>
 				</Space>
 			),
 		},

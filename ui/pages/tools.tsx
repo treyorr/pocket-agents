@@ -12,7 +12,9 @@ import {
 	Input,
 	Modal,
 	message,
+	Popconfirm,
 	Select,
+	Space,
 	Table,
 	Tag,
 	Typography,
@@ -66,21 +68,20 @@ export function ToolsPage() {
 			await create(input);
 			message.success("Tool created");
 			setModalOpen(false);
-		} catch {
-			/* validation error */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
 		}
 	}
 
 	async function handleDelete(id: string) {
-		Modal.confirm({
-			title: "Delete Tool?",
-			content: "This action cannot be undone.",
-			onOk: async () => {
-				const ok = await remove(id);
-				if (ok) message.success("Tool deleted");
-				else message.error("Cannot delete this tool");
-			},
-		});
+		try {
+			await remove(id);
+			message.success("Tool deleted");
+		} catch (err) {
+			message.error(err instanceof Error ? err.message : "Failed to delete tool");
+		}
 	}
 
 	const columns: ColumnsType<ToolRow> = [
@@ -128,14 +129,20 @@ export function ToolsPage() {
 				record.type === "internal" ? (
 					<Tag>None</Tag>
 				) : (
-					<Button
-						size="small"
-						danger
-						icon={<DeleteOutlined />}
-						onClick={() => handleDelete(record.id)}
-					>
-						×
-					</Button>
+					<Space size="small">
+						<Popconfirm
+							title="Delete Tool?"
+							description="This action cannot be undone."
+							onConfirm={() => handleDelete(record.id)}
+							okText="Yes"
+							cancelText="No"
+							okButtonProps={{ danger: true }}
+						>
+							<Button size="small" danger icon={<DeleteOutlined />}>
+								×
+							</Button>
+						</Popconfirm>
+					</Space>
 				),
 		},
 	];

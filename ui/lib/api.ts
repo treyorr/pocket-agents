@@ -24,41 +24,50 @@ async function handleResponse<T>(res: Response): Promise<T> {
 	return res.json() as Promise<T>;
 }
 
+async function apiFetch<T>(
+	path: string,
+	options: RequestInit = {},
+): Promise<T> {
+	try {
+		const res = await fetch(`${API_BASE}${path}`, options);
+		return handleResponse<T>(res);
+	} catch (err) {
+		if (err instanceof ApiError) throw err;
+		// TypeError: Failed to fetch logic
+		throw new ApiError(0, "Connection failed: PocketAgents server offline?");
+	}
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
-	const res = await fetch(`${API_BASE}${path}`);
-	return handleResponse<T>(res);
+	return apiFetch<T>(path);
 }
 
 export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
-	const res = await fetch(`${API_BASE}${path}`, {
+	return apiFetch<T>(path, {
 		method: "POST",
 		headers: { "Content-Type": "application/json" },
 		body: body ? JSON.stringify(body) : undefined,
 	});
-	return handleResponse<T>(res);
 }
 
 export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
-	const res = await fetch(`${API_BASE}${path}`, {
+	return apiFetch<T>(path, {
 		method: "PATCH",
 		headers: { "Content-Type": "application/json" },
 		body: JSON.stringify(body),
 	});
-	return handleResponse<T>(res);
 }
 
 export async function apiDelete<T = { ok: boolean }>(path: string): Promise<T> {
-	const res = await fetch(`${API_BASE}${path}`, { method: "DELETE" });
-	return handleResponse<T>(res);
+	return apiFetch<T>(path, { method: "DELETE" });
 }
 
 export async function apiUpload<T>(
 	path: string,
 	formData: FormData,
 ): Promise<T> {
-	const res = await fetch(`${API_BASE}${path}`, {
+	return apiFetch<T>(path, {
 		method: "POST",
 		body: formData,
 	});
-	return handleResponse<T>(res);
 }

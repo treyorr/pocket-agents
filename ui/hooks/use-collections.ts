@@ -48,13 +48,7 @@ export function useCreateCollection() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collections }),
 	});
 	return {
-		create: async (input: CreateCollectionInput) => {
-			try {
-				return await mutation.mutateAsync(input);
-			} catch {
-				return null;
-			}
-		},
+		create: (input: CreateCollectionInput) => mutation.mutateAsync(input),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -67,14 +61,7 @@ export function useDeleteCollection() {
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.collections }),
 	});
 	return {
-		remove: async (id: string) => {
-			try {
-				await mutation.mutateAsync(id);
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		remove: (id: string) => mutation.mutateAsync(id),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -114,13 +101,8 @@ export function useUploadDocument() {
 		},
 	});
 	return {
-		upload: async (collectionId: string, file: File) => {
-			try {
-				return await mutation.mutateAsync({ collectionId, file });
-			} catch {
-				return null;
-			}
-		},
+		upload: (collectionId: string, file: File) =>
+			mutation.mutateAsync({ collectionId, file }),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -135,14 +117,7 @@ export function useDeleteDocument() {
 		},
 	});
 	return {
-		remove: async (fileId: string) => {
-			try {
-				await mutation.mutateAsync(fileId);
-				return true;
-			} catch {
-				return false;
-			}
-		},
+		remove: (fileId: string) => mutation.mutateAsync(fileId),
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),
 	};
@@ -165,13 +140,8 @@ export function useSearchCollection() {
 			),
 	});
 	return {
-		search: async (collectionId: string, query: string, topK?: number) => {
-			try {
-				return await mutation.mutateAsync({ collectionId, query, top_k: topK });
-			} catch {
-				return null;
-			}
-		},
+		search: (collectionId: string, query: string, topK?: number) =>
+			mutation.mutateAsync({ collectionId, query, top_k: topK }),
 		results: mutation.data?.results ?? [],
 		loading: mutation.isPending,
 		error: errorMessage(mutation.error),

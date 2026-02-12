@@ -14,6 +14,7 @@ import {
 	Input,
 	Modal,
 	message,
+	Popconfirm,
 	Select,
 	Space,
 	Table,
@@ -64,8 +65,19 @@ function ProviderKeysSection() {
 			message.success("Provider key created");
 			setModalOpen(false);
 			form.resetFields();
-		} catch {
-			/* validation */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
+		}
+	}
+
+	async function handleDelete(id: string) {
+		try {
+			await remove(id);
+			message.success("Provider key deleted");
+		} catch (err) {
+			message.error(err instanceof Error ? err.message : "Failed to delete key");
 		}
 	}
 
@@ -91,16 +103,16 @@ function ProviderKeysSection() {
 			width: 60,
 			align: "center",
 			render: (_, record) => (
-				<Button
-					size="small"
-					danger
-					icon={<DeleteOutlined />}
-					onClick={async () => {
-						const ok = await remove(record.id);
-						if (ok) message.success("Provider key deleted");
-						else message.error("Key is in use by a model");
-					}}
-				/>
+				<Popconfirm
+					title="Delete Provider Key?"
+					description="This action cannot be undone."
+					onConfirm={() => handleDelete(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
+				>
+					<Button size="small" danger icon={<DeleteOutlined />} />
+				</Popconfirm>
 			),
 		},
 	];
@@ -194,8 +206,19 @@ function ApiKeysSection() {
 			}
 			setModalOpen(false);
 			form.resetFields();
-		} catch {
-			/* validation */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
+		}
+	}
+
+	async function handleRevoke(id: string) {
+		try {
+			await remove(id);
+			message.success("Key revoked");
+		} catch (err) {
+			message.error(err instanceof Error ? err.message : "Failed to revoke key");
 		}
 	}
 
@@ -231,17 +254,18 @@ function ApiKeysSection() {
 			width: 60,
 			align: "center",
 			render: (_, record) => (
-				<Button
-					size="small"
-					danger
-					icon={<DeleteOutlined />}
-					onClick={async () => {
-						await remove(record.id);
-						message.success("Key revoked");
-					}}
+				<Popconfirm
+					title="Revoke API Key?"
+					description="This key will no longer be valid."
+					onConfirm={() => handleRevoke(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
 				>
-					Revoke
-				</Button>
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						Revoke
+					</Button>
+				</Popconfirm>
 			),
 		},
 	];
@@ -369,8 +393,21 @@ function ModelsSection() {
 			message.success("Model added");
 			setModalOpen(false);
 			form.resetFields();
-		} catch {
-			/* validation */
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
+		}
+	}
+
+	async function handleDelete(id: string) {
+		try {
+			await remove(id);
+			message.success("Model deleted");
+		} catch (err) {
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete model",
+			);
 		}
 	}
 
@@ -409,15 +446,16 @@ function ModelsSection() {
 			width: 60,
 			align: "center",
 			render: (_, record) => (
-				<Button
-					size="small"
-					danger
-					icon={<DeleteOutlined />}
-					onClick={async () => {
-						await remove(record.id);
-						message.success("Model deleted");
-					}}
-				/>
+				<Popconfirm
+					title="Delete Model?"
+					description="This action cannot be undone."
+					onConfirm={() => handleDelete(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
+				>
+					<Button size="small" danger icon={<DeleteOutlined />} />
+				</Popconfirm>
 			),
 		},
 	];
