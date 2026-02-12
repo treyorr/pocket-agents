@@ -54,7 +54,9 @@ export const ModelService = {
 		return result.rowsAffected > 0;
 	},
 
-	async getUsage(id: string): Promise<{ agents: string[]; collections: string[] }> {
+	async getUsage(
+		id: string,
+	): Promise<{ agents: string[]; collections: string[] }> {
 		const agentResults = await db.execute({
 			sql: "SELECT name FROM agents WHERE chat_model_id = ?",
 			args: [id],

@@ -1,5 +1,6 @@
 import {
 	DeleteOutlined,
+	InfoCircleOutlined,
 	SearchOutlined,
 	UploadOutlined,
 } from "@ant-design/icons";
@@ -14,11 +15,12 @@ import {
 	Space,
 	Table,
 	Tag,
+	Tooltip,
 	Typography,
 	Upload,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { FileRow } from "../../engine/shared/types";
 import {
 	useCollection,
@@ -42,6 +44,20 @@ export function KnowledgeDetailPage() {
 	const [searchQuery, setSearchQuery] = useState("");
 
 	const { upload, loading: uploading } = useUploadDocument();
+
+	// Poll for updates if any document is processing
+	// biome-ignore lint/correctness/useExhaustiveDependencies: refetchDocs is stable
+	useEffect(() => {
+		const interval = setInterval(() => {
+			const hasProcessing = documents.some(
+				(d) => d.ingestion_status === "processing",
+			);
+			if (hasProcessing) {
+				refetchDocs();
+			}
+		}, 3000);
+		return () => clearInterval(interval);
+	}, [documents, refetchDocs]);
 
 	async function handleDeleteDoc(fileId: string) {
 		try {
@@ -96,7 +112,7 @@ export function KnowledgeDetailPage() {
 			},
 		},
 		{
-			title: "",
+			title: "Actions",
 			width: 40,
 			render: (_, record) => (
 				<Popconfirm
@@ -167,32 +183,46 @@ export function KnowledgeDetailPage() {
 						Documents ({documents.length})
 					</Title>
 					<div>
-						<Upload
-							customRequest={async ({ file, onSuccess, onError }) => {
-								try {
-									await upload(id, file as File);
-									refetchDocs();
-									message.success("File uploaded");
-									onSuccess?.("ok");
-								} catch (err) {
-									const msg =
-										err instanceof Error
-											? err.message
-											: "Failed to upload file";
-									message.error(msg);
-									onError?.(err as Error);
+						<Space>
+							<Tooltip
+								title={
+									<div style={{ fontSize: 12 }}>
+										Supported formats: PDF, Word (DOCX), Excel (XLSX),
+										PowerPoint (PPTX), Text (TXT, MD), CSV, JSON, HTML, Images
+										(PNG, JPG).
+									</div>
 								}
-							}}
-							showUploadList={false}
-						>
-							<Button
-								size="small"
-								icon={<UploadOutlined />}
-								loading={uploading}
 							>
-								Upload
-							</Button>
-						</Upload>
+								<InfoCircleOutlined style={{ color: "#d7d7d7ff" }} />
+							</Tooltip>
+							<Upload
+								accept=".pdf,.docx,.txt,.md,.xlsx,.csv,.json,.html,.png,.jpg,.jpeg,.pptx"
+								customRequest={async ({ file, onSuccess, onError }) => {
+									try {
+										await upload(id, file as File);
+										refetchDocs();
+										message.success("File uploaded");
+										onSuccess?.("ok");
+									} catch (err) {
+										const msg =
+											err instanceof Error
+												? err.message
+												: "Failed to upload file";
+										message.error(msg);
+										onError?.(err as Error);
+									}
+								}}
+								showUploadList={false}
+							>
+								<Button
+									size="small"
+									icon={<UploadOutlined />}
+									loading={uploading}
+								>
+									Upload
+								</Button>
+							</Upload>
+						</Space>
 					</div>
 				</div>
 				<Table
