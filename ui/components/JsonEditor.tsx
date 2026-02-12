@@ -8,7 +8,7 @@ import SimpleCodeEditor from "react-simple-code-editor";
 // biome-ignore lint/suspicious/noExplicitAny: library interop
 const Editor = (SimpleCodeEditor as any).default || SimpleCodeEditor;
 
-import { Button, message, Space, Typography } from "antd";
+import { App, Button, Space, Typography } from "antd";
 
 const { Text } = Typography;
 
@@ -25,6 +25,7 @@ export function JsonEditor({
 	readOnly,
 	style,
 }: JsonEditorProps) {
+	const { message } = App.useApp();
 	const [isValid, setIsValid] = useState(true);
 
 	function formatJson() {

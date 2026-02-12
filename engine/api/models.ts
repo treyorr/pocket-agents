@@ -53,4 +53,20 @@ export const ModelService = {
 		});
 		return result.rowsAffected > 0;
 	},
+
+	async getUsage(id: string): Promise<{ agents: string[]; collections: string[] }> {
+		const agentResults = await db.execute({
+			sql: "SELECT name FROM agents WHERE chat_model_id = ?",
+			args: [id],
+		});
+		const collectionResults = await db.execute({
+			sql: "SELECT name FROM collections WHERE embedding_model_id = ?",
+			args: [id],
+		});
+
+		return {
+			agents: agentResults.rows.map((r) => r.name as string),
+			collections: collectionResults.rows.map((r) => r.name as string),
+		};
+	},
 };

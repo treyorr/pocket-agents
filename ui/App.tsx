@@ -1,4 +1,4 @@
-import { ConfigProvider, theme } from "antd";
+import { App as AntdApp, ConfigProvider, theme } from "antd";
 import type { ReactNode } from "react";
 
 export function App({ children }: { children: ReactNode }) {
@@ -30,7 +30,7 @@ export function App({ children }: { children: ReactNode }) {
 			}}
 			componentSize="small"
 		>
-			{children}
+			<AntdApp>{children}</AntdApp>
 		</ConfigProvider>
 	);
 }

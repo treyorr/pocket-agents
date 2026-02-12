@@ -94,6 +94,19 @@ export const routes = {
 			if (auth instanceof Response) return auth;
 
 			const { id } = getParams<{ id: string }>(req);
+
+			// Check for usage before deleting
+			const usage = await ModelService.getUsage(id);
+			if (usage.agents.length > 0 || usage.collections.length > 0) {
+				return Response.json(
+					{
+						error: "Model is in use and cannot be deleted",
+						usage,
+					},
+					{ status: 409 },
+				);
+			}
+
 			if (!(await ModelService.deleteById(id))) {
 				return notFound("Model");
 			}

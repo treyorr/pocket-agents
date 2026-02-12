@@ -5,11 +5,11 @@ import {
 } from "@ant-design/icons";
 import { useParams } from "@tanstack/react-router";
 import {
+	App,
 	Badge,
 	Button,
 	Descriptions,
 	Input,
-	message,
 	Popconfirm,
 	Space,
 	Table,
@@ -32,6 +32,7 @@ import { useModels } from "../hooks/use-models";
 const { Text, Title } = Typography;
 
 export function KnowledgeDetailPage() {
+	const { message } = App.useApp();
 	const { id } = useParams({ from: "/knowledge/$id" });
 	const { collection, loading } = useCollection(id);
 	const { documents, refetch: refetchDocs } = useCollectionDocuments(id);
@@ -106,7 +107,9 @@ export function KnowledgeDetailPage() {
 					cancelText="No"
 					okButtonProps={{ danger: true }}
 				>
-					<Button size="small" danger icon={<DeleteOutlined />} />
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						Delete
+					</Button>
 				</Popconfirm>
 			),
 		},

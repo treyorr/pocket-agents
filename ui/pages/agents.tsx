@@ -6,11 +6,11 @@ import {
 } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import {
+	App,
 	Button,
 	Form,
 	Input,
 	Modal,
-	message,
 	Popconfirm,
 	Select,
 	Slider,
@@ -33,6 +33,7 @@ import { useModels } from "../hooks/use-models";
 const { Text } = Typography;
 
 export function AgentsPage() {
+	const { message } = App.useApp();
 	const { agents, loading } = useAgents();
 	const { models } = useModels();
 	const { collections } = useCollections();

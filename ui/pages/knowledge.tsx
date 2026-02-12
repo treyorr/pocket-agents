@@ -5,11 +5,11 @@ import {
 } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import {
+	App,
 	Button,
 	Form,
 	Input,
 	Modal,
-	message,
 	Popconfirm,
 	Select,
 	Table,
@@ -31,6 +31,7 @@ import { useModels } from "../hooks/use-models";
 const { Text } = Typography;
 
 export function KnowledgePage() {
+	const { message } = App.useApp();
 	const { collections, loading } = useCollections();
 	const { create, loading: creating } = useCreateCollection();
 	const { remove } = useDeleteCollection();
@@ -125,7 +126,7 @@ export function KnowledgePage() {
 					okButtonProps={{ danger: true }}
 				>
 					<Button size="small" danger icon={<DeleteOutlined />}>
-						×
+						Delete
 					</Button>
 				</Popconfirm>
 			),

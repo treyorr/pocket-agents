@@ -8,12 +8,12 @@ import {
 	RobotOutlined,
 } from "@ant-design/icons";
 import {
+	App,
 	Button,
 	Descriptions,
 	Form,
 	Input,
 	Modal,
-	message,
 	Popconfirm,
 	Select,
 	Space,
@@ -47,6 +47,7 @@ const { Text, Title } = Typography;
 
 // ── Provider Keys Section ───────────────────────────────────
 function ProviderKeysSection() {
+	const { message } = App.useApp();
 	const { providerKeys, loading } = useProviderKeys();
 	const { create, loading: creating } = useCreateProviderKey();
 	const { remove } = useDeleteProviderKey();
@@ -103,7 +104,6 @@ function ProviderKeysSection() {
 		{
 			title: "Actions",
 			width: 60,
-			align: "center",
 			render: (_, record) => (
 				<Popconfirm
 					title="Delete Provider Key?"
@@ -113,7 +113,9 @@ function ProviderKeysSection() {
 					cancelText="No"
 					okButtonProps={{ danger: true }}
 				>
-					<Button size="small" danger icon={<DeleteOutlined />} />
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						Delete
+					</Button>
 				</Popconfirm>
 			),
 		},
@@ -188,6 +190,7 @@ function ProviderKeysSection() {
 
 // ── API Keys Section ───────────────────────────────────────
 function ApiKeysSection() {
+	const { message } = App.useApp();
 	const { keys, loading } = useApiKeys();
 	const { create, loading: creating } = useCreateApiKey();
 	const { remove } = useDeleteApiKey();
@@ -260,7 +263,6 @@ function ApiKeysSection() {
 		{
 			title: "Actions",
 			width: 60,
-			align: "center",
 			render: (_, record) => (
 				<Popconfirm
 					title="Revoke API Key?"
@@ -376,6 +378,7 @@ function ApiKeysSection() {
 
 // ── Models Section ─────────────────────────────────────────
 function ModelsSection() {
+	const { message } = App.useApp();
 	const { models, loading } = useModels();
 	const { create, loading: creating } = useCreateModel();
 	const { remove } = useDeleteModel();
@@ -452,7 +455,6 @@ function ModelsSection() {
 		{
 			title: "Actions",
 			width: 60,
-			align: "center",
 			render: (_, record) => (
 				<Popconfirm
 					title="Delete Model?"
@@ -462,7 +464,9 @@ function ModelsSection() {
 					cancelText="No"
 					okButtonProps={{ danger: true }}
 				>
-					<Button size="small" danger icon={<DeleteOutlined />} />
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						Delete
+					</Button>
 				</Popconfirm>
 			),
 		},

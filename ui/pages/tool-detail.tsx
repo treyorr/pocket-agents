@@ -1,6 +1,7 @@
 import { PlayCircleOutlined, SaveOutlined } from "@ant-design/icons";
 import { useParams } from "@tanstack/react-router";
 import {
+	App,
 	Alert,
 	Badge,
 	Button,
@@ -8,7 +9,6 @@ import {
 	Descriptions,
 	Form,
 	Input,
-	message,
 	Select,
 	Space,
 	Tag,
@@ -25,6 +25,7 @@ import { useTestTool, useTool, useUpdateTool } from "../hooks/use-tools";
 const { Text, Title } = Typography;
 
 export function ToolDetailPage() {
+	const { message } = App.useApp();
 	const { id } = useParams({ from: "/tools/$id" });
 	const { tool, loading } = useTool(id);
 	const { update, loading: saving } = useUpdateTool();
@@ -141,7 +142,7 @@ export function ToolDetailPage() {
 				</Title>
 				{tool.type === "internal" && (
 					<Alert
-						message="System Tool: Read-only"
+						title="System Tool: Read-only"
 						type="info"
 						showIcon
 						style={{ marginBottom: 16 }}

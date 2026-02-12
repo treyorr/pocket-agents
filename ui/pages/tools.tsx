@@ -5,13 +5,13 @@ import {
 } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import {
+	App,
 	Badge,
 	Button,
 	Checkbox,
 	Form,
 	Input,
 	Modal,
-	message,
 	Popconfirm,
 	Select,
 	Space,
@@ -28,6 +28,7 @@ import { useCreateTool, useDeleteTool, useTools } from "../hooks/use-tools";
 const { Text } = Typography;
 
 export function ToolsPage() {
+	const { message } = App.useApp();
 	const { tools, loading } = useTools();
 	const { create, loading: creating } = useCreateTool();
 	const { remove } = useDeleteTool();
@@ -141,7 +142,7 @@ export function ToolsPage() {
 							okButtonProps={{ danger: true }}
 						>
 							<Button size="small" danger icon={<DeleteOutlined />}>
-								×
+								Delete
 							</Button>
 						</Popconfirm>
 					</Space>

@@ -2,12 +2,12 @@ import { ClearOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import { useParams } from "@tanstack/react-router";
 import {
+	App,
 	Badge,
 	Button,
 	Descriptions,
 	Form,
 	Input,
-	message,
 	Select,
 	Slider,
 	Space,
@@ -66,6 +66,7 @@ function snapshotsEqual(a: FormSnapshot, b: FormSnapshot): boolean {
 }
 
 export function AgentDetailPage() {
+	const { message } = App.useApp();
 	const { id } = useParams({ from: "/agents/$id" });
 	const { agent, loading } = useAgent(id);
 	const { models } = useModels();
