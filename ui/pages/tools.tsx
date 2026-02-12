@@ -80,7 +80,9 @@ export function ToolsPage() {
 			await remove(id);
 			message.success("Tool deleted");
 		} catch (err) {
-			message.error(err instanceof Error ? err.message : "Failed to delete tool");
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete tool",
+			);
 		}
 	}
 

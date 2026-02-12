@@ -77,7 +77,9 @@ function ProviderKeysSection() {
 			await remove(id);
 			message.success("Provider key deleted");
 		} catch (err) {
-			message.error(err instanceof Error ? err.message : "Failed to delete key");
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete key",
+			);
 		}
 	}
 
@@ -168,7 +170,11 @@ function ProviderKeysSection() {
 					>
 						<Input />
 					</Form.Item>
-					<Form.Item name="value" label="API Key Value" rules={[{ required: true }]}>
+					<Form.Item
+						name="value"
+						label="API Key Value"
+						rules={[{ required: true }]}
+					>
 						<Input.Password placeholder="sk-..." />
 					</Form.Item>
 					<Form.Item name="description" label="Description">
@@ -218,7 +224,9 @@ function ApiKeysSection() {
 			await remove(id);
 			message.success("Key revoked");
 		} catch (err) {
-			message.error(err instanceof Error ? err.message : "Failed to revoke key");
+			message.error(
+				err instanceof Error ? err.message : "Failed to revoke key",
+			);
 		}
 	}
 

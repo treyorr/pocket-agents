@@ -67,7 +67,8 @@ export async function embed(
 	}
 
 	const apiKey = model.provider_key_id
-		? ((await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ?? undefined)
+		? ((await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ??
+			undefined)
 		: undefined;
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};

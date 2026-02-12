@@ -11,7 +11,6 @@
  */
 
 import { db } from "../db";
-import { logger } from "../utils/logger";
 import type {
 	CollectionRow,
 	CreateCollectionInput,
@@ -19,6 +18,7 @@ import type {
 	MemoryItemRow,
 	SearchResult,
 } from "../shared/types";
+import { logger } from "../utils/logger";
 
 /** Convert Float32Array to ArrayBuffer for BLOB storage. */
 function float32ToBuffer(arr: Float32Array): ArrayBuffer {

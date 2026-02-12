@@ -12,12 +12,8 @@ import { createGeminiChat, geminiText } from "@tanstack/ai-gemini";
 import { createGrokText, grokText } from "@tanstack/ai-grok";
 import { createOllamaChat, ollamaText } from "@tanstack/ai-ollama";
 import { createOpenaiChat, openaiText } from "@tanstack/ai-openai";
-import {
-	createOpenRouterText,
-	openRouterText,
-} from "@tanstack/ai-openrouter";
+import { createOpenRouterText, openRouterText } from "@tanstack/ai-openrouter";
 import type { AgentConfig, ModelConfig } from "./shared/types";
-
 
 /** Provider base URL registry — single source of truth for default endpoints. */
 const PROVIDER_BASE_URLS: Record<string, string> = {
@@ -71,7 +67,7 @@ export function resolveAdapter(
 		if (!resolvedApiKey) {
 			throw new Error(
 				`Missing API key for provider "${provider}". ` +
-				"Attach a provider key to the model or set environment variables.",
+					"Attach a provider key to the model or set environment variables.",
 			);
 		}
 
@@ -86,7 +82,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "anthropic". ' +
-					"Attach a provider key to the model or set environment variables.",
+						"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createAnthropicChat(model, apiKey, {
@@ -98,7 +94,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "google". ' +
-					"Attach a provider key to the model or set environment variables.",
+						"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createGeminiChat(model, apiKey, {
@@ -114,7 +110,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "openrouter". ' +
-					"Attach a provider key to the model or set environment variables.",
+						"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createOpenRouterText(model, apiKey, {
@@ -128,7 +124,7 @@ export function resolveAdapter(
 			if (!apiKey) {
 				throw new Error(
 					'Missing API key for provider "grok". ' +
-					"Attach a provider key to the model or set environment variables.",
+						"Attach a provider key to the model or set environment variables.",
 				);
 			}
 			return createGrokText(model, apiKey, {

@@ -49,7 +49,8 @@ export async function resolveAgent(
 	let apiKey: string | undefined;
 	if (model.provider_key_id) {
 		apiKey =
-			(await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ?? undefined;
+			(await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ??
+			undefined;
 	}
 
 	// 3. Parse configs

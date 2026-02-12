@@ -6,7 +6,6 @@ import {
 } from "@ant-design/icons";
 import { Link } from "@tanstack/react-router";
 import {
-	Badge,
 	Button,
 	Form,
 	Input,
@@ -124,7 +123,9 @@ export function AgentsPage() {
 			await remove(id);
 			message.success("Agent deleted");
 		} catch (err) {
-			message.error(err instanceof Error ? err.message : "Failed to delete agent");
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete agent",
+			);
 		}
 	}
 
@@ -266,7 +267,9 @@ export function AgentsPage() {
 
 					<Form.Item
 						noStyle
-						shouldUpdate={(prev, curr) => prev.chat_model_id !== curr.chat_model_id}
+						shouldUpdate={(prev, curr) =>
+							prev.chat_model_id !== curr.chat_model_id
+						}
 					>
 						{({ getFieldValue }) => {
 							const modelId = getFieldValue("chat_model_id");
@@ -304,6 +307,6 @@ export function AgentsPage() {
 					</Form.Item>
 				</Form>
 			</Modal>
-		</div >
+		</div>
 	);
 }

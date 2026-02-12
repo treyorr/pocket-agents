@@ -338,11 +338,7 @@ function sanitizeHeaders(
 	const sanitized: Record<string, string> = {};
 	for (const [key, value] of Object.entries(headers)) {
 		const lk = key.toLowerCase();
-		if (
-			lk === "authorization" ||
-			lk.includes("key") ||
-			lk.includes("token")
-		) {
+		if (lk === "authorization" || lk.includes("key") || lk.includes("token")) {
 			sanitized[key] = `${value.slice(0, 8)}***`;
 		} else {
 			sanitized[key] = value;

@@ -173,7 +173,9 @@ export function KnowledgeDetailPage() {
 									onSuccess?.("ok");
 								} catch (err) {
 									const msg =
-										err instanceof Error ? err.message : "Failed to upload file";
+										err instanceof Error
+											? err.message
+											: "Failed to upload file";
 									message.error(msg);
 									onError?.(err as Error);
 								}

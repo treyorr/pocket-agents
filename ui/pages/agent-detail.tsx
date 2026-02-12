@@ -1,6 +1,6 @@
 import { ClearOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
-import { useParams, useRouter } from "@tanstack/react-router";
+import { useParams } from "@tanstack/react-router";
 import {
 	Badge,
 	Button,
@@ -76,7 +76,6 @@ export function AgentDetailPage() {
 	const { attach } = useAttachTool();
 	const { detach } = useDetachTool();
 	const [form] = Form.useForm();
-	const router = useRouter();
 
 	const chatModels = models.filter((m) => m.type === "chat");
 
@@ -234,7 +233,6 @@ export function AgentDetailPage() {
 		messages,
 		sendMessage,
 		isLoading: chatLoading,
-		reload,
 		clear,
 		error: chatError,
 	} = useChat({
@@ -264,7 +262,9 @@ export function AgentDetailPage() {
 		try {
 			await sendMessage(msg);
 		} catch (err) {
-			message.error(err instanceof Error ? err.message : "Failed to send message");
+			message.error(
+				err instanceof Error ? err.message : "Failed to send message",
+			);
 		}
 	}
 
@@ -507,11 +507,7 @@ export function AgentDetailPage() {
 					<Title level={5} style={{ margin: 0 }}>
 						Test Chat
 					</Title>
-					<Button
-						size="small"
-						icon={<ClearOutlined />}
-						onClick={() => clear()}
-					>
+					<Button size="small" icon={<ClearOutlined />} onClick={() => clear()}>
 						Clear
 					</Button>
 				</div>
