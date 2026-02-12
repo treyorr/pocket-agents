@@ -11,6 +11,7 @@
  */
 
 import { db } from "../db";
+import { logger } from "../utils/logger";
 import type {
 	CollectionRow,
 	CreateCollectionInput,
@@ -135,10 +136,44 @@ export const CollectionService = {
 			}
 		}
 
+		// Get storage paths for physical deletion
+		const filesResult = await db.execute({
+			sql: "SELECT storage_path FROM files WHERE collection_id = ?",
+			args: [id],
+		});
+		const storagePaths = (
+			filesResult.rows as unknown as { storage_path: string }[]
+		)
+			.map((f) => f.storage_path)
+			.filter(Boolean);
+
 		const result = await db.execute({
 			sql: "DELETE FROM collections WHERE id = ?",
 			args: [id],
 		});
+
+		// Physical file deletion
+		if (result.rowsAffected > 0) {
+			for (const path of storagePaths) {
+				await Bun.file(path)
+					.delete()
+					.then(() => {
+						logger.info("Deleted physical file", {
+							path,
+						});
+					})
+					.catch((e) =>
+						logger.error(
+							"Failed to delete physical file during collection deletion",
+							{
+								path,
+								error: e instanceof Error ? e.message : String(e),
+							},
+						),
+					);
+			}
+		}
+
 		return result.rowsAffected > 0;
 	},
 
@@ -201,13 +236,13 @@ export const CollectionService = {
 			}
 		}
 
-		// Get collection_id before deleting
+		// Get collection_id and storage_path before deleting
 		const fileResult = await db.execute({
-			sql: "SELECT collection_id FROM files WHERE id = ?",
+			sql: "SELECT collection_id, storage_path FROM files WHERE id = ?",
 			args: [fileId],
 		});
 		const fileRow = fileResult.rows[0] as unknown as
-			| { collection_id: string }
+			| { collection_id: string; storage_path: string }
 			| undefined;
 
 		// Delete the file record
@@ -219,6 +254,18 @@ export const CollectionService = {
 		// Refresh collection item count
 		if (fileRow) {
 			await this.refreshItemCount(fileRow.collection_id);
+
+			// Physical file deletion
+			if (fileRow.storage_path) {
+				await Bun.file(fileRow.storage_path)
+					.delete()
+					.catch((e) =>
+						logger.error("Failed to delete physical file", {
+							path: fileRow.storage_path,
+							error: e instanceof Error ? e.message : String(e),
+						}),
+					);
+			}
 		}
 
 		return result.rowsAffected > 0;

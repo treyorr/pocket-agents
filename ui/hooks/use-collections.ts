@@ -70,11 +70,12 @@ export function useDeleteCollection() {
 export function useCollectionDocuments(collectionId: string | undefined) {
 	const query = useQuery({
 		queryKey: queryKeys.collectionDocuments(collectionId),
-		queryFn: () => apiGet<FileRow[]>(`/collections/${collectionId}/documents`),
+		queryFn: () =>
+			apiGet<{ files: FileRow[] }>(`/collections/${collectionId}/documents`),
 		enabled: Boolean(collectionId),
 	});
 	return {
-		documents: query.data ?? [],
+		documents: query.data?.files ?? [],
 		loading: query.isLoading,
 		error: errorMessage(query.error),
 		refetch: query.refetch,

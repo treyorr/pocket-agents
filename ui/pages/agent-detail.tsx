@@ -235,10 +235,19 @@ export function AgentDetailPage() {
 		sendMessage,
 		isLoading: chatLoading,
 		reload,
+		clear,
+		error: chatError,
 	} = useChat({
 		id,
 		connection,
 	});
+
+	// Surface chat errors
+	useEffect(() => {
+		if (chatError) {
+			message.error(chatError.message);
+		}
+	}, [chatError]);
 
 	const [chatInput, setChatInput] = useState("");
 	const chatEndRef = useRef<HTMLDivElement>(null);
@@ -249,13 +258,13 @@ export function AgentDetailPage() {
 	}, [messages.length, chatLoading]);
 
 	async function handleSend() {
-		if (!chatInput.trim()) return;
+		if (!chatInput.trim() || chatLoading) return;
 		const msg = chatInput;
 		setChatInput("");
 		try {
 			await sendMessage(msg);
-		} catch {
-			/* useChat surfaces errors */
+		} catch (err) {
+			message.error(err instanceof Error ? err.message : "Failed to send message");
 		}
 	}
 
@@ -501,7 +510,7 @@ export function AgentDetailPage() {
 					<Button
 						size="small"
 						icon={<ClearOutlined />}
-						onClick={() => reload()}
+						onClick={() => clear()}
 					>
 						Clear
 					</Button>
@@ -525,6 +534,23 @@ export function AgentDetailPage() {
 							</Text>
 							<div style={{ marginTop: 2, whiteSpace: "pre-wrap" }}>
 								{msg.parts.map((part, i) => {
+									if (part.type === "thinking") {
+										return (
+											<div
+												key={i}
+												style={{
+													fontSize: 12,
+													color: "rgba(255,255,255,0.45)",
+													fontStyle: "italic",
+													marginBottom: 4,
+													borderLeft: "2px solid #303030",
+													paddingLeft: 8,
+												}}
+											>
+												💭 {(part as { content: string }).content}
+											</div>
+										);
+									}
 									if (part.type === "text")
 										return (
 											// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable

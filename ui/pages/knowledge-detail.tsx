@@ -15,9 +15,10 @@ import {
 	Table,
 	Tag,
 	Typography,
+	Upload,
 } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import type { FileRow } from "../../engine/shared/types";
 import {
 	useCollection,
@@ -34,27 +35,12 @@ export function KnowledgeDetailPage() {
 	const { id } = useParams({ from: "/knowledge/$id" });
 	const { collection, loading } = useCollection(id);
 	const { documents, refetch: refetchDocs } = useCollectionDocuments(id);
-	const { upload, loading: uploading } = useUploadDocument();
-	const { remove: removeDoc } = useDeleteDocument();
 	const { search, results, loading: searching } = useSearchCollection();
+	const { remove: removeDoc } = useDeleteDocument();
 	const { models } = useModels();
-	const fileRef = useRef<HTMLInputElement>(null);
 	const [searchQuery, setSearchQuery] = useState("");
 
-	async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
-		const file = e.target.files?.[0];
-		if (!file) return;
-		try {
-			await upload(id, file);
-			refetchDocs();
-			message.success("File uploaded");
-		} catch (err) {
-			message.error(
-				err instanceof Error ? err.message : "Failed to upload file",
-			);
-		}
-		if (fileRef.current) fileRef.current.value = "";
-	}
+	const { upload, loading: uploading } = useUploadDocument();
 
 	async function handleDeleteDoc(fileId: string) {
 		try {
@@ -178,20 +164,30 @@ export function KnowledgeDetailPage() {
 						Documents ({documents.length})
 					</Title>
 					<div>
-						<input
-							ref={fileRef}
-							type="file"
-							style={{ display: "none" }}
-							onChange={handleUpload}
-						/>
-						<Button
-							size="small"
-							icon={<UploadOutlined />}
-							onClick={() => fileRef.current?.click()}
-							loading={uploading}
+						<Upload
+							customRequest={async ({ file, onSuccess, onError }) => {
+								try {
+									await upload(id, file as File);
+									refetchDocs();
+									message.success("File uploaded");
+									onSuccess?.("ok");
+								} catch (err) {
+									const msg =
+										err instanceof Error ? err.message : "Failed to upload file";
+									message.error(msg);
+									onError?.(err as Error);
+								}
+							}}
+							showUploadList={false}
 						>
-							Upload
-						</Button>
+							<Button
+								size="small"
+								icon={<UploadOutlined />}
+								loading={uploading}
+							>
+								Upload
+							</Button>
+						</Upload>
 					</div>
 				</div>
 				<Table
