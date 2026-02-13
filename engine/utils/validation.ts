@@ -44,7 +44,11 @@ export function validateToolArgs(
 
 		if (expectedType === "integer") {
 			const num = typeof value === "string" ? Number(value) : value;
-			if (typeof num !== "number" || !Number.isInteger(num) || Number.isNaN(num)) {
+			if (
+				typeof num !== "number" ||
+				!Number.isInteger(num) ||
+				Number.isNaN(num)
+			) {
 				return `Field "${key}" expected type "integer", got "${actualType}"`;
 			}
 			continue;
