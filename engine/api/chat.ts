@@ -15,6 +15,8 @@
 import { type CoreMessage, streamText } from "ai";
 import { resolveAgent } from "../runtime/resolve";
 import { logger } from "../utils/logger";
+import { createRunCallbacks } from "../runtime/executor";
+import { RunService } from "./runs";
 
 /** POST /api/agents/:id/chat — streaming ephemeral LLM conversation */
 export async function handleChat(
@@ -41,6 +43,16 @@ export async function handleChat(
 	try {
 		const resolved = await resolveAgent(params.id, lastUserMsg?.content);
 
+		// ── Durable Logging Optimization ────────────────────────
+		// Even though it's the "ephemeral" chat endpoint, users want to see
+		// these in the monitoring dashboard. We create a Run record and
+		// use the same durable callbacks as the /runs endpoint.
+		const run = await RunService.create({
+			agent_id: params.id,
+			input: { messages: body.messages },
+		});
+		const callbacks = createRunCallbacks({ runId: run.id });
+
 		const result = streamText({
 			model: resolved.model,
 			system: resolved.systemPrompts.join("\n\n"),
@@ -48,12 +60,20 @@ export async function handleChat(
 			tools: resolved.tools,
 			maxSteps: resolved.agentConfig.max_iterations ?? 10,
 			temperature: resolved.agentConfig.temperature,
-			// experimental_toolCallStreaming: true, // enabled by default in recent versions
+			onStepFinish: callbacks.onStepFinish,
+			onFinish: callbacks.onFinish,
 		});
 
-		logger.info("Chat streaming started", { agentId: params.id });
+		logger.info("Chat streaming started (durable)", {
+			agentId: params.id,
+			runId: run.id,
+		});
 
-		return result.toDataStreamResponse();
+		return result.toDataStreamResponse({
+			headers: {
+				"X-Run-Id": run.id,
+			},
+		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		logger.error("Chat failed", { agentId: params.id, error: msg });

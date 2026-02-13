@@ -450,7 +450,7 @@ SELECT agent_id, COUNT(*) FILTER (WHERE status = 'completed') * 100.0 / COUNT(*)
 ## 7. UI SPECIFICATION (Admin Console)
 
 ### 7.1 Chat
-Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own endpoints. Renders `UIMessage.parts` — text (markdown), thinking (collapsible), tool calls (state-aware cards with approval inline).
+Uses `@ai-sdk/react`
 
 ### 7.2 Pages
 

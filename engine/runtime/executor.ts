@@ -214,9 +214,15 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 					finishReason: result.finishReason,
 				}),
 				pending_tool_call_json: null,
-				tokens_prompt: result.usage?.promptTokens ?? 0,
-				tokens_completion: result.usage?.completionTokens ?? 0,
-				tokens_total: result.usage?.totalTokens ?? 0,
+				tokens_prompt: Number.isFinite(result.usage?.promptTokens)
+					? result.usage.promptTokens
+					: 0,
+				tokens_completion: Number.isFinite(result.usage?.completionTokens)
+					? result.usage.completionTokens
+					: 0,
+				tokens_total: Number.isFinite(result.usage?.totalTokens)
+					? result.usage.totalTokens
+					: 0,
 			});
 
 			logger.info("Run completed", { runId, usage: result.usage });
@@ -260,7 +266,7 @@ export async function markRunFailed(
 	});
 	logger.error("Run failed", { runId, error: msg });
 
-	fireCallbackIfNeeded(runId).catch(() => {});
+	fireCallbackIfNeeded(runId).catch(() => { });
 }
 
 // ── Async Callback Support ──────────────────────────────────

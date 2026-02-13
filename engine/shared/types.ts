@@ -16,6 +16,8 @@ export interface ModelConfig {
 	httpReferer?: string;
 	/** OpenRouter: Your site name for rankings */
 	xTitle?: string;
+	/** Embedding model dimensions (optional override) */
+	dimensions?: number | string;
 }
 
 export interface CreateModelInput {

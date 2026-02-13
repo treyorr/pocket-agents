@@ -84,12 +84,18 @@ function resolveEmbeddingModel(
 		case "ollama": {
 			const ollama = createOpenAI({
 				baseURL: baseUrl ?? "http://localhost:11434/v1",
-				apiKey: "ollama", // dummy key required by the SDK
+				apiKey: "ollama",
 			});
 			return ollama.embedding(modelName);
 		}
 		default:
-			throw new Error(`Unsupported embedding provider: ${modelRow.provider}`);
+			// Fallback to generic OpenAI compatible for any other provider (grok, etc.)
+			try {
+				const generic = createOpenAI({ apiKey, baseURL: baseUrl });
+				return generic.embedding(modelName);
+			} catch {
+				throw new Error(`Unsupported embedding provider: ${modelRow.provider}`);
+			}
 	}
 }
 
