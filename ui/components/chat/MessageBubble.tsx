@@ -1,4 +1,4 @@
-import type { UIMessage } from "@tanstack/ai";
+import type { UIMessage } from "ai";
 import DOMPurify from "dompurify";
 import { marked } from "marked";
 import Prism from "prismjs";
@@ -15,16 +15,14 @@ interface MessageBubbleProps {
 	messages: UIMessage[];
 	expandedToolCalls: Set<string>;
 	onToggleToolCall: (id: string) => void;
-	addToolApprovalResponse?: (response: {
-		id: string;
-		approved: boolean;
-	}) => void;
+	addToolResult: (result: { toolCallId: string; result: any }) => void;
 }
 
 /** Render markdown to sanitized HTML with Prism syntax highlighting */
 function renderMarkdown(content: string): string {
 	const renderer = new marked.Renderer();
-	renderer.code = ({ text, lang }: { text: string; lang?: string }) => {
+	// biome-ignore lint/suspicious/noExplicitAny: marked typing
+	renderer.code = ({ text, lang }: any) => {
 		const language = lang || "text";
 		const highlighted = Prism.languages[language]
 			? Prism.highlight(text, Prism.languages[language], language)
@@ -44,16 +42,13 @@ export function MessageBubble({
 	messages,
 	expandedToolCalls,
 	onToggleToolCall,
-	addToolApprovalResponse,
+	addToolResult,
 }: MessageBubbleProps) {
 	const isUser = msg.role === "user";
+	const hasContent = !!msg.content;
+	const hasTools = msg.toolInvocations && msg.toolInvocations.length > 0;
 
-	// Check if there are any renderable parts
-	const hasRenderableContent = msg.parts.some(
-		(p) => p.type === "text" || p.type === "tool-call" || p.type === "thinking",
-	);
-
-	if (!hasRenderableContent) {
+	if (!hasContent && !hasTools) {
 		return null;
 	}
 
@@ -63,47 +58,25 @@ export function MessageBubble({
 		>
 			<div className="message-label">{isUser ? "You" : "Agent"}</div>
 			<div className="message-parts">
-				{msg.parts.map((part, i) => {
-					if (part.type === "thinking") {
-						return (
-							// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-							<div key={i} className="thinking-block">
-								💭 {part.content}
-							</div>
-						);
-					}
+				{hasContent && (
+					<div
+						className="markdown-content"
+						// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
+						dangerouslySetInnerHTML={{
+							__html: renderMarkdown(msg.content),
+						}}
+					/>
+				)}
 
-					if (part.type === "text") {
-						return (
-							// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-							<div
-								key={i}
-								className="markdown-content"
-								// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
-								dangerouslySetInnerHTML={{
-									__html: renderMarkdown(part.content),
-								}}
-							/>
-						);
-					}
-
-					if (part.type === "tool-call") {
-						return (
-							<ToolCallCard
-								// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-								key={i}
-								part={part}
-								messages={messages}
-								expanded={expandedToolCalls.has(part.id)}
-								onToggle={() => onToggleToolCall(part.id)}
-								addToolApprovalResponse={addToolApprovalResponse}
-							/>
-						);
-					}
-
-					// tool-result parts are rendered inside ToolCallCard
-					return null;
-				})}
+				{msg.toolInvocations?.map((toolInvocation) => (
+					<ToolCallCard
+						key={toolInvocation.toolCallId}
+						toolInvocation={toolInvocation}
+						expanded={expandedToolCalls.has(toolInvocation.toolCallId)}
+						onToggle={() => onToggleToolCall(toolInvocation.toolCallId)}
+						addToolResult={addToolResult}
+					/>
+				))}
 			</div>
 		</div>
 	);

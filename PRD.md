@@ -60,8 +60,8 @@ Runtime:        Bun + TypeScript (single binary via bun build --compile)
 Server:         Bun.serve() with fullstack dev server (HMR in dev)
 Database:       @libsql/client (local SQLite file mode, async API, WAL)
 Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
-AI Runtime:     TanStack AI — chat(), toolDefinition(), toServerSentEventsResponse()
-AI UI:          @tanstack/ai-react — useChat(), fetchServerSentEvents()
+AI Runtime:     Vercel AI SDK (Key) — streamText(), toDataStreamResponse()
+AI UI:          ai/react — useChat()
 UI Framework:   React SPA + TanStack Router + TanStack Query
 UI Components:  shadcn/ui (Radix primitives) + Tailwind CSS
 Packaging:      Bun's native compiler — all assets embed into single binary

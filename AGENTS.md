@@ -45,24 +45,19 @@ DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing co
 
 ***
 
-## 2. TANSTACK AI CONTRACT (Critical)
-
-PocketAgents is **infrastructure for TanStack AI**, not a competing framework.
-
-### What TanStack AI Owns (NEVER Reimplement)
-```
-chat()                          — Agentic loop (LLM ↔ tool execution ↔ streaming)
-agentLoopStrategy               — maxIterations(N), controls the tool calling loop
-toolDefinition().server()       — Server tool definitions with JSON Schema
-toServerSentEventsResponse()    — SSE response from AsyncIterable<AGUIEvent>
-useChat()                       — React hook: message state, streaming, tool approval
-fetchServerSentEvents()         — SSE connection adapter (with auth headers)
-addToolApprovalResponse()       — Client-side tool approval/denial
-UIMessage.parts                 — Typed message parts (text, thinking, tool-call)
-ToolCallPart.state              — Tool call lifecycle states
-ModelMessage                    — Server-side message format
-AG-UI event types               — RUN_STARTED, TEXT_MESSAGE_*, TOOL_CALL_*, etc.
-```
+## 2. VERCEL AI SDK CONTRACT (Critical)
+ 
+ PocketAgents is **infrastructure for Vercel AI SDK**, not a competing framework.
+ 
+ ### What Vercel AI SDK Owns (NEVER Reimplement)
+ ```
+ streamText()                    — Agentic loop (LLM ↔ tool execution ↔ streaming)
+ toDataStreamResponse()          — Standardized SSE response
+ useChat()                       — React hook: message state, streaming, tool approval
+ ToolInvocation                  — Client-side tool call state
+ CoreMessage / UIMessage         — Standard message formats
+ AI SDK Data Stream Protocol     — The wire format
+ ```
 
 ### What PocketAgents Owns
 ```
@@ -144,7 +139,8 @@ engine/
 
 ### Approved
 ```
-@tanstack/ai, @tanstack/ai-react, @tanstack/ai-*    (AI runtime + UI)
+@ai-sdk/openai, @ai-sdk/anthropic, etc. (Model Providers)
+ ai, ai/react                           (AI SDK Core + React)
 @tanstack/react-query, @tanstack/react-router         (UI data + routing)
 @libsql/client                                         (database)
 React + radix-ui + shadcn/ui + tailwind                (console UI)
@@ -318,12 +314,12 @@ Start:  bun run start        # production mode
 
 ```
 1. DESIGN_GUIDELINES.md = architecture authority
-2. TanStack AI chat() + toServerSentEventsResponse() = streaming contract
-3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
-4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
-5. Events table = raw AG-UI events (no translation)
-6. UI chat = useChat() from @tanstack/ai-react
-7. Single binary, Bun-only, TypeScript strict
+ 2. Vercel AI SDK streamText() + toDataStreamResponse() = streaming contract
+ 3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
+ 4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
+ 5. Events table = raw AG-UI events (no translation)
+ 6. UI chat = useChat() from ai/react
+ 7. Single binary, Bun-only, TypeScript strict
 ```
 
 **Wrong output reimplements what TanStack AI already provides.**

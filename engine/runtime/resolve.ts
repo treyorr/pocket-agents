@@ -1,15 +1,7 @@
-/**
- * Agent resolution pipeline — shared by chat and run endpoints.
- *
- * Loads agent from DB, resolves model + provider key + adapter + tools + RAG context.
- * Both POST /api/agents/:id/chat and POST /api/agents/:id/runs call this
- * before invoking TanStack AI's chat().
- *
- * @module runtime/resolve
- */
-
-import type { chat } from "@tanstack/ai";
-import { buildModelOptions, resolveAdapter } from "../agent-engine";
+import { anthropic } from "@ai-sdk/anthropic";
+import { google } from "@ai-sdk/google";
+import { createOpenAI } from "@ai-sdk/openai";
+import type { LanguageModel } from "ai";
 import { AgentService, syncSearchMemoryTool } from "../api/agents";
 import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
@@ -18,18 +10,15 @@ import { logger } from "../utils/logger";
 import { buildRagContext } from "./rag";
 import { buildAgentTools } from "./tools";
 
-type ChatOptions = Parameters<typeof chat>[0];
-
 export interface ResolvedAgent {
-	adapter: ChatOptions["adapter"];
+	model: LanguageModel;
 	systemPrompts: string[];
-	tools: ChatOptions["tools"];
+	tools: Record<string, any>;
 	agentConfig: AgentConfig;
-	modelOptions: ChatOptions["modelOptions"];
 }
 
 /**
- * Resolve everything needed to call chat() for a given agent.
+ * Resolve everything needed to call streamText() for a given agent.
  *
  * @param agentId - The agent to resolve
  * @param lastUserMessage - Last user message text (used for passive RAG injection)
@@ -40,16 +29,16 @@ export async function resolveAgent(
 ): Promise<ResolvedAgent> {
 	// 1. Load agent
 	const agent = await AgentService.getById(agentId);
-	if (!agent) throw new Error(`Agent not found: ${agentId}`);
+	if (!agent) throw new Error(`Agent not found: ${agentId} `);
 
 	// 2. Resolve model + provider key
-	const model = await ModelService.getById(agent.chat_model_id);
-	if (!model) throw new Error(`Model not found: ${agent.chat_model_id}`);
+	const modelRow = await ModelService.getById(agent.chat_model_id);
+	if (!modelRow) throw new Error(`Model not found: ${agent.chat_model_id} `);
 
 	let apiKey: string | undefined;
-	if (model.provider_key_id) {
+	if (modelRow.provider_key_id) {
 		apiKey =
-			(await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ??
+			(await ProviderKeyService.getDecryptedValue(modelRow.provider_key_id)) ??
 			undefined;
 	}
 
@@ -57,22 +46,63 @@ export async function resolveAgent(
 	const agentConfig: AgentConfig = agent.config_json
 		? JSON.parse(agent.config_json)
 		: {};
-	const modelConfig: ModelConfig = model.config_json
-		? JSON.parse(model.config_json)
+	const modelConfig: ModelConfig = modelRow.config_json
+		? JSON.parse(modelRow.config_json)
 		: {};
 
-	// 4. Build adapter
-	const adapter = resolveAdapter(
-		model.provider,
-		model.name,
-		apiKey,
-		modelConfig,
-	);
+	// 4. Resolve Vercel AI SDK Model
+	let model: LanguageModel;
+	const modelName = modelRow.name;
 
-	// 5. Build model options (temperature, max_tokens, etc.)
-	const modelOptions = buildModelOptions(model.provider, agentConfig);
+	switch (modelRow.provider) {
+		case "openai": {
+			const openai = createOpenAI({
+				apiKey: apiKey,
+				baseURL: modelConfig.base_url,
+			});
+			model = openai(modelName);
+			break;
+		}
+		case "anthropic": {
+			// Anthropic provider handles env vars automatically if key is not passed,
+			// but we prefer explicit key if available.
+			if (apiKey) {
+				process.env.ANTHROPIC_API_KEY = apiKey;
+			}
+			model = anthropic(modelName);
+			break;
+		}
+		case "google": {
+			if (apiKey) {
+				process.env.GOOGLE_GENERATIVE_AI_API_KEY = apiKey;
+			}
+			model = google(modelName);
+			break;
+		}
+		case "groq": {
+			// Groq checks OpenAI compatibility
+			const groq = createOpenAI({
+				baseURL: "https://api.groq.com/openai/v1",
+				apiKey: apiKey,
+			});
+			model = groq(modelName);
+			break;
+		}
+		case "ollama": {
+			// Ollama typically uses OpenAI compatible endpoint or dedicated provider
+			// For now, assume OpenAI compatible at localhost:11434 if not configured
+			const ollama = createOpenAI({
+				baseURL: modelConfig.base_url ?? "http://localhost:11434/v1",
+				apiKey: "ollama", // dummy key
+			});
+			model = ollama(modelName);
+			break;
+		}
+		default:
+			throw new Error(`Unsupported provider: ${modelRow.provider} `);
+	}
 
-	// 6. Lazy-sync search_memory tool if agent has a knowledge collection
+	// 5. Lazy-sync search_memory tool if agent has a knowledge collection
 	if (agent.knowledge_collection_id) {
 		try {
 			await syncSearchMemoryTool(agentId, agent.knowledge_collection_id);
@@ -84,9 +114,8 @@ export async function resolveAgent(
 		}
 	}
 
-	// 7. Build server tools from DB
-	// biome-ignore lint/suspicious/noExplicitAny: dynamic tool array from DB
-	let tools: any[] = [];
+	// 6. Build tools (Vercel Core Tool dictionary)
+	let tools: Record<string, any> = {};
 	try {
 		tools = await buildAgentTools(agentId, agent.knowledge_collection_id);
 	} catch (e) {
@@ -96,17 +125,15 @@ export async function resolveAgent(
 		});
 	}
 
-	// 8. Build RAG context (passive injection)
+	// 7. Build RAG context (passive injection)
 	const ragContext = await buildRagContext(agent, lastUserMessage);
 
-	// 9. Assemble system prompts
+	// 8. Assemble system prompts
 	const systemPrompts: string[] = [];
 	if (agentConfig.system_prompt) {
 		systemPrompts.push(agentConfig.system_prompt);
 	}
-	// When the agent has tools, instruct the LLM to use tool result data
-	// directly instead of describing the JSON structure.
-	if (tools.length > 0) {
+	if (Object.keys(tools).length > 0) {
 		systemPrompts.push(
 			"When a tool returns data, answer the user's question using the actual values from the result. Do not describe the data structure, keys, or JSON format. Be concise and helpful.",
 		);
@@ -115,17 +142,16 @@ export async function resolveAgent(
 
 	logger.debug("Agent resolved", {
 		agentId,
-		model: model.name,
-		provider: model.provider,
-		toolCount: tools.length,
+		model: modelRow.name,
+		provider: modelRow.provider,
+		toolCount: Object.keys(tools).length,
 		hasRagContext: Boolean(ragContext),
 	});
 
 	return {
-		adapter,
+		model,
 		systemPrompts,
-		tools: tools.length > 0 ? tools : undefined,
+		tools,
 		agentConfig,
-		modelOptions,
 	};
 }

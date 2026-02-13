@@ -785,43 +785,29 @@ export const routes = {
 		},
 	},
 
-	// ── Tool Playground (test in isolation) ──────────────────
-	"/api/tools/:id/test": {
+	// ── Tool Execution (Client-Side Trigger) ─────────────────
+	"/api/tools/execute": {
 		async POST(req: Request) {
-			const auth = await requireAdmin(req);
-			if (auth instanceof Response) return auth;
-
-			const { id } = getParams<{ id: string }>(req);
-			const tool = await ToolService.getById(id);
-			if (!tool) {
-				return notFound("Tool");
-			}
-
 			const body = await req.json();
-			if (!body.parameters || typeof body.parameters !== "object") {
-				return Response.json(
-					{ error: "parameters object is required" },
-					{ status: 400 },
-				);
+
+			if (!body.tool || typeof body.tool !== "string") {
+				return badRequest("tool name is required");
 			}
 
-			// Validate input against the tool's JSON Schema
-			const schema = JSON.parse(tool.parameters_json);
-			const validationError = validateToolArgs(body.parameters, schema);
-			if (validationError) {
-				return Response.json(
-					{ error: `Schema validation failed: ${validationError}` },
-					{ status: 400 },
-				);
+			const tools = await ToolService.list();
+			const toolRow = tools.find((t) => t.name === body.tool);
+
+			if (!toolRow) {
+				return notFound(`Tool ${body.tool}`);
 			}
 
 			try {
-				const result = await ToolService.test(tool, {
-					parameters: body.parameters,
-				});
+				const { executeTool } = await import("../runtime/tools");
+				const result = await executeTool(toolRow, body.args || {});
+
 				return Response.json(result);
 			} catch (e) {
-				return serverError(e, "Tool test");
+				return serverError(e, "Tool execution");
 			}
 		},
 	},

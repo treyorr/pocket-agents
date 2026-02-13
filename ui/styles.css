@@ -81,7 +81,7 @@ body,
 	height: calc(100vh - 100px);
 }
 
-.detail-columns>div {
+.detail-columns > div {
 	overflow: auto;
 	border: 1px solid #303030;
 	border-radius: 4px;
@@ -96,7 +96,7 @@ body,
 	margin-bottom: 16px;
 }
 
-.stat-row>div {
+.stat-row > div {
 	flex: 1;
 	border: 1px solid #303030;
 	border-radius: 4px;
@@ -487,7 +487,6 @@ body,
 	white-space: pre-wrap;
 	word-break: break-word;
 }
-
 
 /* ─── Tool Call Args ────────────────────────────────── */
 .tool-call-args {

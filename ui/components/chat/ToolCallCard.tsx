@@ -2,25 +2,21 @@ import {
 	CaretDownOutlined,
 	CaretRightOutlined,
 	CheckCircleOutlined,
-	LoadingOutlined,
-	WarningOutlined,
 	CheckOutlined,
 	CloseOutlined,
+	LoadingOutlined,
+	WarningOutlined,
 } from "@ant-design/icons";
-import { Button, Space, Tooltip } from "antd";
-import { useState, useRef } from "react";
-import type { ToolCallPart, ToolResultPart, UIMessage } from "@tanstack/ai";
+import type { ToolInvocation } from "ai";
+import { Button, Space } from "antd";
+import { useState } from "react";
 import { ToolCallArgs } from "./ToolCallArgs";
 
 interface ToolCallCardProps {
-	part: ToolCallPart;
-	messages: UIMessage[];
+	toolInvocation: ToolInvocation;
 	expanded: boolean;
 	onToggle: () => void;
-	addToolApprovalResponse?: (response: {
-		id: string;
-		approved: boolean;
-	}) => void | Promise<void>;
+	addToolResult: (result: { toolCallId: string; result: any }) => void;
 }
 
 /** Try to parse and format values for display */
@@ -46,69 +42,76 @@ function formatValue(val: unknown): string {
 	return JSON.stringify(val, null, 2);
 }
 
-/** Find the matching ToolResultPart across all messages */
-function findResult(
-	toolCallId: string,
-	messages: UIMessage[],
-): ToolResultPart | undefined {
-	for (const msg of messages) {
-		for (const p of msg.parts) {
-			if (p.type === "tool-result" && p.toolCallId === toolCallId) {
-				return p;
-			}
-		}
-	}
-	return undefined;
-}
-
-type Status = "running" | "success" | "error";
-
-/**
- * Derive display status from ToolCallPart + optional ToolResultPart.
- *
- * For server tools the result arrives as a separate ToolResultPart whose
- * `toolCallId` matches `part.id`.  ToolCallPart.state only tracks the
- * *input* lifecycle (awaiting-input → input-complete → approval-*), NOT
- * whether the tool has produced output.
- */
-function deriveStatus(part: ToolCallPart, result?: ToolResultPart): Status {
-	// 1. A ToolResultPart with an explicit state is the most authoritative signal
-	if (result) {
-		if (result.state === "error" || result.error) return "error";
-		if (result.state === "complete" || result.content != null) return "success";
-		// result exists but still streaming
-		return "running";
-	}
-
-	// 2. Check explicit state from TanStack AI (casting to string as types might be outdated)
-	if ((part.state as string) === "output-available") return "success";
-	if ((part.state as string) === "output-error") return "error";
-
-	// 3. Client tools / approved tools may populate output directly on the part
-	if (
-		part.output !== undefined ||
-		(part as any).result !== undefined || // Some implementations use result
-		(part as any).payload?.result !== undefined
-	) {
-		return "success";
-	}
-
-	// 4. No result yet — still running
-	return "running";
-}
-
 export function ToolCallCard({
-	part,
-	messages,
+	toolInvocation,
 	expanded,
 	onToggle,
-	addToolApprovalResponse,
+	addToolResult,
 }: ToolCallCardProps) {
-	const result = findResult(part.id, messages);
-	const status = deriveStatus(part, result);
-	const parsedArgsRef = useRef(null);
+	const toolCallId = toolInvocation.toolCallId;
+	const isResult = "result" in toolInvocation;
 
+	// Determine status
+	// Vercel SDK: if 'result' exists, it's done. If not, it's 'call' (running/pending).
+	// We handle error if result contains 'error' property (our convention)
+	let status: "running" | "success" | "error" = "running";
+	if (isResult) {
+		status = "success";
+		const result = toolInvocation.result;
+		if (result && typeof result === "object" && "error" in result) {
+			status = "error";
+		}
+	} else {
+		status = "running";
+	}
 
+	// HITL: If status is running (no result yet), and it's a client-side tool
+	// (which Vercel SDK handles by sending 'tool-call' without result),
+	// we assume it effectively "requires approval" or client intervention.
+	// For "read-only" tools that just ran, Vercel might auto-execute if we configured it so?
+	// But in our backend `tools.ts`, we explicitly omitted `execute` for requires_approval tools.
+	// So if we see a tool invocation without result here, it IS waiting for us!
+	const isWaitingForApproval = !isResult;
+
+	const [isSubmitting, setIsSubmitting] = useState(false);
+
+	const handleApproval = async (approved: boolean) => {
+		setIsSubmitting(true);
+		try {
+			if (approved) {
+				// Approved -> Execute the tool via our API
+				const response = await fetch("/api/tools/execute", {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify({
+						tool: toolInvocation.toolName,
+						args: toolInvocation.args,
+					}),
+				});
+				const data = await response.json();
+
+				// Feed result back to chat
+				addToolResult({
+					toolCallId,
+					result: data,
+				});
+			} else {
+				// Denied -> Add "User denied" result
+				addToolResult({
+					toolCallId,
+					result: { error: "User denied tool execution" },
+				});
+			}
+		} catch (e) {
+			const msg = e instanceof Error ? e.message : String(e);
+			addToolResult({
+				toolCallId,
+				result: { error: `Failed to execute tool: ${msg}` },
+			});
+		} finally {
+			setIsSubmitting(false);
+		}
+	};
 
 	const statusClass =
 		status === "error"
@@ -117,67 +120,8 @@ export function ToolCallCard({
 				? "tool-card--success"
 				: "tool-card--running";
 
-	// Approval handling
-	const isApprovalRequested = part.state === "approval-requested";
-	// Wait, part.approval is only present if we are in approval-requested state usually
-	// But let's check state directly.
-
-	const [isSubmitting, setIsSubmitting] = useState(false);
-
-	const handleApproval = async (approved: boolean) => {
-		if (!addToolApprovalResponse || !part.approval) return;
-		setIsSubmitting(true);
-		try {
-			await addToolApprovalResponse({
-				id: part.approval.id,
-				approved,
-			});
-		} finally {
-			setIsSubmitting(false);
-		}
-	};
-
-	// Force expansion if approval is requested so the user sees the buttons
-	const showBody = expanded || isApprovalRequested;
-
-	// Enhanced argument parsing to handle various formats from different AI SDK versions
-	// and potential payload locations
-	const rawArgs =
-		(part as any).args ??
-		(part as any).arguments ??
-		(part as any).parameters ??
-		(part as any).input ??
-		(part as any).payload?.input ?? // Sometimes nested in payload
-		(part as any).payload?.args ??
-		null;
-
-	// Debug logging to help identify why args might be missing
-	if (process.env.NODE_ENV !== "production" && !rawArgs && !parsedArgsRef.current) {
-		console.debug("[ToolCallCard] Missing arguments for part:", part);
-	}
-
-	// Parse arguments if they are a string (common with TanStack AI tool calls)
-	let parsedArgs = rawArgs;
-
-
-
-	if (typeof rawArgs === "string") {
-		try {
-			// If it looks like JSON, parse it
-			if (rawArgs.trim().startsWith("{") || rawArgs.trim().startsWith("[")) {
-				parsedArgs = JSON.parse(rawArgs);
-			}
-		} catch (e) {
-			console.warn("[ToolCallCard] Failed to parse args:", rawArgs, e);
-		}
-	}
-
-	// If we still have no args, but we have an approval request with input in the payload/data
-	if (!parsedArgs && isApprovalRequested && (part as any).approval?.input) {
-		parsedArgs = (part as any).approval.input;
-	}
-
-	const argsDisplay = formatValue(parsedArgs);
+	// Force expansion if waiting for approval so user sees buttons
+	const showBody = expanded || isWaitingForApproval;
 
 	return (
 		<div className={`tool-card ${statusClass}`}>
@@ -197,7 +141,7 @@ export function ToolCallCard({
 					)}
 				</span>
 
-				<span className="tool-card-name">{part.name}</span>
+				<span className="tool-card-name">{toolInvocation.toolName}</span>
 
 				{status === "running" && (
 					<span className="tool-card-badge">running…</span>
@@ -207,15 +151,15 @@ export function ToolCallCard({
 				)}
 			</div>
 
-			{/* Body — arguments + result + approval */}
+			{/* Body */}
 			{showBody && (
 				<div className="tool-card-body">
 					<div className="tool-card-section">
 						<div className="tool-card-section-label">Arguments</div>
-						<ToolCallArgs args={parsedArgs} />
+						<ToolCallArgs args={toolInvocation.args} />
 					</div>
 
-					{isApprovalRequested && addToolApprovalResponse && part.approval && (
+					{isWaitingForApproval && (
 						<div className="tool-card-section tool-card-approval">
 							<div className="tool-card-section-label tool-card-section-label--approval">
 								Review Request
@@ -249,41 +193,18 @@ export function ToolCallCard({
 						</div>
 					)}
 
-					{(result?.content != null ||
-						result?.error ||
-						part.output != null ||
-						(part as any).result != null) && (
-							<div className="tool-card-section">
-								<div
-									className={`tool-card-section-label ${status === "error" ? "tool-card-section-label--error" : ""}`}
-								>
-									{status === "error" ? "Error" : "Result"}
-								</div>
-								<pre
-									className={`tool-card-pre ${status === "error" ? "tool-card-pre--error" : ""}`}
-								>
-									{formatValue(
-										result?.error ??
-										result?.content ??
-										part.output ??
-										(part as any).result ??
-										(part as any).payload?.result,
-									)}
-								</pre>
-							</div>
-						)}
-
-					{/* Debug info for troubleshooting args/state */}
-					{process.env.NODE_ENV !== "production" && (
+					{isResult && (
 						<div className="tool-card-section">
-							<details>
-								<summary className="text-xs text-gray-400 cursor-pointer">
-									Debug: Raw Part Data
-								</summary>
-								<pre className="text-xs bg-gray-100 p-2 overflow-auto mt-1">
-									{JSON.stringify(part, null, 2)}
-								</pre>
-							</details>
+							<div
+								className={`tool-card-section-label ${status === "error" ? "tool-card-section-label--error" : ""}`}
+							>
+								{status === "error" ? "Error" : "Result"}
+							</div>
+							<pre
+								className={`tool-card-pre ${status === "error" ? "tool-card-pre--error" : ""}`}
+							>
+								{formatValue(toolInvocation.result)}
+							</pre>
 						</div>
 					)}
 				</div>

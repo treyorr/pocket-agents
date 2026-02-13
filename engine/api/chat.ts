@@ -12,7 +12,7 @@
  * @module api/chat
  */
 
-import { chat, maxIterations, toServerSentEventsResponse } from "@tanstack/ai";
+import { type CoreMessage, streamText } from "ai";
 import { resolveAgent } from "../runtime/resolve";
 import { logger } from "../utils/logger";
 
@@ -41,21 +41,19 @@ export async function handleChat(
 	try {
 		const resolved = await resolveAgent(params.id, lastUserMsg?.content);
 
-		const stream = chat({
-			adapter: resolved.adapter,
-			// biome-ignore lint/suspicious/noExplicitAny: messages come from client as ModelMessage-compatible objects
-			messages: body.messages as any,
+		const result = streamText({
+			model: resolved.model,
+			system: resolved.systemPrompts.join("\n\n"),
+			messages: body.messages as CoreMessage[],
 			tools: resolved.tools,
-			systemPrompts: resolved.systemPrompts,
-			agentLoopStrategy: maxIterations(
-				resolved.agentConfig.max_iterations ?? 10,
-			),
-			modelOptions: resolved.modelOptions,
+			maxSteps: resolved.agentConfig.max_iterations ?? 10,
+			temperature: resolved.agentConfig.temperature,
+			// experimental_toolCallStreaming: true, // enabled by default in recent versions
 		});
 
 		logger.info("Chat streaming started", { agentId: params.id });
 
-		return toServerSentEventsResponse(stream);
+		return result.toDataStreamResponse();
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		logger.error("Chat failed", { agentId: params.id, error: msg });
