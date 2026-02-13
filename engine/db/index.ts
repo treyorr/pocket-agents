@@ -124,11 +124,14 @@ export async function initDb(dataDir: string): Promise<Client> {
         output_json TEXT,
         status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'waiting', 'awaiting_approval', 'completed', 'failed')),
         pending_tool_call_json TEXT,
+        tokens_prompt INTEGER DEFAULT 0,
+        tokens_completion INTEGER DEFAULT 0,
+        tokens_total INTEGER DEFAULT 0,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
       )`,
 
-			// ── Events (raw AG-UI event log) ───────────────────────
+			// ── Events (run event log) ─────────────────────────────
 			`CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,

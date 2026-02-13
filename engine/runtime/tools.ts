@@ -1,19 +1,18 @@
 /**
- * Tool runtime — converts PocketAgents ToolRow records into TanStack AI
+ * Tool runtime — converts PocketAgents ToolRow records into Vercel AI SDK
  * server tools for use in the agent chat loop.
  *
  * Two tool types:
  *   - "http": Proxy gateway — fetch() with provider keys injection
  *   - "internal": Built-in handlers (search_memory, list_tools, etc.)
  *
- * Uses TanStack AI's `toolDefinition().server()` with JSON Schema
- * (tools store parameters_json as JSON Schema, not Zod).
+ * Uses AI SDK's `jsonSchema()` to pass raw JSON Schema directly to tools,
+ * avoiding the need for Zod translation of user-defined schemas.
  *
  * @module runtime/tools
  */
 
-import { tool as createTool } from "ai";
-import { z } from "zod";
+import { tool as createTool, jsonSchema as createJsonSchema } from "ai";
 import { CollectionService } from "../api/collections";
 import { ToolService } from "../api/tools";
 import type { ToolHttpConfig, ToolRow } from "../shared/types";
@@ -56,39 +55,35 @@ export async function buildAgentTools(
  * Convert a single ToolRow into a Vercel AI SDK tool.
  *
  * Strategy:
- * 1. Schema: Vercel SDK requires Zod. We store JSON Schema.
- *    - We use `z.any()` for the SDK signature to pass run-time checks.
- *    - We INJECT the original JSON Schema into the tool description so the LLM knows the format.
+ * 1. Schema: Uses AI SDK's `jsonSchema()` to pass raw JSON Schema directly.
+ *    This gives the LLM proper parameter info through the protocol AND
+ *    validates arguments at runtime via our Ajv-based validateToolArgs.
  * 2. HITL: If `requires_approval` is true, we do NOT provide an `execute` function.
- *    - This causes Vercel SDK to send the tool call to the client.
- *    - The client handles approval and then calls the execution API.
+ *    This causes AI SDK to send the tool call to the client for approval.
  */
 function rowToVercelTool(row: ToolRow, collectionId?: string) {
-	const jsonSchema = JSON.parse(row.parameters_json);
+	const rawSchema = JSON.parse(row.parameters_json);
 
-	// Inject JSON Schema into description for the LLM
-	const description = `${row.description}\n\nParameters Schema (JSON):\n${JSON.stringify(jsonSchema, null, 2)}`;
+	// Use AI SDK's jsonSchema() with custom validation via Ajv
+	const parameters = createJsonSchema(rawSchema, {
+		validate: (value) => {
+			const error = validateToolArgs(value, rawSchema);
+			if (error) {
+				return { success: false as const, error: new Error(error) };
+			}
+			return { success: true as const, value };
+		},
+	});
 
-	// Basic definition
+	// Basic definition — description is clean (no schema injection needed)
 	const definition: any = {
-		description,
-		parameters: z.any(), // We validate manually or trust the LLM with the injected schema instruction
+		description: row.description,
+		parameters,
 	};
 
-	// If NO approval needed, we provide server-side execution
+	// If NO approval needed, provide server-side execution
 	if (!row.requires_approval) {
 		definition.execute = async (args: any) => {
-			// Manual validation since we used z.any()
-			// We trust validateToolArgs (Ajv) to check the actual JSON Schema
-			const error = validateToolArgs(args, jsonSchema);
-			if (error) {
-				logger.warn("Tool schema validation failed", {
-					tool: row.name,
-					error,
-				});
-				return { error: `Schema validation failed: ${error}` };
-			}
-
 			if (row.type === "http") {
 				return executeHttpTool(row, args);
 			}

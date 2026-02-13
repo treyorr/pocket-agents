@@ -3,9 +3,9 @@
  *
  * POST /api/agents/:id/chat
  *
- * Returns AG-UI SSE via toServerSentEventsResponse(). Any useChat()
- * client can connect. Messages are NOT persisted — the caller sends
- * the full conversation history each time.
+ * Returns an AI SDK DataStream response via streamText().toDataStreamResponse().
+ * Any useChat() client can connect. Messages are NOT persisted — the caller
+ * sends the full conversation history each time.
  *
  * For durable, logged runs use POST /api/agents/:id/runs.
  *

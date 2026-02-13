@@ -1,112 +1,266 @@
 /**
- * Durable Run Executor — stream interceptor that logs AG-UI events to DB.
+ * Durable Run Executor — AI SDK callback-based event logger.
  *
- * TanStack AI's chat() drives the agentic cycle. This module tees each
- * AG-UI event to the events table while forwarding it to the client.
+ * Provides callback factories for Vercel AI SDK's `streamText()` that
+ * log run lifecycle events to the DB. Each callback maps AI SDK signals
+ * (onStepFinish, onFinish, etc.) to our own event schema in the events table.
  *
  * @module runtime/executor
  */
 
-import type { AGUIEvent } from "@tanstack/ai";
+import type { StepResult } from "ai";
 import { RunService } from "../api/runs";
 import type { RunRow } from "../shared/types";
 import { logger } from "../utils/logger";
 
-/** AG-UI event types that trigger an immediate DB flush. */
-const SIGNIFICANT_EVENTS = new Set([
-	"RUN_STARTED",
-	"RUN_FINISHED",
-	"RUN_ERROR",
-	"TOOL_CALL_END",
-]);
-
-/** Maximum buffer size before an automatic flush. */
-const BATCH_FLUSH_SIZE = 10;
+// ── Event Types ─────────────────────────────────────────────
 
 /**
- * Async generator that intercepts an AG-UI event stream:
- * - Buffers events and batch-flushes to the events table
- * - Yields each event to the caller (for SSE forwarding)
- * - On stream end: flush remaining, mark run completed, fire callback
- * - On error: flush remaining, mark run failed, fire callback
+ * Platform event types logged to the events table.
+ * Platform-specific event types for the run event timeline.
  */
-export async function* logAndForward(
-	stream: AsyncIterable<AGUIEvent>,
-	runId: string,
-): AsyncGenerator<AGUIEvent> {
-	const buffer: AGUIEvent[] = [];
+export type PlatformEventType =
+	| "RUN_STARTED"
+	| "TEXT_MESSAGE_START"
+	| "TEXT_MESSAGE_CONTENT"
+	| "TEXT_MESSAGE_END"
+	| "TOOL_CALL_START"
+	| "TOOL_CALL_RESULT"
+	| "STEP_FINISHED"
+	| "RUN_FINISHED"
+	| "RUN_ERROR";
 
-	try {
-		for await (const event of stream) {
-			buffer.push(event);
-
-			// Flush on significant events or when buffer is full
-			if (
-				SIGNIFICANT_EVENTS.has(event.type) ||
-				buffer.length >= BATCH_FLUSH_SIZE
-			) {
-				await flushEvents(runId, buffer.splice(0));
-			}
-
-			yield event;
-		}
-
-		// Stream ended normally — flush remaining events
-		if (buffer.length > 0) {
-			await flushEvents(runId, buffer.splice(0));
-		}
-
-		await RunService.updateStatus(runId, "completed", {
-			pending_tool_call_json: null,
-		});
-		logger.info("Run completed", { runId });
-
-		fireCallbackIfNeeded(runId).catch((e) => {
-			logger.error("Callback fire failed", {
-				runId,
-				error: e instanceof Error ? e.message : String(e),
-			});
-		});
-	} catch (e) {
-		// Flush whatever we have before marking failed
-		if (buffer.length > 0) {
-			await flushEvents(runId, buffer.splice(0)).catch(() => {});
-		}
-
-		const msg = e instanceof Error ? e.message : String(e);
-		await RunService.updateStatus(runId, "failed", {
-			output_json: JSON.stringify({ error: msg }),
-			pending_tool_call_json: null,
-		});
-		logger.error("Run failed", { runId, error: msg });
-
-		fireCallbackIfNeeded(runId).catch(() => {});
-		throw e;
-	}
+export interface PlatformEvent {
+	type: PlatformEventType;
+	timestamp: number;
+	data?: Record<string, unknown>;
 }
 
-// ── Event Persistence ───────────────────────────────────────
+// ── Maximum buffer size before an automatic flush ───────────
+const BATCH_FLUSH_SIZE = 10;
 
-/** Batch-insert AG-UI events into the events table. */
-async function flushEvents(runId: string, events: AGUIEvent[]): Promise<void> {
-	if (events.length === 0) return;
+// ── Event Buffer ────────────────────────────────────────────
 
-	const { db } = await import("../db");
+/**
+ * Creates a buffered event logger for a given run.
+ * Events are batched and flushed either when the buffer reaches
+ * BATCH_FLUSH_SIZE or when a significant event occurs.
+ */
+function createEventBuffer(runId: string) {
+	const buffer: PlatformEvent[] = [];
 
-	await db.batch(
-		events.map((event) => ({
-			sql: "INSERT INTO events (run_id, type, payload_json, created_at) VALUES (?, ?, ?, ?)",
-			args: [
-				runId,
-				event.type,
-				JSON.stringify(event),
-				"timestamp" in event
-					? (event as { timestamp: number }).timestamp
-					: Date.now(),
-			],
-		})),
-		"write",
-	);
+	const SIGNIFICANT_EVENTS = new Set<PlatformEventType>([
+		"RUN_STARTED",
+		"RUN_FINISHED",
+		"RUN_ERROR",
+		"TOOL_CALL_RESULT",
+	]);
+
+	async function push(event: PlatformEvent): Promise<void> {
+		buffer.push(event);
+		if (
+			SIGNIFICANT_EVENTS.has(event.type) ||
+			buffer.length >= BATCH_FLUSH_SIZE
+		) {
+			await flush();
+		}
+	}
+
+	async function flush(): Promise<void> {
+		if (buffer.length === 0) return;
+		const events = buffer.splice(0);
+
+		const { db } = await import("../db");
+		await db.batch(
+			events.map((event) => ({
+				sql: "INSERT INTO events (run_id, type, payload_json, created_at) VALUES (?, ?, ?, ?)",
+				args: [runId, event.type, JSON.stringify(event), event.timestamp],
+			})),
+			"write",
+		);
+	}
+
+	return { push, flush };
+}
+
+// ── AI SDK Callback Factories ───────────────────────────────
+
+export interface RunCallbackOptions {
+	runId: string;
+	/** Optional: called when the run finishes (success or failure). */
+	onRunEnd?: (run: RunRow) => void;
+}
+
+/**
+ * Creates AI SDK `streamText()` callbacks that log events for a durable run.
+ *
+ * Usage:
+ * ```ts
+ * const callbacks = createRunCallbacks({ runId });
+ * const result = streamText({
+ *   model,
+ *   messages,
+ *   tools,
+ *   ...callbacks,
+ * });
+ * ```
+ */
+export function createRunCallbacks(opts: RunCallbackOptions) {
+	const { runId } = opts;
+	const eventBuffer = createEventBuffer(runId);
+	let stepIndex = 0;
+
+	// Log run started immediately
+	const startPromise = (async () => {
+		await RunService.updateStatus(runId, "running");
+		await eventBuffer.push({
+			type: "RUN_STARTED",
+			timestamp: Date.now(),
+			data: { runId },
+		});
+	})();
+
+	return {
+		/**
+		 * Called after each step (text generation or tool call round) completes.
+		 */
+		onStepFinish: async (step: StepResult<Record<string, unknown>>) => {
+			// Ensure start event is logged first
+			await startPromise;
+
+			// Log text content if present
+			if (step.text) {
+				await eventBuffer.push({
+					type: "TEXT_MESSAGE_CONTENT",
+					timestamp: Date.now(),
+					data: {
+						stepIndex,
+						text: step.text,
+					},
+				});
+			}
+
+			// Log tool calls if present
+			if (step.toolCalls && step.toolCalls.length > 0) {
+				for (const tc of step.toolCalls) {
+					await eventBuffer.push({
+						type: "TOOL_CALL_START",
+						timestamp: Date.now(),
+						data: {
+							stepIndex,
+							toolCallId: tc.toolCallId,
+							toolName: tc.toolName,
+							args: tc.args,
+						},
+					});
+				}
+			}
+
+			// Log tool results if present
+			if (step.toolResults && step.toolResults.length > 0) {
+				for (const tr of step.toolResults) {
+					await eventBuffer.push({
+						type: "TOOL_CALL_RESULT",
+						timestamp: Date.now(),
+						data: {
+							stepIndex,
+							toolCallId: tr.toolCallId,
+							toolName: tr.toolName,
+							result: tr.result,
+						},
+					});
+				}
+			}
+
+			await eventBuffer.push({
+				type: "STEP_FINISHED",
+				timestamp: Date.now(),
+				data: {
+					stepIndex,
+					finishReason: step.finishReason,
+					usage: step.usage,
+				},
+			});
+
+			stepIndex++;
+		},
+
+		/**
+		 * Called when the entire streamText operation completes.
+		 */
+		onFinish: async (result: {
+			text: string;
+			finishReason: string;
+			usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+		}) => {
+			await startPromise;
+
+			await eventBuffer.push({
+				type: "RUN_FINISHED",
+				timestamp: Date.now(),
+				data: {
+					finishReason: result.finishReason,
+					text: result.text?.slice(0, 1000), // Truncate for storage
+					usage: result.usage,
+				},
+			});
+
+			await eventBuffer.flush();
+
+			// Update run status and store token usage
+			await RunService.updateStatus(runId, "completed", {
+				output_json: JSON.stringify({
+					text: result.text,
+					finishReason: result.finishReason,
+				}),
+				pending_tool_call_json: null,
+				tokens_prompt: result.usage?.promptTokens ?? 0,
+				tokens_completion: result.usage?.completionTokens ?? 0,
+				tokens_total: result.usage?.totalTokens ?? 0,
+			});
+
+			logger.info("Run completed", { runId, usage: result.usage });
+
+			fireCallbackIfNeeded(runId).catch((e) => {
+				logger.error("Callback fire failed", {
+					runId,
+					error: e instanceof Error ? e.message : String(e),
+				});
+			});
+
+			if (opts.onRunEnd) {
+				const run = await RunService.getById(runId);
+				if (run) opts.onRunEnd(run);
+			}
+		},
+	};
+}
+
+/**
+ * Mark a run as failed and log the error event.
+ * Call this in the catch block when streamText throws.
+ */
+export async function markRunFailed(
+	runId: string,
+	error: unknown,
+): Promise<void> {
+	const msg = error instanceof Error ? error.message : String(error);
+
+	const eventBuffer = createEventBuffer(runId);
+	await eventBuffer.push({
+		type: "RUN_ERROR",
+		timestamp: Date.now(),
+		data: { error: msg },
+	});
+	await eventBuffer.flush();
+
+	await RunService.updateStatus(runId, "failed", {
+		output_json: JSON.stringify({ error: msg }),
+		pending_tool_call_json: null,
+	});
+	logger.error("Run failed", { runId, error: msg });
+
+	fireCallbackIfNeeded(runId).catch(() => {});
 }
 
 // ── Async Callback Support ──────────────────────────────────
@@ -156,7 +310,6 @@ async function fireCallback(
 	const { db } = await import("../db");
 	const { EventService } = await import("../api/runs");
 
-	// Build payload
 	const payload: Record<string, unknown> = {
 		run_id: run.id,
 		agent_id: run.agent_id,
@@ -169,7 +322,6 @@ async function fireCallback(
 		payload.events = events;
 	}
 
-	// Retry loop with exponential backoff
 	const maxRetries = cb.retry_max || 3;
 	let attempt = cb.retry_count;
 
@@ -194,7 +346,6 @@ async function fireCallback(
 				return;
 			}
 
-			// Non-2xx — retry
 			logger.warn("Callback HTTP error", {
 				runId: run.id,
 				status: res.status,
@@ -216,13 +367,11 @@ async function fireCallback(
 		});
 
 		if (attempt < maxRetries) {
-			// Exponential backoff: 1s, 2s, 4s
 			const delay = 1000 * 2 ** (attempt - 1);
 			await new Promise((resolve) => setTimeout(resolve, delay));
 		}
 	}
 
-	// All retries exhausted
 	await db.execute({
 		sql: "UPDATE run_callbacks SET status = 'failed', error_message = 'Max retries exhausted', completed_at = ? WHERE id = ?",
 		args: [Date.now(), cb.id],

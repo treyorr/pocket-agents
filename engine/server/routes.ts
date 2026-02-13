@@ -1003,6 +1003,103 @@ export const routes = {
 		},
 	},
 
+	// ── Platform Stats (dashboard analytics) ───────────────
+	"/api/stats": {
+		async GET() {
+			try {
+				const [
+					agentCount,
+					modelCount,
+					collectionCount,
+					toolCount,
+					runStats,
+					tokenUsage,
+					recentErrors,
+					runsToday,
+				] = await Promise.all([
+					db
+						.execute("SELECT COUNT(*) as count FROM agents")
+						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db
+						.execute("SELECT COUNT(*) as count FROM models")
+						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db
+						.execute("SELECT COUNT(*) as count FROM collections")
+						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db
+						.execute("SELECT COUNT(*) as count FROM tools")
+						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db.execute(
+						`SELECT
+              COUNT(*) as total,
+              SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
+              SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
+              SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as running,
+              AVG(CASE WHEN status IN ('completed', 'failed') THEN updated_at - created_at ELSE NULL END) as avg_duration_ms
+            FROM runs`,
+					),
+					db.execute(
+						`SELECT
+              COALESCE(SUM(tokens_prompt), 0) as total_prompt,
+              COALESCE(SUM(tokens_completion), 0) as total_completion,
+              COALESCE(SUM(tokens_total), 0) as total_tokens
+            FROM runs WHERE status = 'completed'`,
+					),
+					db.execute(
+						`SELECT id, agent_id, status, output_json, created_at
+            FROM runs WHERE status = 'failed'
+            ORDER BY created_at DESC LIMIT 10`,
+					),
+					db
+						.execute({
+							sql: "SELECT COUNT(*) as count FROM runs WHERE created_at > ?",
+							args: [Date.now() - 86400000],
+						})
+						.then((r) => Number(r.rows[0]?.count ?? 0)),
+				]);
+
+				const runRow = runStats.rows[0] as Record<string, unknown> | undefined;
+				const tokenRow = tokenUsage.rows[0] as
+					| Record<string, unknown>
+					| undefined;
+
+				return Response.json({
+					counts: {
+						agents: agentCount,
+						models: modelCount,
+						collections: collectionCount,
+						tools: toolCount,
+					},
+					runs: {
+						total: Number(runRow?.total ?? 0),
+						completed: Number(runRow?.completed ?? 0),
+						failed: Number(runRow?.failed ?? 0),
+						running: Number(runRow?.running ?? 0),
+						today: runsToday,
+						avg_duration_ms: runRow?.avg_duration_ms
+							? Math.round(Number(runRow.avg_duration_ms))
+							: null,
+					},
+					tokens: {
+						total_prompt: Number(tokenRow?.total_prompt ?? 0),
+						total_completion: Number(tokenRow?.total_completion ?? 0),
+						total: Number(tokenRow?.total_tokens ?? 0),
+					},
+					recent_errors: recentErrors.rows.map((r: any) => ({
+						id: r.id,
+						agent_id: r.agent_id,
+						error: r.output_json
+							? JSON.parse(r.output_json)?.error
+							: "Unknown error",
+						created_at: r.created_at,
+					})),
+				});
+			} catch (e) {
+				return serverError(e, "Stats aggregation");
+			}
+		},
+	},
+
 	// ── Agent Runs (streaming, durable) ────────────────────
 	"/api/agents/:id/runs": {
 		async GET(req: Request) {

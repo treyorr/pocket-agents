@@ -75,9 +75,28 @@ export function MonitoringPage() {
 			width: 100,
 			render: (_, record) => {
 				if (record.status === "running" || record.status === "pending")
-					return <Text type="secondary">—</Text>;
+					return <Text type="secondary">--</Text>;
 				const duration = record.updated_at - record.created_at;
 				return <Text className="mono">{(duration / 1000).toFixed(1)}s</Text>;
+			},
+		},
+		{
+			title: "Tokens",
+			dataIndex: "tokens_total",
+			width: 90,
+			render: (tokens: number) => {
+				if (!tokens) return <Text type="secondary">--</Text>;
+				if (tokens >= 1_000_000)
+					return (
+						<Text className="mono">
+							{(tokens / 1_000_000).toFixed(1)}M
+						</Text>
+					);
+				if (tokens >= 1_000)
+					return (
+						<Text className="mono">{(tokens / 1_000).toFixed(1)}K</Text>
+					);
+				return <Text className="mono">{tokens}</Text>;
 			},
 		},
 		{
