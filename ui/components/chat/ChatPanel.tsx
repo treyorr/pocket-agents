@@ -1,8 +1,4 @@
-import {
-	ClearOutlined,
-	LoadingOutlined,
-	SendOutlined,
-} from "@ant-design/icons";
+import { ClearOutlined, SendOutlined } from "@ant-design/icons";
 import { useChat } from "ai/react";
 import { App, Button, Input, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
@@ -83,6 +79,22 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 						addToolResult={addToolResult}
 					/>
 				))}
+
+				{/* Thinking indicator — shown while agent is processing */}
+				{isLoading && (
+					<div className="message-bubble message-bubble--assistant thinking-indicator">
+						<div className="message-label">Agent</div>
+						<div className="thinking-indicator-content">
+							<span className="thinking-dots">
+								<span className="thinking-dot" />
+								<span className="thinking-dot" />
+								<span className="thinking-dot" />
+							</span>
+							<span className="thinking-text">Working on a response...</span>
+						</div>
+					</div>
+				)}
+
 				<div ref={chatEndRef} />
 			</div>
 

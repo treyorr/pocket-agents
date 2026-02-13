@@ -64,12 +64,21 @@ export async function resolveAgent(
 			break;
 		}
 		case "anthropic": {
-			// Anthropic provider handles env vars automatically if key is not passed,
-			// but we prefer explicit key if available.
-			if (apiKey) {
-				process.env.ANTHROPIC_API_KEY = apiKey;
+			const anthropicProvider = createOpenAI({
+				baseURL: modelConfig.base_url ?? "https://api.anthropic.com/v1",
+				apiKey,
+			});
+			// @ai-sdk/anthropic doesn't support baseURL easily in the factory yet,
+			// but Vercel AI SDK allows using OpenAI compatible provider for most things
+			// However, let's stick to the official one if no baseURL
+			if (modelConfig.base_url) {
+				model = anthropicProvider(modelName);
+			} else {
+				if (apiKey) {
+					process.env.ANTHROPIC_API_KEY = apiKey;
+				}
+				model = anthropic(modelName);
 			}
-			model = anthropic(modelName);
 			break;
 		}
 		case "google": {
@@ -82,18 +91,44 @@ export async function resolveAgent(
 		case "groq": {
 			// Groq checks OpenAI compatibility
 			const groq = createOpenAI({
-				baseURL: "https://api.groq.com/openai/v1",
+				baseURL: modelConfig.base_url ?? "https://api.groq.com/openai/v1",
 				apiKey: apiKey,
 			});
 			model = groq(modelName);
 			break;
 		}
+		case "openrouter": {
+			const openrouter = createOpenAI({
+				baseURL: modelConfig.base_url ?? "https://openrouter.ai/api/v1",
+				apiKey: apiKey,
+				headers: {
+					"HTTP-Referer": modelConfig.httpReferer ?? "",
+					"X-Title": modelConfig.xTitle ?? "PocketAgents",
+				},
+			});
+			model = openrouter(modelName);
+			break;
+		}
+		case "grok": {
+			const grok = createOpenAI({
+				baseURL: modelConfig.base_url ?? "https://api.x.ai/v1",
+				apiKey: apiKey,
+			});
+			model = grok(modelName);
+			break;
+		}
+		case "together": {
+			const together = createOpenAI({
+				baseURL: modelConfig.base_url ?? "https://api.together.xyz/v1",
+				apiKey: apiKey,
+			});
+			model = together(modelName);
+			break;
+		}
 		case "ollama": {
-			// Ollama typically uses OpenAI compatible endpoint or dedicated provider
-			// For now, assume OpenAI compatible at localhost:11434 if not configured
 			const ollama = createOpenAI({
 				baseURL: modelConfig.base_url ?? "http://localhost:11434/v1",
-				apiKey: "ollama", // dummy key
+				apiKey: "ollama",
 			});
 			model = ollama(modelName);
 			break;

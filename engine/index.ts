@@ -37,12 +37,6 @@ const server = Bun.serve({
 		// API routes
 		...routes,
 	},
-
-	fetch(_req) {
-		// Any other unmatched route → 404
-		return new Response("Not Found", { status: 404 });
-	},
-
 	error(error) {
 		logger.error("Unhandled server error", { error: error.message });
 		return Response.json({ error: "Internal server error" }, { status: 500 });

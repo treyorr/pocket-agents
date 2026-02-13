@@ -180,9 +180,33 @@ export async function initDb(dataDir: string): Promise<Client> {
 			// ── Indexes ────────────────────────────────────────────
 			`CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)`,
 			`CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)`,
+
+			// ── Admin Users (Superuser) ────────────────────────────
+			`CREATE TABLE IF NOT EXISTS admin_users (
+				id TEXT PRIMARY KEY,
+				email TEXT UNIQUE NOT NULL,
+				password_hash TEXT NOT NULL,
+				created_at INTEGER NOT NULL,
+				updated_at INTEGER NOT NULL
+			)`,
 		],
 		"write",
 	);
+
+	// ── Migrations: add columns that may be missing on older databases ──
+	const migrations: string[] = [
+		"ALTER TABLE runs ADD COLUMN tokens_prompt INTEGER DEFAULT 0",
+		"ALTER TABLE runs ADD COLUMN tokens_completion INTEGER DEFAULT 0",
+		"ALTER TABLE runs ADD COLUMN tokens_total INTEGER DEFAULT 0",
+	];
+
+	for (const sql of migrations) {
+		try {
+			await db.execute(sql);
+		} catch (_) {
+			// Column already exists — safe to ignore
+		}
+	}
 
 	return db;
 }

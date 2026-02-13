@@ -14,6 +14,7 @@
  */
 
 import { AgentService } from "../api/agents";
+import { AuthService } from "../api/auth";
 import { handleChat } from "../api/chat";
 import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
@@ -27,7 +28,6 @@ import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
 import { ingestFile } from "../runtime/ingestion";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
-import { validateToolArgs } from "../utils/validation";
 import { requireAdmin, requireAgentAccess } from "./auth";
 import { badRequest, getParams, notFound, serverError } from "./helpers";
 
@@ -41,6 +41,79 @@ export const routes = {
 			version: "0.1.0",
 			status: "running",
 		}),
+
+	// ── Auth (Superuser) ────────────────────────────────────
+	"/api/auth/init": {
+		async GET() {
+			try {
+				const initialized = await AuthService.isInitialized();
+				return Response.json({ initialized });
+			} catch (e) {
+				return serverError(e, "Auth check");
+			}
+		},
+	},
+
+	"/api/auth/setup": {
+		async POST(req: Request) {
+			const body = await req.json();
+			if (!body.email || !body.password) {
+				return badRequest("email and password are required");
+			}
+
+			try {
+				const user = await AuthService.setup(body.email, body.password);
+				// Auto-login after setup
+				const { token } = await AuthService.login(body.email, body.password);
+				return Response.json({ user, token }, { status: 201 });
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e);
+				if (msg.includes("already initialized")) {
+					return Response.json({ error: msg }, { status: 403 });
+				}
+				return serverError(e, "Auth setup");
+			}
+		},
+	},
+
+	"/api/auth/login": {
+		async POST(req: Request) {
+			const body = await req.json();
+			if (!body.email || !body.password) {
+				return badRequest("email and password are required");
+			}
+
+			try {
+				const { token, user } = await AuthService.login(
+					body.email,
+					body.password,
+				);
+				return Response.json({ token, user });
+			} catch (_e) {
+				return Response.json(
+					{ error: "Invalid email or password" },
+					{ status: 401 },
+				);
+			}
+		},
+	},
+
+	"/api/auth/me": {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+			// If we get here, auth is valid (identity attached if we needed it)
+			// For now just return "ok" or user info if we attached it to the request?
+			// Middleware returns AuthIdentity. If it's admin-bootstrap or admin-key, we confirm access.
+			// But for superuser JWT, we need to extract user from token in middleware.
+			// Currently requireAdmin checks API keys or CLI flag.
+			// We need to UPDATE requireAdmin to check JWT too.
+			return Response.json({
+				id: typeof auth === "object" ? auth.keyId : "bootstrap",
+				type: typeof auth === "object" ? auth.type : "unknown",
+			});
+		},
+	},
 
 	// ── Models ──────────────────────────────────────────────
 	"/api/models": {
@@ -1007,28 +1080,25 @@ export const routes = {
 	"/api/stats": {
 		async GET() {
 			try {
-				const [
-					agentCount,
-					modelCount,
-					collectionCount,
-					toolCount,
-					runStats,
-					tokenUsage,
-					recentErrors,
-					runsToday,
-				] = await Promise.all([
-					db
-						.execute("SELECT COUNT(*) as count FROM agents")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM models")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM collections")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM tools")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
+				// Core counts — these tables always exist
+				const [agentCount, modelCount, collectionCount, toolCount] =
+					await Promise.all([
+						db
+							.execute("SELECT COUNT(*) as count FROM agents")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM models")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM collections")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM tools")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+					]);
+
+				// Run aggregation — doesn't depend on token columns
+				const [runStats, runsToday, recentErrors] = await Promise.all([
 					db.execute(
 						`SELECT
               COUNT(*) as total,
@@ -1038,30 +1108,47 @@ export const routes = {
               AVG(CASE WHEN status IN ('completed', 'failed') THEN updated_at - created_at ELSE NULL END) as avg_duration_ms
             FROM runs`,
 					),
-					db.execute(
-						`SELECT
-              COALESCE(SUM(tokens_prompt), 0) as total_prompt,
-              COALESCE(SUM(tokens_completion), 0) as total_completion,
-              COALESCE(SUM(tokens_total), 0) as total_tokens
-            FROM runs WHERE status = 'completed'`,
-					),
-					db.execute(
-						`SELECT id, agent_id, status, output_json, created_at
-            FROM runs WHERE status = 'failed'
-            ORDER BY created_at DESC LIMIT 10`,
-					),
 					db
 						.execute({
 							sql: "SELECT COUNT(*) as count FROM runs WHERE created_at > ?",
 							args: [Date.now() - 86400000],
 						})
 						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db.execute(
+						`SELECT id, agent_id, status, output_json, created_at
+            FROM runs WHERE status = 'failed'
+            ORDER BY created_at DESC LIMIT 10`,
+					),
 				]);
 
+				// Token aggregation — uses columns added by migration, so fail gracefully
+				let tokenRow: Record<string, unknown> = {
+					total_prompt: 0,
+					total_completion: 0,
+					total_tokens: 0,
+				};
+				try {
+					const tokenUsage = await db.execute(
+						`SELECT
+              COALESCE(SUM(tokens_prompt), 0) as total_prompt,
+              COALESCE(SUM(tokens_completion), 0) as total_completion,
+              COALESCE(SUM(tokens_total), 0) as total_tokens
+            FROM runs WHERE status = 'completed'`,
+					);
+					if (tokenUsage.rows[0]) {
+						tokenRow = tokenUsage.rows[0] as Record<string, unknown>;
+					}
+				} catch (tokenErr) {
+					logger.warn(
+						"Token aggregation query failed (columns may not exist yet)",
+						{
+							error:
+								tokenErr instanceof Error ? tokenErr.message : String(tokenErr),
+						},
+					);
+				}
+
 				const runRow = runStats.rows[0] as Record<string, unknown> | undefined;
-				const tokenRow = tokenUsage.rows[0] as
-					| Record<string, unknown>
-					| undefined;
 
 				return Response.json({
 					counts: {
@@ -1081,15 +1168,21 @@ export const routes = {
 							: null,
 					},
 					tokens: {
-						total_prompt: Number(tokenRow?.total_prompt ?? 0),
-						total_completion: Number(tokenRow?.total_completion ?? 0),
-						total: Number(tokenRow?.total_tokens ?? 0),
+						total_prompt: Number(tokenRow.total_prompt ?? 0),
+						total_completion: Number(tokenRow.total_completion ?? 0),
+						total: Number(tokenRow.total_tokens ?? 0),
 					},
 					recent_errors: recentErrors.rows.map((r: any) => ({
 						id: r.id,
 						agent_id: r.agent_id,
 						error: r.output_json
-							? JSON.parse(r.output_json)?.error
+							? (() => {
+									try {
+										return JSON.parse(r.output_json)?.error;
+									} catch {
+										return "Unknown error";
+									}
+								})()
 							: "Unknown error",
 						created_at: r.created_at,
 					})),

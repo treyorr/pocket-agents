@@ -191,7 +191,11 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 		onFinish: async (result: {
 			text: string;
 			finishReason: string;
-			usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+			usage: {
+				promptTokens: number;
+				completionTokens: number;
+				totalTokens: number;
+			};
 		}) => {
 			await startPromise;
 
@@ -214,9 +218,15 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 					finishReason: result.finishReason,
 				}),
 				pending_tool_call_json: null,
-				tokens_prompt: result.usage?.promptTokens ?? 0,
-				tokens_completion: result.usage?.completionTokens ?? 0,
-				tokens_total: result.usage?.totalTokens ?? 0,
+				tokens_prompt: Number.isFinite(result.usage?.promptTokens)
+					? result.usage.promptTokens
+					: 0,
+				tokens_completion: Number.isFinite(result.usage?.completionTokens)
+					? result.usage.completionTokens
+					: 0,
+				tokens_total: Number.isFinite(result.usage?.totalTokens)
+					? result.usage.totalTokens
+					: 0,
 			});
 
 			logger.info("Run completed", { runId, usage: result.usage });

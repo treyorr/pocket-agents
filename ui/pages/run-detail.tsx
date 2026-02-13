@@ -53,26 +53,28 @@ function getEventIcon(type: string) {
 
 function getEventLabel(event: EventRow): string {
 	const payload = JSON.parse(event.payload_json);
+	const data = payload.data || {};
+
 	switch (event.type) {
 		case "RUN_STARTED":
 			return "Run started";
 		case "RUN_FINISHED":
-			return `Run finished — ${payload.finishReason ?? "stop"}`;
+			return `Run finished — ${data.finishReason ?? "stop"}`;
 		case "RUN_ERROR":
-			return `Run error: ${payload.error ?? "unknown"}`;
+			return `Run error: ${data.error ?? "unknown"}`;
 		case "TEXT_MESSAGE_START":
 			return "Message started";
 		case "TEXT_MESSAGE_CONTENT":
-			return payload.delta ?? "";
+			return data.text ?? data.delta ?? "";
 		case "TEXT_MESSAGE_END":
 			return "Message ended";
 		case "TOOL_CALL_START":
-			return `Tool call: ${payload.toolName ?? "unknown"}`;
+			return `Tool call: ${data.toolName ?? "unknown"}`;
 		case "TOOL_CALL_ARGS":
-			return `Args: ${payload.delta ?? ""}`;
+			return `Args: ${data.delta ?? ""}`;
 		case "TOOL_CALL_RESULT":
 		case "TOOL_CALL_END":
-			return `Tool result: ${payload.toolName ?? "done"}`;
+			return `Tool result: ${data.toolName ?? "done"}`;
 		case "STEP_STARTED":
 			return "Thinking…";
 		case "STEP_FINISHED":
@@ -132,8 +134,8 @@ export function RunDetailPage() {
 					{run.tokens_total > 0 && (
 						<Descriptions.Item label="Tokens">
 							<Text className="mono">
-								{run.tokens_total.toLocaleString()} total
-								({run.tokens_prompt.toLocaleString()} prompt,{" "}
+								{run.tokens_total.toLocaleString()} total (
+								{run.tokens_prompt.toLocaleString()} prompt,{" "}
 								{run.tokens_completion.toLocaleString()} completion)
 							</Text>
 						</Descriptions.Item>

@@ -10,7 +10,7 @@
 import { randomUUID } from "node:crypto";
 import { type CoreMessage, streamText } from "ai";
 import { db } from "../db";
-import { createRunCallbacks, markRunFailed } from "../runtime/executor";
+import { createRunCallbacks } from "../runtime/executor";
 import { resolveAgent } from "../runtime/resolve";
 import type {
 	CreateRunInput,

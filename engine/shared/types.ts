@@ -16,6 +16,8 @@ export interface ModelConfig {
 	httpReferer?: string;
 	/** OpenRouter: Your site name for rankings */
 	xTitle?: string;
+	/** Embedding model dimensions (optional override) */
+	dimensions?: number | string;
 }
 
 export interface CreateModelInput {
@@ -34,6 +36,13 @@ export interface ModelRow {
 	provider_key_id: string | null;
 	config_json: string | null;
 	created_at: number;
+}
+
+export interface AdminUser {
+	id: string;
+	email: string;
+	created_at: number;
+	updated_at: number;
 }
 
 // ── Provider Keys ───────────────────────────────────────────
@@ -139,8 +148,9 @@ export interface ApiKeyCreated extends ApiKeyPublic {
 
 /** Resolved identity from auth middleware */
 export interface AuthIdentity {
-	type: "admin-bootstrap" | "admin-key" | "client-key";
+	type: "admin-bootstrap" | "admin-key" | "client-key" | "admin-user";
 	keyId?: string;
+	userId?: string;
 	/** For client keys: which agent IDs are allowed */
 	agentIds?: string[];
 }
