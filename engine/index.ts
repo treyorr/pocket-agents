@@ -27,6 +27,7 @@ await ToolService.bootstrapInternalTools();
 
 const server = Bun.serve({
 	port: config.port,
+	idleTimeout: 60,
 
 	development: isDev ? { hmr: true, console: true } : false,
 

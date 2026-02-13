@@ -1,12 +1,4 @@
-import {
-	CheckCircleOutlined,
-	ClearOutlined,
-	LoadingOutlined,
-	SaveOutlined,
-	SendOutlined,
-	ThunderboltOutlined,
-} from "@ant-design/icons";
-import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
+import { SaveOutlined } from "@ant-design/icons";
 import { useParams } from "@tanstack/react-router";
 import {
 	App,
@@ -21,8 +13,9 @@ import {
 	Tag,
 	Typography,
 } from "antd";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import type { AgentConfig, UpdateAgentInput } from "../../engine/shared/types";
+import { ChatPanel } from "../components/chat/ChatPanel";
 import { useAgent, useUpdateAgent } from "../hooks/use-agents";
 import { useCollections } from "../hooks/use-collections";
 import { useModels } from "../hooks/use-models";
@@ -229,51 +222,6 @@ export function AgentDetailPage() {
 		}
 		setPendingToolAdds(new Set());
 		setPendingToolRemoves(new Set());
-	}
-
-	// ── Chat ────────────────────────────────────────────────
-	const connection = useMemo(
-		() => fetchServerSentEvents(`/api/agents/${id}/chat`),
-		[id],
-	);
-
-	const {
-		messages,
-		sendMessage,
-		isLoading: chatLoading,
-		clear,
-		error: chatError,
-	} = useChat({
-		id,
-		connection,
-	});
-
-	// Surface chat errors
-	useEffect(() => {
-		if (chatError) {
-			message.error(chatError.message);
-		}
-	}, [chatError]);
-
-	const [chatInput, setChatInput] = useState("");
-	const chatEndRef = useRef<HTMLDivElement>(null);
-
-	// biome-ignore lint/correctness/useExhaustiveDependencies: scroll on new messages
-	useEffect(() => {
-		chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
-	}, [messages.length, chatLoading]);
-
-	async function handleSend() {
-		if (!chatInput.trim() || chatLoading) return;
-		const msg = chatInput;
-		setChatInput("");
-		try {
-			await sendMessage(msg);
-		} catch (err) {
-			message.error(
-				err instanceof Error ? err.message : "Failed to send message",
-			);
-		}
 	}
 
 	if (loading || !agent) {
@@ -502,154 +450,7 @@ export function AgentDetailPage() {
 			</div>
 
 			{/* Column 3: Test Chat */}
-			<div style={{ display: "flex", flexDirection: "column", padding: 0 }}>
-				<div
-					style={{
-						padding: "8px 12px",
-						borderBottom: "1px solid #303030",
-						display: "flex",
-						justifyContent: "space-between",
-						alignItems: "center",
-					}}
-				>
-					<Title level={5} style={{ margin: 0 }}>
-						Test Chat
-					</Title>
-					<Button size="small" icon={<ClearOutlined />} onClick={() => clear()}>
-						Clear
-					</Button>
-				</div>
-				<div style={{ flex: 1, overflowY: "auto", padding: 12 }}>
-					{messages.map((msg) => (
-						<div
-							key={msg.id}
-							style={{
-								padding: "6px 10px",
-								marginBottom: 8,
-								borderRadius: 4,
-								background:
-									msg.role === "user" ? "rgba(24,144,255,0.1)" : "#1a1a1a",
-								border: "1px solid #303030",
-								fontSize: 13,
-							}}
-						>
-							<Text type="secondary" style={{ fontSize: 11 }}>
-								{msg.role === "user" ? "You" : "Agent"}
-							</Text>
-							<div style={{ marginTop: 2, whiteSpace: "pre-wrap" }}>
-								{msg.parts.map((part, i) => {
-									if (part.type === "thinking") {
-										return (
-											<div
-												key={i}
-												style={{
-													fontSize: 12,
-													color: "rgba(255,255,255,0.45)",
-													fontStyle: "italic",
-													marginBottom: 4,
-													borderLeft: "2px solid #303030",
-													paddingLeft: 8,
-												}}
-											>
-												💭 {(part as { content: string }).content}
-											</div>
-										);
-									}
-									if (part.type === "text")
-										return (
-											// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-											<span key={i}>
-												{(part as { type: "text"; content: string }).content}
-											</span>
-										);
-									if (part.type === "tool-call") {
-										const p = part as unknown as {
-											type: "tool-call";
-											toolName: string;
-											state?: string; // 'call' | 'result'
-										};
-										const isDone = p.state === "result";
-										return (
-											// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-											<div
-												key={i}
-												style={{
-													display: "inline-flex",
-													alignItems: "center",
-													gap: 8,
-													padding: "4px 10px",
-													background: isDone
-														? "rgba(82, 196, 26, 0.1)"
-														: "rgba(24, 144, 255, 0.1)",
-													border: `1px solid ${
-														isDone
-															? "rgba(82, 196, 26, 0.2)"
-															: "rgba(24, 144, 255, 0.2)"
-													}`,
-													borderRadius: 6,
-													margin: "4px 0",
-													fontSize: 12,
-												}}
-											>
-												{isDone ? (
-													<CheckCircleOutlined style={{ color: "#52c41a" }} />
-												) : (
-													<LoadingOutlined spin style={{ color: "#1890ff" }} />
-												)}
-												<span
-													style={{
-														fontFamily: '"JetBrains Mono", monospace',
-														fontWeight: 500,
-														color: isDone ? "#52c41a" : "#1890ff",
-													}}
-												>
-													{p.toolName}
-												</span>
-												{!isDone && (
-													<span
-														style={{
-															color: "rgba(255,255,255,0.45)",
-															fontSize: 11,
-														}}
-													>
-														running…
-													</span>
-												)}
-											</div>
-										);
-									}
-									return null;
-								})}
-							</div>
-						</div>
-					))}
-					<div ref={chatEndRef} />
-				</div>
-				<div
-					style={{
-						padding: "8px 12px",
-						borderTop: "1px solid #303030",
-						display: "flex",
-						gap: 8,
-					}}
-				>
-					<Input
-						value={chatInput}
-						onChange={(e) => setChatInput(e.target.value)}
-						onPressEnter={handleSend}
-						placeholder="Type a message…"
-						disabled={chatLoading}
-					/>
-					<Button
-						type="primary"
-						icon={<SendOutlined />}
-						onClick={handleSend}
-						loading={chatLoading}
-					>
-						Send
-					</Button>
-				</div>
-			</div>
+			<ChatPanel agentId={id} />
 		</div>
 	);
 }

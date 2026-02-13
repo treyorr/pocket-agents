@@ -81,7 +81,7 @@ body,
 	height: calc(100vh - 100px);
 }
 
-.detail-columns > div {
+.detail-columns>div {
 	overflow: auto;
 	border: 1px solid #303030;
 	border-radius: 4px;
@@ -96,7 +96,7 @@ body,
 	margin-bottom: 16px;
 }
 
-.stat-row > div {
+.stat-row>div {
 	flex: 1;
 	border: 1px solid #303030;
 	border-radius: 4px;
@@ -127,4 +127,369 @@ body,
 .ant-popover-arrow::after {
 	/* biome-ignore lint/complexity/noImportantStyles: override ant design */
 	background: #1f1f1f !important;
+}
+
+/* Markdown styling in chat */
+.markdown-content {
+	line-height: 1.5;
+}
+
+.markdown-content p {
+	margin-bottom: 8px;
+}
+
+.markdown-content p:last-child {
+	margin-bottom: 0;
+}
+
+.markdown-content ul,
+.markdown-content ol {
+	padding-left: 20px;
+	margin-bottom: 8px;
+}
+
+.markdown-content code {
+	background: rgba(255, 255, 255, 0.1);
+	padding: 2px 4px;
+	border-radius: 3px;
+	font-family: inherit;
+}
+
+.markdown-content pre {
+	background: #0d1117;
+	padding: 16px;
+	border-radius: 6px;
+	overflow-x: auto;
+	margin-bottom: 8px;
+	border: 1px solid #30363d;
+}
+
+/* Starry Night Syntax Highlighting (Dark) */
+.pl-c {
+	color: #8b949e;
+}
+
+/* comment */
+.pl-c1,
+.pl-s .pl-v {
+	color: #79c0ff;
+}
+
+/* constant */
+.pl-e,
+.pl-en {
+	color: #d2a8ff;
+}
+
+/* entity */
+.pl-s .pl-s1,
+.pl-smi {
+	color: #c9d1d9;
+}
+
+/* storage */
+.pl-ent {
+	color: #7ee787;
+}
+
+/* tag */
+.pl-k {
+	color: #ff7b72;
+}
+
+/* keyword */
+.pl-pds,
+.pl-s,
+.pl-s .pl-pse .pl-s1,
+.pl-sr,
+.pl-sr .pl-cce,
+.pl-sr .pl-sra,
+.pl-sr .pl-sre {
+	color: #a5d6ff;
+}
+
+/* string */
+.pl-v {
+	color: #ffa657;
+}
+
+/* variable */
+.pl-id {
+	color: #ffa657;
+}
+
+/* id */
+.pl-ii {
+	color: #f85149;
+	background-color: #8e1519;
+}
+
+/* unexpected */
+.pl-sr .pl-cce {
+	color: #7ee787;
+	font-weight: bold;
+}
+
+.pl-ml {
+	color: #ae81ff;
+}
+
+.pl-mh,
+.pl-mh .pl-en,
+.pl-ms {
+	color: #1f6feb;
+	font-weight: bold;
+}
+
+.pl-mi {
+	color: #c9d1d9;
+	font-style: italic;
+}
+
+.pl-mb {
+	color: #c9d1d9;
+	font-weight: bold;
+}
+
+.pl-md {
+	color: #ffdcd7;
+	background-color: #67060c;
+}
+
+.pl-mi1 {
+	color: #aff5b4;
+	background-color: #033a16;
+}
+
+.pl-mc {
+	color: #ffebda;
+	background-color: #4e2c06;
+}
+
+.pl-mi2 {
+	color: #c9d1d9;
+	background-color: #1158c7;
+}
+
+.pl-mdr {
+	color: #d2a8ff;
+	font-weight: bold;
+}
+
+.pl-mo {
+	color: #1f6feb;
+}
+
+.pl-ba {
+	color: #c9d1d9;
+}
+
+.pl-sg {
+	color: #8b949e;
+}
+
+.pl-corl {
+	color: #a5d6ff;
+	text-decoration: underline;
+}
+
+/* ─── Chat Panel ────────────────────────────────────── */
+.chat-panel {
+	display: flex;
+	flex-direction: column;
+	padding: 0 !important;
+}
+
+.chat-panel-header {
+	padding: 8px 12px;
+	border-bottom: 1px solid #303030;
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+}
+
+.chat-messages {
+	flex: 1;
+	overflow-y: auto;
+	padding: 12px;
+}
+
+.chat-input-bar {
+	padding: 8px 12px;
+	border-top: 1px solid #303030;
+	display: flex;
+	gap: 8px;
+}
+
+/* ─── Message Bubbles ───────────────────────────────── */
+.message-bubble {
+	padding: 6px 10px;
+	margin-bottom: 8px;
+	border-radius: 4px;
+	border: 1px solid #303030;
+	font-size: 13px;
+}
+
+.message-bubble--user {
+	background: rgba(24, 144, 255, 0.1);
+}
+
+.message-bubble--assistant {
+	background: #1a1a1a;
+}
+
+.message-label {
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.45);
+	margin-bottom: 2px;
+}
+
+.message-parts {
+	white-space: pre-wrap;
+}
+
+/* ─── Thinking Block ────────────────────────────────── */
+.thinking-block {
+	font-size: 12px;
+	color: rgba(255, 255, 255, 0.45);
+	font-style: italic;
+	margin-bottom: 4px;
+	border-left: 2px solid #303030;
+	padding-left: 8px;
+}
+
+/* ─── Tool Call Cards ───────────────────────────────── */
+.tool-card {
+	margin: 8px 0;
+	border-radius: 8px;
+	overflow: hidden;
+	transition: all 0.2s ease;
+}
+
+.tool-card--running {
+	background: rgba(24, 144, 255, 0.08);
+	border: 1px solid rgba(24, 144, 255, 0.2);
+}
+
+.tool-card--success {
+	background: rgba(82, 196, 26, 0.08);
+	border: 1px solid rgba(82, 196, 26, 0.2);
+}
+
+.tool-card--error {
+	background: rgba(255, 77, 79, 0.08);
+	border: 1px solid rgba(255, 77, 79, 0.2);
+}
+
+/* Header */
+.tool-card-header {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	padding: 8px 12px;
+	cursor: pointer;
+	user-select: none;
+}
+
+.tool-card-chevron {
+	display: flex;
+	align-items: center;
+	font-size: 14px;
+}
+
+.tool-card--running .tool-card-chevron,
+.tool-card--running .tool-card-icon,
+.tool-card--running .tool-card-name {
+	color: #1890ff;
+}
+
+.tool-card--success .tool-card-chevron,
+.tool-card--success .tool-card-icon,
+.tool-card--success .tool-card-name {
+	color: #52c41a;
+}
+
+.tool-card--error .tool-card-chevron,
+.tool-card--error .tool-card-icon,
+.tool-card--error .tool-card-name {
+	color: #ff4d4f;
+}
+
+.tool-card-icon {
+	display: flex;
+	align-items: center;
+}
+
+.tool-card-name {
+	font-family: "JetBrains Mono", monospace;
+	font-weight: 600;
+	font-size: 12px;
+	flex: 1;
+}
+
+.tool-card-badge {
+	font-size: 11px;
+	color: rgba(255, 255, 255, 0.35);
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+}
+
+.tool-card-badge--error {
+	color: #ff4d4f;
+	font-weight: 600;
+}
+
+/* Body */
+.tool-card-body {
+	padding: 0 12px 12px;
+	border-top: 1px solid rgba(255, 255, 255, 0.06);
+	background: rgba(0, 0, 0, 0.15);
+}
+
+.tool-card-section {
+	margin-top: 10px;
+}
+
+.tool-card-section-label {
+	font-size: 10px;
+	color: rgba(255, 255, 255, 0.45);
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	margin-bottom: 6px;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+
+.tool-card-section-label::before {
+	content: "";
+	display: inline-block;
+	width: 4px;
+	height: 4px;
+	border-radius: 50%;
+	background: currentColor;
+}
+
+.tool-card-section-label--error {
+	color: #ff4d4f;
+}
+
+.tool-card-pre {
+	margin: 0;
+	padding: 8px;
+	background: rgba(0, 0, 0, 0.2);
+	border-radius: 4px;
+	font-size: 11px;
+	font-family: "JetBrains Mono", monospace;
+	color: rgba(255, 255, 255, 0.85);
+	border: 1px solid rgba(255, 255, 255, 0.05);
+	overflow-x: auto;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.tool-card-pre--error {
+	background: rgba(255, 77, 79, 0.05);
+	color: #ff4d4f;
+	border-color: rgba(255, 77, 79, 0.1);
 }

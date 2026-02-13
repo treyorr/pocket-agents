@@ -43,13 +43,15 @@ export function validateToolArgs(
 		const actualType = Array.isArray(value) ? "array" : typeof value;
 
 		if (expectedType === "integer") {
-			if (typeof value !== "number" || !Number.isInteger(value)) {
+			const num = typeof value === "string" ? Number(value) : value;
+			if (typeof num !== "number" || !Number.isInteger(num) || Number.isNaN(num)) {
 				return `Field "${key}" expected type "integer", got "${actualType}"`;
 			}
 			continue;
 		}
 		if (expectedType === "number") {
-			if (typeof value !== "number") {
+			const num = typeof value === "string" ? Number(value) : value;
+			if (typeof num !== "number" || Number.isNaN(num)) {
 				return `Field "${key}" expected type "number", got "${actualType}"`;
 			}
 			continue;
