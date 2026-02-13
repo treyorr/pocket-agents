@@ -1,34 +1,34 @@
 # PocketAgents PRD
-## Single-Binary Infrastructure Runtime for TanStack AI
+## Single-Binary Infrastructure Runtime for Vercel AI SDK
 
 **Status**: Transformation complete — polishing & security phase
 **Date**: February 11, 2026
-**Identity**: "PocketBase for TanStack AI apps"
+**Identity**: "PocketBase for Vercel AI SDK apps"
 
 ***
 
 ## 1. PROJECT OVERVIEW
 
 ### 1.1 One Sentence
-A single-binary, libsql-backed infrastructure runtime that gives TanStack AI apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
+A single-binary, libsql-backed infrastructure runtime that gives Vercel AI SDK apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
 ### 1.2 Core Value Proposition
-TanStack AI provides `chat()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the provider key vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your TanStack AI app.
+Vercel AI SDK provides `streamText()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the provider key vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your Vercel AI SDK app.
 
 ### 1.3 What PocketAgents Is NOT
-PocketAgents is not an AI framework. It does not compete with TanStack AI. It does not reimplement:
-- The LLM ↔ tool calling loop (`chat()` with `agentLoopStrategy` handles this)
+PocketAgents is not an AI framework. It does not compete with Vercel AI SDK. It does not reimplement:
+- The LLM ↔ tool calling loop (`streamText()` handles this)
 - Message state management (`useChat()` handles this)
-- Streaming protocol formatting (`toServerSentEventsResponse()` handles this)
-- Tool approval flow (`addToolApprovalResponse()` handles this)
+- Streaming protocol formatting (`toDataStreamResponse()` handles this)
+- Tool approval flow (`ai/react` handles this)
 
 ### 1.4 Target User
-Backend/product engineers building AI features with TanStack AI who want to delete custom infrastructure and get:
+Backend/product engineers building AI features with Vercel AI SDK who want to delete custom infrastructure and get:
 - A managed backend their `useChat()` connects to
 - Durable agent config, model routing, and encrypted provider keys
 - Tool registry with HTTP proxy gateway and provider key injection
 - RAG knowledge bases (upload docs, get smarter agents)
-- Monitoring with full AG-UI event replay
+- Monitoring with full Data Stream event replay
 - Admin console to manage everything
 - Auth (admin/client API keys) for production
 
@@ -40,14 +40,12 @@ wget pocket-agents
 # Run anywhere
 ./pocket-agents serve --data-dir ./my-data
 
-# Connect from any TanStack AI app
-import { useChat } from "@tanstack/ai-react";
-import { fetchServerSentEvents } from "@tanstack/ai";
+# Connect from any Vercel AI SDK app
+import { useChat } from "ai/react";
 
-const { messages, sendMessage } = useChat({
-  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat", {
-    headers: { Authorization: "Bearer pk_client_xxx" }
-  }),
+const { messages, input, handleInputChange, handleSubmit } = useChat({
+  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
+  headers: { Authorization: "Bearer pk_client_xxx" }
 });
 ```
 
@@ -71,8 +69,8 @@ Packaging:      Bun's native compiler — all assets embed into single binary
 - Everything bundles into **one executable** (no external services)
 - **Bun.serve() is exclusive** — no Express, no Fastify
 - **@libsql/client** in local file mode — async API, no bun:sqlite
-- **TanStack AI** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
-- **AG-UI protocol** is the streaming contract — no custom SSE formats
+- **Vercel AI SDK** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
+- **AI SDK Data Stream protocol** is the streaming contract — no custom SSE formats
 
 ***
 
@@ -83,18 +81,18 @@ Packaging:      Bun's native compiler — all assets embed into single binary
 Every chat/run request follows three steps:
 
 ```
-1. resolveAgent(id)     → adapter, tools, systemPrompts, ragContext
-2. chat({...})          → AsyncIterable<AGUIEvent>
-3. toServerSentEventsResponse(stream) → Response
+1. resolveAgent(id)     → model, tools, systemPrompts, ragContext
+2. streamText({...})    → AI SDK Result
+3. result.toDataStreamResponse() → Response
 ```
 
-`resolveAgent()` is PocketAgents' core function. It reads the DB and assembles everything TanStack AI's `chat()` needs:
+`resolveAgent()` is PocketAgents' core function. It reads the DB and assembles everything `streamText()` needs:
 
 ```ts
 resolveAgent(agentId) → {
-  adapter,        // Provider adapter (OpenAI, Anthropic, Gemini, Ollama) + decrypted API key
+  model,          // Model provider (OpenAI, Anthropic, Gemini, Ollama) + decrypted API key
   systemPrompts,  // Agent's system prompt + passive RAG context
-  tools,          // ToolRow[] → toolDefinition().server() array (HTTP proxy + internal)
+  tools,          // ToolRow[] → AI SDK tool definitions
   agentConfig,    // temperature, max_tokens, max_iterations
 }
 ```
@@ -106,15 +104,15 @@ resolveAgent(agentId) → {
 │                    PocketAgents Binary                         │
 │                                                               │
 │  ┌─────────────────┐       ┌──────────────────────────────┐  │
-│  │ Admin Console    │       │ External TanStack AI Clients  │  │
-│  │ useChat()        │       │ useChat() + fetchSSE()        │  │
+│  │ Admin Console    │       │ External AI SDK Clients       │  │
+│  │ useChat()        │       │ useChat({ api: '/api/...' })  │  │
 │  │ TanStack Query   │       │ + Authorization header        │  │
 │  └────────┬─────────┘       └───────────────┬──────────────┘  │
 │           │                                  │                │
 │  ┌────────▼──────────────────────────────────▼──────────────┐ │
 │  │                 Bun.serve() HTTP Layer                     │ │
 │  │                                                           │ │
-│  │  AG-UI SSE:  POST /api/agents/:id/chat (ephemeral)        │ │
+│  │  Data Stream: POST /api/agents/:id/chat (ephemeral)       │ │
 │  │              POST /api/agents/:id/runs (durable + logged)  │ │
 │  │              GET  /api/runs/:id/replay (from DB)           │ │
 │  │                                                           │ │
@@ -123,12 +121,12 @@ resolveAgent(agentId) → {
 │  └────────┬──────────────────────────────────────────────────┘ │
 │           │                                                    │
 │  ┌────────▼──────────────────────────────────────────────────┐ │
-│  │          resolveAgent() + chat() Pipeline                  │ │
+│  │        resolveAgent() + streamText() Pipeline              │ │
 │  │                                                           │ │
-│  │  resolveAgent(id) → adapter + tools + RAG + config        │ │
-│  │  chat({ adapter, messages, tools, stream: true })         │ │
-│  │  → AsyncIterable<AGUIEvent>                               │ │
-│  │  → toServerSentEventsResponse(stream) | logAndForward()   │ │
+│  │  resolveAgent(id) → model + tools + RAG + config          │ │
+│  │  streamText({ model, messages, tools })                   │ │
+│  │  → AI SDK Result                                          │ │
+│  │  → result.toDataStreamResponse() | logAndForward()        │ │
 │  └────────┬──────────────────────────────────────────────────┘ │
 │           │                                                    │
 │  ┌────────▼──────────────────────────────────────────────────┐ │
@@ -253,13 +251,13 @@ runs (
   updated_at INTEGER NOT NULL
 );
 
--- Raw AG-UI event log (no translation layer)
+-- Raw Data Stream event log (no translation layer)
 events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,               -- AG-UI event types: RUN_STARTED, TEXT_MESSAGE_CONTENT, TOOL_CALL_START, etc.
-  payload_json TEXT NOT NULL,       -- Full serialized AGUIEvent
-  created_at INTEGER NOT NULL       -- event.timestamp from AG-UI
+  type TEXT NOT NULL,               -- Data Stream event types
+  payload_json TEXT NOT NULL,       -- Full serialized event
+  created_at INTEGER NOT NULL
 );
 
 run_callbacks (
@@ -307,34 +305,31 @@ api_keys (
 
 ## 5. API SPECIFICATION
 
-### 5.1 Streaming Endpoints (AG-UI SSE Protocol)
+### 5.1 Streaming Endpoints (AI SDK Data Stream Protocol)
 
-These endpoints return `Content-Type: text/event-stream` and are consumable by `useChat()` + `fetchServerSentEvents()`.
+These endpoints return a standardized data stream and are consumable by `useChat()`.
 
 ```
 POST /api/agents/:id/chat
-  Body: { messages: ModelMessage[] }
-  Response: AG-UI SSE stream (ephemeral, no DB logging)
+  Body: { messages: CoreMessage[] }
+  Response: AI SDK Data Stream (ephemeral, no DB logging)
   Auth: admin key OR client key scoped to agent
 
 POST /api/agents/:id/runs
   Body: { input: { message: string }, callback_url?: string, stream?: boolean }
-  Response: AG-UI SSE stream + events persisted to DB (durable)
+  Response: AI SDK Data Stream + events persisted to DB (durable)
   Auth: admin key OR client key scoped to agent
 
 GET /api/runs/:id/replay
-  Response: AG-UI SSE stream from stored events (replay)
+  Response: AI SDK Data Stream from stored events (replay)
   Auth: admin key OR client key scoped to agent
 ```
 
-**SSE Wire Format** (produced by `toServerSentEventsResponse()`):
+**Data Stream Wire Format** (produced by `toDataStreamResponse()`):
 ```
-data: {"type":"RUN_STARTED","runId":"run_abc","timestamp":1701234567890}\n\n
-data: {"type":"TEXT_MESSAGE_START","messageId":"msg_1","role":"assistant"}\n\n
-data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg_1","delta":"Hello","content":"Hello"}\n\n
-data: {"type":"TEXT_MESSAGE_END","messageId":"msg_1"}\n\n
-data: {"type":"RUN_FINISHED","finishReason":"stop","usage":{...}}\n\n
-data: [DONE]\n\n
+0: "Hello"\n
+1: " world"\n
+d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
 ```
 
 ### 5.2 CRUD Endpoints (JSON REST)
@@ -407,10 +402,10 @@ PocketAgents acts as a **secure API gateway** for tool calls:
 
 ### 5.4 Tool Approval (HITL)
 
-**Streaming chat** (client connected): TanStack AI native flow.
-- `needsApproval: true` → AG-UI stream emits `approval-requested` state
-- Client calls `addToolApprovalResponse({ id, approved })` via `useChat()`
-- No PocketAgents-specific endpoints needed
+**Streaming chat** (client connected): AI SDK native flow.
+- `needsApproval: true` -> `useChat` surfaces the tool call for user approval.
+- Client calls `addToolResult({ toolCallId, result: ... })` after user action.
+- No PocketAgents-specific endpoints needed.
 
 **Async runs** (no client): Server-side approval.
 - `POST /api/runs/:id/approve` with optional `payload_json` override
@@ -421,22 +416,9 @@ PocketAgents acts as a **secure API gateway** for tool calls:
 
 ## 6. MONITORING & OBSERVABILITY
 
-### 6.1 Events = Raw AG-UI
+### 6.1 Events = Raw Data Stream
 
-The `events` table stores serialized AG-UI events from durable runs. No translation layer, no custom event types.
-
-```
-AG-UI Event Type     → Monitoring UI Rendering
-─────────────────────────────────────────────
-RUN_STARTED          → Header with run ID + timestamp
-TEXT_MESSAGE_*       → Accumulated text display
-TOOL_CALL_START      → Tool name + "executing..." badge
-TOOL_CALL_ARGS       → Arguments preview (streaming JSON)
-TOOL_CALL_END        → Result card (success/error + duration)
-STEP_START/FINISHED  → Thinking/reasoning collapsible
-RUN_FINISHED         → Completion badge + token usage stats
-RUN_ERROR            → Error details card
-```
+The `events` table stores serialized Data Stream events from durable runs. No translation layer, no custom event types. Metrics are derived from these events.
 
 ### 6.2 Metrics from Events
 
@@ -532,7 +514,7 @@ Uses `@tanstack/ai-react` `useChat()` with `fetchServerSentEvents()` against own
 - External database integrations
 - Complex RBAC (admin/client split is sufficient)
 - Local script execution (HTTP tools only)
-- Reimplementing anything TanStack AI already provides
+- Reimplementing anything Vercel AI SDK already provides
 
 ***
 

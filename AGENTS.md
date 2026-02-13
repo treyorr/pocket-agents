@@ -14,16 +14,16 @@ DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing co
 
 **Before writing, modifying, or suggesting ANY code:**
 
-1. **Read `DESIGN_GUIDELINES.md`** — Architecture rules + TanStack AI contract
+1. **Read `DESIGN_GUIDELINES.md`** — Architecture rules + Vercel AI SDK contract
 2. **Read `PRD.md`** — Product specification
 3. **Read `IMPLEMENTATION_PLAN.md`** — Technical roadmap + current status
-4. **Cross-reference the TanStack AI docs in `ai-docs/`** — Authoritative API reference
+4. **Cross-reference the Vercel AI SDK docs** — Authoritative API reference
 
 **Rules:**
-- Do **NOT** reimplement functionality that TanStack AI provides (see Section 2)
-- Do **NOT** invent custom streaming protocols (use AG-UI via `toServerSentEventsResponse()`)
-- Do **NOT** create custom message types (use TanStack AI `ModelMessage` and `UIMessage`)
-- Do **NOT** build custom LLM↔tool loops (use `chat()` with `agentLoopStrategy`)
+- Do **NOT** reimplement functionality that Vercel AI SDK provides (see Section 2)
+- Do **NOT** invent custom streaming protocols (use AI SDK Data Stream via `toDataStreamResponse()`)
+- Do **NOT** create custom message types (use `CoreMessage` and `Message`)
+- Do **NOT** build custom LLM↔tool loops (use `streamText()`)
 - Cite specific doc sections when referencing requirements
 
 **If conflict exists:** Quote the exact text and stop.
@@ -65,7 +65,7 @@ resolveAgent()                  — DB lookup: agent → model → provider key 
 Tool HTTP proxy                 — executeHttpTool() with provider keys injection
 Tool internal handlers          — search_memory, list_tools, list_collections
 RAG pipeline                    — chunk → embed → store → search → inject
-Event logging                   — Store raw AG-UI events to events table
+Event logging                   — Store raw Data Stream events to events table
 Auth middleware                 — Admin/client key validation
 CRUD API routes                 — agents, models, provider keys, tools, collections
 Admin console                   — React SPA using useChat() + TanStack Query
@@ -75,11 +75,11 @@ Single binary                   — bun build --compile
 ### The Chat Pipeline (Entire Server-Side Streaming)
 ```ts
 const resolved = await resolveAgent(agentId);     // 1. Resolve from DB (agent, model, provider key, tools)
-const stream = chat({ adapter, messages, tools }); // 2. TanStack AI does everything
-return toServerSentEventsResponse(stream);          // 3. Return SSE
+const result = streamText({ ...resolved });        // 2. Vercel AI SDK does everything
+return result.toDataStreamResponse();              // 3. Return Response
 ```
 
-Any code that reimplements what `chat()` already does is **wrong**.
+Any code that reimplements what `streamText()` already does is **wrong**.
 
 ***
 
@@ -90,10 +90,10 @@ Any code that reimplements what `chat()` already does is **wrong**.
 ### Type Requirements
 ```
 ✅ Explicit types for public APIs
-✅ Use TanStack AI types: ModelMessage, UIMessage, AGUIEvent, ToolCallPart
+✅ Use AI SDK types: CoreMessage, Message, ToolInvocation
 ✅ Interfaces for module boundaries
-✅ No `any` unless documented exception (TanStack AI adapter casts)
-❌ Custom ChatMessage / ChatResponse types (use TanStack AI's)
+✅ No `any` unless documented exception
+❌ Custom ChatMessage / ChatResponse types (use AI SDK's)
 ❌ Implicit `any` → wrong
 ```
 
@@ -105,7 +105,7 @@ engine/
 ├── config.ts             # CLI flags → runtime config
 ├── api/                  # Service modules (CRUD + business logic)
 │   ├── agents.ts
-│   ├── chat.ts           # handleChat() — resolveAgent + chat() + toSSE
+│   ├── chat.ts           # handleChat() — resolveAgent + streamText() + toDSR
 │   ├── collections.ts
 │   ├── keys.ts
 │   ├── models.ts
@@ -118,7 +118,7 @@ engine/
 │   └── helpers.ts        # Response helpers
 ├── runtime/
 │   ├── resolve.ts        # resolveAgent() — shared resolution pipeline
-│   ├── tools.ts          # rowToServerTool() — DB → toolDefinition().server()
+│   ├── tools.ts          # rowToServerTool() — DB → AI SDK tool definition
 │   ├── rag.ts            # buildRagContext() — passive RAG injection
 │   ├── embeddings.ts     # Embedding client
 │   └── ingestion.ts      # Document chunking pipeline
@@ -154,52 +154,40 @@ state managers (Zustand, Jotai), HTTP clients (axios), bun:sqlite
 
 ***
 
-## 5. AG-UI PROTOCOL (Streaming Contract)
+## 5. AI SDK DATA STREAM PROTOCOL (Streaming Contract)
 
-All chat/run endpoints MUST return AG-UI SSE via `toServerSentEventsResponse()`.
+All chat/run endpoints MUST return Data Stream via `toDataStreamResponse()`.
 
-### Event Types (from TanStack AI docs)
+### Wire Format
 ```
-RUN_STARTED             — Run begins (runId, timestamp)
-TEXT_MESSAGE_START       — Assistant message begins (messageId, role)
-TEXT_MESSAGE_CONTENT     — Token chunk (messageId, delta, content)
-TEXT_MESSAGE_END         — Message complete (messageId)
-TOOL_CALL_START          — Tool invocation begins (toolCallId, toolName)
-TOOL_CALL_ARGS           — Arguments streaming (toolCallId, delta, args)
-TOOL_CALL_END            — Tool result (toolCallId, result)
-STEP_STARTED             — Thinking begins (stepId)
-STEP_FINISHED            — Thinking content (stepId, content)
-RUN_FINISHED             — Complete (finishReason, usage)
-RUN_ERROR                — Failed (error)
+0: "Hello"\n
+1: " world"\n
+d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
 ```
 
 ### SSE Wire Format
-```
-data: {JSON_ENCODED_AGUI_EVENT}\n\n
-...
-data: [DONE]\n\n
-```
+(Standard AI SDK Data Stream)
 
 ### Endpoint Contract
 ```
-POST /api/agents/:id/chat  → Content-Type: text/event-stream (ephemeral)
-POST /api/agents/:id/runs  → Content-Type: text/event-stream (durable + logged)
-GET  /api/runs/:id/replay  → Content-Type: text/event-stream (replay from DB)
+POST /api/agents/:id/chat  → Content-Type: text/plain; charset=utf-8 (ephemeral)
+POST /api/agents/:id/runs  → Content-Type: text/plain; charset=utf-8 (durable + logged)
+GET  /api/runs/:id/replay  → Content-Type: text/plain; charset=utf-8 (replay from DB)
 ```
 
 ***
 
-## 6. MONITORING: Events = Raw AG-UI
+## 6. MONITORING: Events = Raw Data Stream
 
-The `events` table stores serialized AG-UI events. No translation layer.
+The `events` table stores serialized Data Stream events. No translation layer.
 
 ```sql
 events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,           -- AG-UI event type string
-  payload_json TEXT NOT NULL,   -- Full AGUIEvent JSON
-  created_at INTEGER NOT NULL   -- event.timestamp
+  type TEXT NOT NULL,           -- Data Stream event type (0, 1, d, etc.)
+  payload_json TEXT NOT NULL,   -- Full event payload
+  created_at INTEGER NOT NULL
 );
 ```
 
@@ -214,20 +202,18 @@ Agent success rate   → COUNT RUN_FINISHED / (COUNT RUN_FINISHED + COUNT RUN_ER
 
 ## 7. UI CONTRACT
 
-### Chat = useChat() from @tanstack/ai-react
+### Chat = useChat() from ai/react
 ```tsx
-const { messages, sendMessage, addToolApprovalResponse, isLoading } = useChat({
-  connection: fetchServerSentEvents(`/api/agents/${agentId}/chat`),
+const { messages, input, handleSubmit, handleInputChange } = useChat({
+  api: `/api/agents/${agentId}/chat`,
 });
 ```
 
-### Messages = UIMessage.parts
+### Messages = Message components
 ```tsx
-message.parts.map(part => {
-  if (part.type === "text") → <Markdown>{part.content}</Markdown>
-  if (part.type === "thinking") → <ThinkingBlock>{part.content}</ThinkingBlock>
-  if (part.type === "tool-call") → <ToolCallCard part={part} />
-})
+messages.map(message => (
+  <MessageBubble key={message.id} message={message} />
+))
 ```
 
 ### CRUD = TanStack Query hooks (unchanged)
@@ -238,23 +224,22 @@ useQuery({ queryKey: ["agents"], queryFn: fetchAgents })
 ### NEVER do:
 ```
 ❌ useState for chat messages (useChat manages state)
-❌ Manual fetch to chat endpoints (fetchServerSentEvents handles SSE)
-❌ Custom streaming parsers (useChat parses AG-UI events)
-❌ Custom tool call state tracking (ToolCallPart.state is authoritative)
+❌ Manual fetch to chat endpoints
+❌ Custom streaming parsers (useChat handles Data Stream)
+❌ Custom tool call state tracking (ToolInvocation is authoritative)
 ```
 
 ***
 
 ## 8. TOOL EXECUTION CONTRACT
 
-### Bridge: DB → TanStack AI Server Tool
+### Bridge: DB → AI SDK Tool
 ```ts
-toolDefinition({
-  name: row.name,
+const tool = {
   description: row.description,
-  inputSchema: JSON.parse(row.parameters_json),
-  needsApproval: row.requires_approval === 1,
-}).server(async (args) => executeHttpTool(row, args))
+  parameters: JSON.parse(row.parameters_json),
+  execute: async (args) => executeHttpTool(row, args)
+};
 ```
 
 ### Schema Validation Before HTTP Execution
@@ -265,7 +250,7 @@ if (error) return { error: `Schema validation failed: ${error}` };
 ```
 
 ### HITL Approval
-- **Streaming**: TanStack AI native (`addToolApprovalResponse()`)
+- **Streaming**: AI SDK native (`addToolResult()`)
 - **Async runs**: Server-side (`POST /api/runs/:id/approve`)
 
 ***
@@ -314,12 +299,12 @@ Start:  bun run start        # production mode
 
 ```
 1. DESIGN_GUIDELINES.md = architecture authority
- 2. Vercel AI SDK streamText() + toDataStreamResponse() = streaming contract
- 3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
- 4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
- 5. Events table = raw AG-UI events (no translation)
- 6. UI chat = useChat() from ai/react
- 7. Single binary, Bun-only, TypeScript strict
-```
+2. Vercel AI SDK streamText() + toDataStreamResponse() = streaming contract
+3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
+4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
+5. Events table = raw Data Stream events (no translation)
+6. UI chat = useChat() from ai/react
+7. Single binary, Bun-only, TypeScript strict
 
-**Wrong output reimplements what TanStack AI already provides.**
+**Wrong output reimplements what AI SDK already provides.**
+```

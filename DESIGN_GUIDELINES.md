@@ -1,33 +1,31 @@
 # PocketAgents Design Guidelines
 
-**Identity**: PocketAgents is a single-binary infrastructure runtime for TanStack AI.
-**Rule**: If TanStack AI already does it, don't reimplement it.
+**Identity**: PocketAgents is a single-binary infrastructure runtime for Vercel AI SDK.
+**Rule**: If Vercel AI SDK already does it, don't reimplement it.
 
 ---
 
 ## 1. What PocketAgents Owns vs What TanStack AI Owns
 
 ```
-PocketAgents owns:                    TanStack AI owns:
+PocketAgents owns:                    Vercel AI SDK owns:
 ─────────────────                     ──────────────────
-Database (libsql)                     chat() — agentic loop + streaming
-Agent/model/provider key/tool CRUD      toolDefinition() — schema + execution
-RAG pipeline (chunk, embed, search)   toServerSentEventsResponse() — SSE
+Database (libsql)                     streamText() — agentic loop + streaming
+Agent/model/provider key/tool CRUD      tool definitions — schema + execution
+RAG pipeline (chunk, embed, search)   toDataStreamResponse() — Data Stream
 Auth (admin/client API keys)          useChat() — React message state
-Tool HTTP proxy (provider keys injection) fetchServerSentEvents() — SSE client
-Event logging + monitoring            UIMessage with typed parts
-Single binary distribution            AG-UI protocol (event types)
-Admin console (SPA)                   Provider adapters (OpenAI, Anthropic...)
-                                      addToolApprovalResponse() — HITL
-                                      agentLoopStrategy — iteration control
+Tool HTTP proxy (provider keys injection) AI SDK Data Stream protocol (wire format)
+Event logging + monitoring            CoreMessage/Message with typed parts
+Single binary distribution            Provider adapters (OpenAI, Anthropic...)
+Admin console (SPA)                   addToolResult() — HITL
 ```
 
 PocketAgents NEVER reimplements:
-- The LLM ↔ tool calling loop (use `chat()` with `agentLoopStrategy`)
+- The LLM ↔ tool calling loop (use `streamText()`)
 - Message state management (use `useChat()`)
-- Streaming protocol formatting (use `toServerSentEventsResponse()`)
-- Tool call tracking (AG-UI events carry this data)
-- Tool approval flow (use `needsApproval` + `addToolApprovalResponse()`)
+- Streaming protocol formatting (use `toDataStreamResponse()`)
+- Tool call tracking (Data Stream events carry this data)
+- Tool approval flow (use `ai/react` hooks)
 
 ---
 
@@ -38,20 +36,20 @@ PocketAgents NEVER reimplements:
 Every chat/run request follows the same three steps:
 
 ```
-1. resolveAgent(id)     → adapter, tools, systemPrompts, ragContext
-2. chat({...})          → AsyncIterable<AGUIEvent>
-3. toServerSentEventsResponse(stream) → Response
+1. resolveAgent(id)     → model, tools, systemPrompts, ragContext
+2. streamText({...})    → AI SDK Result
+3. result.toDataStreamResponse() → Response
 ```
 
-That's the entire server-side streaming implementation. `chat()` handles the agentic loop, tool execution, approval pauses, and AG-UI event emission internally.
+That's the entire server-side streaming implementation. `streamText()` handles the agentic loop, tool execution, and Data Stream formatting internally.
 
 ### 2.2 Agent Resolution
 
 ```ts
 resolveAgent(agentId) → {
-  adapter,        // Provider adapter from model config + decrypted provider key
+  model,          // Model provider from model config + decrypted provider key
   systemPrompts,  // Agent's system prompt + passive RAG context
-  tools,          // ToolRow[] → toolDefinition().server() array
+  tools,          // ToolRow[] → AI SDK tool definition array
   agentConfig,    // temperature, max_tokens, max_iterations, etc.
 }
 ```
@@ -82,76 +80,48 @@ Only chat/run endpoints stream. Everything else is simple JSON REST.
 
 ### 2.5 Durable Runs: Stream + Persist
 
-For runs that need logging, intercept the AG-UI stream with an async generator:
+For runs that need logging, intercept the Data Stream with an async generator:
 
 ```ts
 async function* logAndForward(stream, runId) {
   for await (const event of stream) {
     await logEvent(runId, event);  // Write to events table
-    yield event;                   // Forward to SSE client
+    yield event;                   // Forward to client
   }
 }
 ```
 
-The `events` table stores **raw AG-UI events**. No translation, no custom event types. The monitoring page renders AG-UI events directly.
+The `events` table stores **raw Data Stream events**. No translation, no custom event types.
 
 ---
 
-## 3. AG-UI Protocol
+## 3. AI SDK Data Stream Protocol
 
-### 3.1 Event Types
-
-These are the AG-UI events that `chat()` emits. PocketAgents stores and renders them as-is:
+### 3.1 Wire Format
 
 ```
-RUN_STARTED             runId, timestamp
-TEXT_MESSAGE_START       messageId, role
-TEXT_MESSAGE_CONTENT     messageId, delta, content (accumulated)
-TEXT_MESSAGE_END         messageId
-TOOL_CALL_START          toolCallId, toolName
-TOOL_CALL_ARGS           toolCallId, delta, args (accumulated JSON)
-TOOL_CALL_END            toolCallId, toolName, result
-STEP_STARTED             stepId (thinking/reasoning begins)
-STEP_FINISHED            stepId, content (thinking content)
-RUN_FINISHED             finishReason, usage { promptTokens, completionTokens }
-RUN_ERROR                error details
-STATE_SNAPSHOT           full state sync
-STATE_DELTA              incremental state update
-CUSTOM                   extensibility
+0: "Hello"\n
+1: " world"\n
+d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
 ```
 
-### 3.2 SSE Wire Format
+### 3.2 Message Types
 
-```
-data: {"type":"RUN_STARTED","runId":"run_abc","timestamp":1701234567890}\n\n
-data: {"type":"TEXT_MESSAGE_START","messageId":"msg_1","role":"assistant"}\n\n
-data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg_1","delta":"Hello","content":"Hello"}\n\n
-data: {"type":"TEXT_MESSAGE_CONTENT","messageId":"msg_1","delta":" world","content":"Hello world"}\n\n
-data: {"type":"TEXT_MESSAGE_END","messageId":"msg_1"}\n\n
-data: {"type":"RUN_FINISHED","finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n\n
-data: [DONE]\n\n
-```
-
-`toServerSentEventsResponse()` produces this format automatically.
-
-### 3.3 Message Types
-
-**Server-side** (what we send to `chat()`):
+**Server-side** (what we send to `streamText()`):
 ```ts
-interface ModelMessage {
+interface CoreMessage {
   role: "user" | "assistant" | "system" | "tool";
-  content: string | null | ContentPart[];
-  toolCallId?: string;     // For tool result messages
-  toolCalls?: ToolCall[];  // For assistant messages with tool calls
+  content: string | ContentPart[];
 }
 ```
 
-**Client-side** (what `useChat()` returns):
+**Client-side** (what `useChat()` manages):
 ```ts
-interface UIMessage {
+interface Message {
   id: string;
-  role: "user" | "assistant" | "system";
-  parts: (TextPart | ThinkingPart | ToolCallPart | ToolResultPart)[];
+  role: "user" | "assistant" | "system" | "data";
+  content: string;
+  toolInvocations?: ToolInvocation[];
   createdAt?: Date;
 }
 ```
@@ -168,17 +138,14 @@ PocketAgents does NOT define its own message types. Use these directly.
 tools table → ToolRow → toolDefinition({ inputSchema, needsApproval }).server(executeFn)
 ```
 
-Tools are DB records. The bridge converts them to TanStack AI server tools at request time:
+Tools are DB records. The bridge converts them to AI SDK tool definitions at request time:
 
 ```ts
-const def = toolDefinition({
-  name: row.name,
+const tool = {
   description: row.description,
-  inputSchema: JSON.parse(row.parameters_json),  // JSON Schema
-  needsApproval: row.requires_approval === 1,
-});
-
-return def.server(async (args) => executeHttpTool(row, args));
+  parameters: JSON.parse(row.parameters_json),  // JSON Schema
+  execute: async (args) => executeHttpTool(row, args),
+};
 ```
 
 ### 4.2 Two Tool Types
@@ -188,33 +155,26 @@ return def.server(async (args) => executeHttpTool(row, args));
 
 ### 4.3 Tool Approval (HITL)
 
-**Streaming chat** (client present): TanStack AI handles it natively.
-1. `chat()` encounters a tool with `needsApproval: true`
-2. AG-UI stream emits tool call with `state: "approval-requested"`
-3. `useChat()` surfaces it in `UIMessage.parts` as a `ToolCallPart`
-4. Client calls `addToolApprovalResponse({ id, approved })`
-5. `chat()` continues or cancels
+**Streaming chat** (client present): AI SDK handles it natively.
+1. `streamText()` encounters a tool without `execute` (or with interactive flag)
+2. Data Stream emits tool call
+3. `useChat()` surfaces it in `toolInvocations`
+4. Client calls `addToolResult({ toolCallId, result })` after user action
+5. AI SDK continues or cancels
 
 **Async runs** (no client): PocketAgents handles it server-side.
-1. Stream interceptor detects approval-requested event
+1. Tool execution pause detected
 2. Run status → `awaiting_approval`
 3. Admin reviews in monitoring page
 4. `POST /api/runs/:id/approve` resumes execution
 
 ### 4.4 Tool Call States
 
-TanStack AI tracks these states automatically via `ToolCallPart.state`:
+AI SDK tracks tool states automatically via `ToolInvocation`:
 
 ```
-awaiting-input      → LLM deciding
-input-streaming     → Arguments streaming in
-input-complete      → Arguments ready
-approval-requested  → Waiting for human (needsApproval: true)
-approval-responded  → Human approved/denied
-executing           → Tool function running
-output-available    → Result returned
-output-error        → Tool failed
-cancelled           → Human denied
+call                → Tool invoked, waiting for execution/result
+result              → Tool has returned a value
 ```
 
 The console renders appropriate UI for each state. No custom state management.
@@ -223,39 +183,20 @@ The console renders appropriate UI for each state. No custom state management.
 
 ## 5. Monitoring + Events
 
-### 5.1 Events are Raw AG-UI
+### 5.1 Events are Raw Data Stream
 
-The `events` table stores the exact AG-UI events from the stream. No translation layer.
+The `events` table stores the exact Data Stream events. No translation layer. Metrics are derived from these events.
 
-```sql
-events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,          -- AG-UI event type string
-  payload_json TEXT NOT NULL,  -- Full serialized AGUIEvent
-  created_at INTEGER NOT NULL  -- event.timestamp
-);
-```
+### 5.2 Monitoring Page Renders Data Stream
 
-### 5.2 Monitoring Page Renders AG-UI Events
-
-```
-RUN_STARTED        → Header with run ID + timestamp
-TEXT_MESSAGE_*     → Accumulated text display
-TOOL_CALL_START    → Tool name badge + "executing..."
-TOOL_CALL_ARGS     → Arguments preview
-TOOL_CALL_END      → Result card (success/error + duration)
-STEP_*             → Thinking/reasoning collapsible
-RUN_FINISHED       → Completion badge + token usage
-RUN_ERROR          → Error details card
-```
+The monitoring page renders the conversation and tool calls directly from the stored Data Stream events.
 
 ### 5.3 Stream Replay
 
-Any run can be replayed by reading events from DB and streaming them as SSE:
+Any run can be replayed by reading events from DB and streaming them as a data stream.
 
 ```
-GET /api/runs/:id/replay → SSE of stored AG-UI events
+GET /api/runs/:id/replay → Data Stream of stored events
 ```
 
 The monitoring page can use `useChat()` with a custom `stream()` adapter to replay runs with the same UI as live sessions.
@@ -289,46 +230,44 @@ No separate metrics tables needed. The events table IS the metrics source.
 ### 6.1 Chat = useChat()
 
 ```tsx
-import { useChat } from "@tanstack/ai-react";
-import { fetchServerSentEvents } from "@tanstack/ai";
+import { useChat } from "ai/react";
 
 function ChatPanel({ agentId }) {
   const {
-    messages,                  // UIMessage[]
-    sendMessage,               // (content: string) => Promise<void>
-    addToolApprovalResponse,   // ({ id, approved }) => Promise<void>
+    messages,                  // Message[]
+    input,                     // string
+    handleInputChange,         // (e: ChangeEvent) => void
+    handleSubmit,              // (e: FormEvent) => void
     isLoading,                 // boolean
     stop,                      // () => void
-    clear,                     // () => void
+    setMessages,               // (messages: Message[]) => void
   } = useChat({
-    connection: fetchServerSentEvents(`/api/agents/${agentId}/chat`),
+    api: `/api/agents/${agentId}/chat`,
   });
 
   return (
     <div>
-      <MessageList messages={messages} onApprove={addToolApprovalResponse} />
-      <ChatInput onSend={sendMessage} disabled={isLoading} />
+      <MessageList messages={messages} />
+      <ChatInput input={input} onChange={handleInputChange} onSubmit={handleSubmit} disabled={isLoading} />
     </div>
   );
 }
 ```
 
-### 6.2 Messages = UIMessage.parts
+### 6.2 Message Components
 
-Each message has typed parts. Render based on type:
+Each message contains content and optional tool invocations (if role is assistant).
 
 ```tsx
-function MessageParts({ message, onApprove }) {
-  return message.parts.map((part, i) => {
-    switch (part.type) {
-      case "text":
-        return <Markdown key={i}>{part.content}</Markdown>;
-      case "thinking":
-        return <ThinkingBlock key={i}>{part.content}</ThinkingBlock>;
-      case "tool-call":
-        return <ToolCallCard key={i} part={part} onApprove={onApprove} />;
-    }
-  });
+function MessageBubble({ message }) {
+  return (
+    <div>
+      <Markdown>{message.content}</Markdown>
+      {message.toolInvocations?.map(toolInv => (
+        <ToolCallCard key={toolInv.toolCallId} toolInvocation={toolInv} />
+      ))}
+    </div>
+  );
 }
 ```
 
@@ -345,21 +284,13 @@ const { mutate: createAgent } = useMutation({ mutationFn: postAgent });
 
 ### 6.4 Auth in Connections
 
-External clients pass API keys via `fetchServerSentEvents` headers:
+Clients pass API keys via headers:
 
 ```tsx
-fetchServerSentEvents(url, {
+const { messages } = useChat({
+  api: url,
   headers: { Authorization: `Bearer ${apiKey}` }
-})
-```
-
-The connection adapter also supports dynamic values (functions):
-
-```tsx
-fetchServerSentEvents(
-  () => `/api/agents/${agentId}/chat`,
-  () => ({ headers: { Authorization: `Bearer ${getToken()}` } })
-)
+});
 ```
 
 ---
@@ -368,7 +299,7 @@ fetchServerSentEvents(
 
 ### 7.1 Passive RAG (Default)
 
-When an agent has `knowledge_collection_id`, PocketAgents injects relevant context before calling `chat()`:
+When an agent has `knowledge_collection_id`, PocketAgents injects relevant context before calling `streamText()`:
 
 ```
 User message → embed query → search collection → top-k chunks → system prompt prefix
@@ -394,7 +325,7 @@ The `search_memory` tool is auto-attached when a collection is linked. The LLM c
 
 - **Async API only**: `db.execute()`, `db.batch()`, never synchronous calls
 - **WAL mode**: enabled on startup, checkpointed on shutdown
-- **Batch writes for streaming**: collect AG-UI events, flush via `db.batch()`
+- **Batch writes for streaming**: collect events, flush via `db.batch()`
 - **Migrations**: sequential on startup, never drop columns
 
 ### 8.2 Schema Conventions
@@ -447,19 +378,10 @@ logs/               — JSONL application logs
 
 ## 11. Code Quality
 
-- **TypeScript strict**: no `any` except documented TanStack AI adapter casts
-- **Max 400 LOC per file**, single responsibility
-- **No catch-all utils files** — use specific names (`validation.ts`, `provider-keys.ts`)
-- **Bun-native APIs first**, web standards second, approved deps third
-- **2-space indent, semicolons, explicit returns, named functions**
-- **Comments explain WHY**, JSDoc for public module exports
-
 ### Approved Dependencies
 
 ```
-@tanstack/ai, @tanstack/ai-react, @tanstack/ai-*    AI runtime + UI
-@tanstack/react-query, @tanstack/react-router         UI data + routing
-@libsql/client                                         Database
+ai, ai/react                                         AI SDK Core + React
 @tanstack/react-query, @tanstack/react-router         UI data + routing
 @libsql/client                                         Database
 antd, @ant-design/icons                                UI components
@@ -470,10 +392,10 @@ antd, @ant-design/icons                                UI components
 ## Summary
 
 ```
-PocketAgents = resolveAgent() + chat() + toServerSentEventsResponse()
+PocketAgents = resolveAgent() + streamText() + toDataStreamResponse()
              + libsql infrastructure
              + admin console (useChat)
-             + event logging (raw AG-UI → events table)
+             + event logging (raw Data Stream → events table)
 ```
 
 Three functions for the streaming pipeline.

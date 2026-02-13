@@ -1,8 +1,8 @@
 # PocketAgents
 
-Single-binary infrastructure runtime for TanStack AI.
+Single-binary infrastructure runtime for Vercel AI SDK.
 
-PocketAgents gives your `useChat()` app production-ready agents, tools, RAG, monitoring, and auth — no external services required. Download one binary, run it, connect your TanStack AI client.
+PocketAgents gives your `useChat()` app production-ready agents, tools, RAG, monitoring, and auth — no external services required. Download one binary, run it, connect your Vercel AI SDK client.
 
 ## Quick Start
 
@@ -18,21 +18,19 @@ bun run dev
 ## Connect with `useChat()`
 
 ```tsx
-import { useChat } from "@tanstack/ai-react";
-import { fetchServerSentEvents } from "@tanstack/ai";
+import { useChat } from "ai/react";
 
-const { messages, sendMessage } = useChat({
-  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat"),
+const { messages, input, handleInputChange, handleSubmit } = useChat({
+  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
 });
 ```
 
 With auth:
 
 ```tsx
-const { messages, sendMessage } = useChat({
-  connection: fetchServerSentEvents("http://localhost:4631/api/agents/MY_AGENT/chat", {
-    headers: { Authorization: "Bearer pk_client_xxx" },
-  }),
+const { messages, input, handleInputChange, handleSubmit } = useChat({
+  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
+  headers: { Authorization: "Bearer pk_client_xxx" },
 });
 ```
 
@@ -40,18 +38,18 @@ const { messages, sendMessage } = useChat({
 
 - **Agents** — configure LLM model, system prompt, temperature, tool attachments, RAG knowledge
 - **Tools** — HTTP proxy gateway with JSON Editor, provider keys injection, URL interpolation
-- **RAG** — upload documents, chunk/embed/search, passive context injection before `chat()`
-- **Monitoring** — AG-UI event timeline, run replay, token usage, tool health metrics
+- **RAG** — upload documents, chunk/embed/search, passive context injection before `streamText()`
+- **Monitoring** — AI SDK Data Stream timeline, run replay, token usage, tool health metrics
 - **Auth** — admin/client API keys with agent-scoped access control
 - **Admin Console** — built-in React SPA for managing everything
 
 ## Architecture
 
 ```
-PocketAgents = resolveAgent() + chat() + toServerSentEventsResponse()
+PocketAgents = resolveAgent() + streamText() + toDataStreamResponse()
              + libsql infrastructure
              + admin console (useChat)
-             + event logging (raw AG-UI → events table)
+             + event logging (raw Data Stream → events table)
 ```
 
 Three functions for the streaming pipeline. One database for everything else. One binary to ship it.
@@ -61,7 +59,7 @@ Three functions for the streaming pipeline. One database for everything else. On
 | Layer | Technology |
 |-------|-----------|
 | Runtime | Bun + TypeScript |
-| AI | TanStack AI (`chat()`, `useChat()`, AG-UI protocol) |
+| AI | Vercel AI SDK (`streamText()`, `useChat()`, Data Stream protocol) |
 | Server | `Bun.serve()` |
 | Database | `@libsql/client` (local SQLite, WAL mode) |
 | UI | React + TanStack Router + TanStack Query + Ant Design (Dark Theme) |
@@ -91,7 +89,7 @@ Three functions for the streaming pipeline. One database for everything else. On
 
 ## API
 
-### Streaming (AG-UI SSE)
+### Streaming (AI SDK Data Stream)
 
 ```
 POST /api/agents/:id/chat   → ephemeral chat stream

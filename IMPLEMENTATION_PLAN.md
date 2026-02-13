@@ -1,5 +1,5 @@
 # Implementation Plan & Milestones
-## PocketAgents — TanStack AI Infrastructure Runtime
+## PocketAgents — Vercel AI SDK Infrastructure Runtime
 
 This document tracks execution goals, milestones, and current status.
 
@@ -20,7 +20,7 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] React SPA + TanStack Router + TanStack Query
 - [x] Models + Provider API Keys CRUD (admin-only in prod)
 - [x] Agents CRUD (admin-only in prod)
-- [x] Ephemeral chat endpoint (`/api/agents/:id/chat`) — **streaming AG-UI SSE**
+- [x] Ephemeral chat endpoint (`/api/agents/:id/chat`) — **streaming Data Stream**
 - [x] Collections + memory schema (BLOB embeddings, JS cosine similarity)
 - [x] Embedding client (OpenAI, Google, Ollama)
 - [x] Ingestion pipeline (chunk → embed → batch store)
@@ -28,11 +28,11 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] Knowledge UI (collections grid, file upload, RAG search tester)
 - [x] Tool registry + HTTP proxy gateway (provider keys injection, URL interpolation)
 - [x] Tool playground with Network Inspector
-- [x] TanStack AI tool bridge (`ToolRow` → `toolDefinition().server()`)
+- [x] Vercel AI SDK tool bridge (`ToolRow` → AI SDK tool definition)
 - [x] JSON Schema validation before HTTP execution
 - [x] Built-in internal tools (search_memory, list_tools, list_collections)
 - [x] Durable run executor — `logAndForward()` async generator with event logging
-- [x] HITL (requires_approval → streaming approval via `addToolApprovalResponse()` + server-side for async runs)
+- [x] HITL (requires_approval → streaming approval via `ai/react` + server-side for async runs)
 - [x] Async callbacks (exponential backoff, run_callbacks table)
 - [x] PocketBase-style auth (admin/client keys, scoped access)
 - [x] Dashboard, Settings, Monitoring UI pages
@@ -41,27 +41,27 @@ All original milestones are done. The codebase has a working agent runtime with:
 - [x] RAG auto-attachment (search_memory auto-attach when collection linked)
 - [x] Architectural review (type safety, DRY, validation, error handling)
 
-### Completed: TanStack AI Transformation — Phases 1, 2 & 3
+### Completed: Vercel AI SDK Transformation — Phases 1, 2 & 3
 
-The codebase has been fully realigned from "custom agent runtime" to "infrastructure runtime for TanStack AI".
+The codebase has been fully realigned from "custom agent runtime" to "infrastructure runtime for Vercel AI SDK".
 
 **Phase 1 — Streaming Server + Simplified Executor**:
-- Chat endpoints: JSON response → AG-UI SSE via `toServerSentEventsResponse()`
+- Chat endpoints: JSON response → Data Stream via `toDataStreamResponse()`
 - Executor: 600 LOC custom LLM↔tool loop → ~90 LOC `logAndForward()` async generator
-- Events: custom types → raw AG-UI events stored directly
-- Types: custom `ChatMessage`/`ChatResponse` deleted → TanStack AI types used directly
+- Events: custom types → raw Data Stream events stored directly
+- Types: custom `ChatMessage`/`ChatResponse` deleted → AI SDK types used directly
 - Deleted: `ToolCallTracker`, custom agentic loop, `runAgentChat()` wrapper
 
 **Phase 2 — Console Chat → useChat()**:
-- Created `ui/components/chat/chat-panel.tsx` — `useChat()` streaming wrapper (213 LOC)
-- Created `ui/components/chat/message-parts.tsx` — typed `UIMessage.parts` renderer (157 LOC)
-- Created `ui/components/chat/tool-call-card.tsx` — state-aware tool visualization (221 LOC)
+- Created `ui/components/chat/ChatPanel.tsx` — `useChat()` streaming wrapper
+- Created `ui/components/chat/MessageBubble.tsx` — typed `Message` renderer
+- Created `ui/components/chat/ToolCallCard.tsx` — state-aware tool visualization
 - Refactored `ui/pages/agent-detail.tsx` — Chat tab now uses `<ChatPanel>`
 
 **Phase 3 — Monitoring + Polish**:
-- Monitoring page renders AG-UI events with type-specific icons, badges, and summaries
+- Monitoring page renders Data Stream events with type-specific icons, badges, and summaries
 - Run replay UI — "Replay" button on completed/failed runs, `<ReplayPanel>` streams stored events through `useChat()`
-- Created `ui/components/chat/replay-panel.tsx` — custom `stream()` adapter for replaying stored AG-UI events (235 LOC)
+- Created `ui/components/chat/ReplayPanel.tsx` — custom `stream()` adapter for replaying stored Data Stream events
 - Chat playground (`ui/pages/chat.tsx`) uses `<ChatPanel>` — no hand-rolled chat code
 - Documentation updated
 
@@ -90,7 +90,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 
 ## Transformation Phase 1 — Streaming Server ✅ COMPLETE
 
-**Goal**: `/api/agents/:id/chat` returns AG-UI SSE. Any `useChat()` client can connect.
+**Goal**: `/api/agents/:id/chat` returns AI SDK Data Stream. Any `useChat()` client can connect.
 
 ### Tasks
 
@@ -110,7 +110,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
   - Provider-specific model options (Google, Ollama, OpenAI-compatible)
 
 - [x] **Rewrote `engine/api/chat.ts`** — streaming endpoint
-  - ~65 LOC: resolveAgent() → chat() → toServerSentEventsResponse()
+  - ~65 LOC: resolveAgent() → streamText() → toDataStreamResponse()
   - Extracts last user message for passive RAG injection
   - Input validation, error handling with 502 responses
 
@@ -139,7 +139,7 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
   - Runs route wired to streaming `handleRun()`
   - Added `GET /api/runs/:id/replay` route → `replayRun()`
 
-- [x] **Added `@tanstack/ai-react`** to package.json
+- [x] **Added `ai` and `ai/react`** to package.json
 
 - [x] **DB migration** — events table simplified
   - `level` column removed (AG-UI events don't have severity)
@@ -160,15 +160,13 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
   - Message list with auto-scroll + input + loading/thinking state
   - Handles `addToolApprovalResponse()` for inline HITL
 
-- [x] **Created `ui/components/chat/message-parts.tsx`** (157 LOC)
-  - Renders `UIMessage.parts` array
+- [x] **Created `ui/components/chat/MessageBubble.tsx`**
+  - Renders `Message` parts array
   - TextPart → inline markdown (bold, italic, code blocks, lists)
-  - ThinkingPart → collapsible Brain icon with content
   - ToolCallPart → delegates to ToolCallCard
 
-- [x] **Created `ui/components/chat/tool-call-card.tsx`** (221 LOC)
+- [x] **Created `ui/components/chat/ToolCallCard.tsx`**
   - Renders tool call with name, arguments, state badge
-  - `approval-requested` state → approve/deny buttons (calls `addToolApprovalResponse`)
   - `executing` state → spinner
   - `output-available` → collapsible result display
   - `output-error` → error display with AlertCircle
@@ -186,9 +184,9 @@ Post-transformation polish to distinguish HTTP tools (user-created) from interna
 
 ### Tasks
 
-- [x] **Refactored `ui/pages/monitoring.tsx`** (808 LOC)
-  - Renders AG-UI event types with type-specific UI
-  - RUN_STARTED → header, TEXT_MESSAGE → text, TOOL_CALL → cards, STEP → thinking, RUN_FINISHED → completion badge + usage
+- [x] **Refactored `ui/pages/monitoring.tsx`**
+  - Renders Data Stream event types with type-specific UI
+  - TEXT_MESSAGE → text, TOOL_CALL → cards, RUN_FINISHED → completion badge + usage
   - Color coding by event category
   - Summary cards: total runs, awaiting approval, models, provider keys
 

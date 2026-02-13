@@ -105,7 +105,7 @@ bun run dev
     *   [ ] Verify status (Completed/Failed).
     *   [ ] Click a run to see details.
 3.  **Timeline**:
-    *   [ ] Verify you see `RUN_STARTED`, `TEXT_MESSAGE`, `TOOL_CALL` events in the timeline.
+    *   [ ] Verify `TEXT_MESSAGE`, `TOOL_CALL`, etc. events in the timeline.
 4.  **Replay**:
     *   [ ] Click "Replay" button on a completed run.
     *   [ ] Verify it "plays back" the chat session exactly as it happened.
