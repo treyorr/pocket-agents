@@ -77,13 +77,21 @@ export async function embed(
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};
 	const baseUrl = config.base_url as string | undefined;
-	const manualDimensions = config.dimensions ? Number(config.dimensions) : undefined;
+	const manualDimensions = config.dimensions
+		? Number(config.dimensions)
+		: undefined;
 
 	switch (model.provider) {
 		case "openai":
 		case "groq":
 		case "together":
-			return embedOpenAICompatible(model, texts, apiKey, baseUrl, manualDimensions);
+			return embedOpenAICompatible(
+				model,
+				texts,
+				apiKey,
+				baseUrl,
+				manualDimensions,
+			);
 		case "google":
 			return embedGoogle(model, texts, apiKey, baseUrl, manualDimensions);
 		case "ollama":
@@ -142,7 +150,9 @@ async function embedOpenAICompatible(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
+		dimensions:
+			embeddings[0]?.length ??
+			getEmbeddingDimensions(model.name, manualDimensions),
 		model: data.model ?? model.name,
 	};
 }
@@ -195,7 +205,9 @@ async function embedGoogle(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
+		dimensions:
+			embeddings[0]?.length ??
+			getEmbeddingDimensions(model.name, manualDimensions),
 		model: model.name,
 	};
 }
@@ -241,7 +253,9 @@ async function embedOllama(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
+		dimensions:
+			embeddings[0]?.length ??
+			getEmbeddingDimensions(model.name, manualDimensions),
 		model: data.model ?? model.name,
 	};
 }

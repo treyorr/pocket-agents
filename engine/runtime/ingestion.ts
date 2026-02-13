@@ -66,7 +66,7 @@ export async function ingestFile(
 
 		// Map Kreuzberg chunks to strings (Kreuzberg return chunks as objects with content property)
 		const chunks: string[] = (result.chunks || []).map((c: any) =>
-			typeof c === "string" ? c : c.content
+			typeof c === "string" ? c : c.content,
 		);
 
 		// If no chunks but we have content, treat content as one chunk
@@ -101,7 +101,7 @@ export async function ingestFile(
 				file_id: file.id,
 				chunk_index: i,
 				total_chunks: chunks.length,
-				...result.metadata
+				...result.metadata,
 			},
 			fileId: file.id,
 		}));

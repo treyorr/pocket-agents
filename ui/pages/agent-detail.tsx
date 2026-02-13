@@ -581,10 +581,11 @@ export function AgentDetailPage() {
 													background: isDone
 														? "rgba(82, 196, 26, 0.1)"
 														: "rgba(24, 144, 255, 0.1)",
-													border: `1px solid ${isDone
-														? "rgba(82, 196, 26, 0.2)"
-														: "rgba(24, 144, 255, 0.2)"
-														}`,
+													border: `1px solid ${
+														isDone
+															? "rgba(82, 196, 26, 0.2)"
+															: "rgba(24, 144, 255, 0.2)"
+													}`,
 													borderRadius: 6,
 													margin: "4px 0",
 													fontSize: 12,
@@ -606,7 +607,10 @@ export function AgentDetailPage() {
 												</span>
 												{!isDone && (
 													<span
-														style={{ color: "rgba(255,255,255,0.45)", fontSize: 11 }}
+														style={{
+															color: "rgba(255,255,255,0.45)",
+															fontSize: 11,
+														}}
 													>
 														running…
 													</span>
