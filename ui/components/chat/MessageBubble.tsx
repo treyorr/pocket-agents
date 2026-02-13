@@ -15,6 +15,10 @@ interface MessageBubbleProps {
 	messages: UIMessage[];
 	expandedToolCalls: Set<string>;
 	onToggleToolCall: (id: string) => void;
+	addToolApprovalResponse?: (response: {
+		id: string;
+		approved: boolean;
+	}) => void;
 }
 
 /** Render markdown to sanitized HTML with Prism syntax highlighting */
@@ -40,8 +44,18 @@ export function MessageBubble({
 	messages,
 	expandedToolCalls,
 	onToggleToolCall,
+	addToolApprovalResponse,
 }: MessageBubbleProps) {
 	const isUser = msg.role === "user";
+
+	// Check if there are any renderable parts
+	const hasRenderableContent = msg.parts.some(
+		(p) => p.type === "text" || p.type === "tool-call" || p.type === "thinking",
+	);
+
+	if (!hasRenderableContent) {
+		return null;
+	}
 
 	return (
 		<div
@@ -82,6 +96,7 @@ export function MessageBubble({
 								messages={messages}
 								expanded={expandedToolCalls.has(part.id)}
 								onToggle={() => onToggleToolCall(part.id)}
+								addToolApprovalResponse={addToolApprovalResponse}
 							/>
 						);
 					}

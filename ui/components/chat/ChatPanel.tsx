@@ -1,10 +1,10 @@
-import { ClearOutlined, SendOutlined } from "@ant-design/icons";
+import { ClearOutlined, SendOutlined, LoadingOutlined } from "@ant-design/icons";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import { App, Button, Input, Typography } from "antd";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { MessageBubble } from "./MessageBubble";
 
-const { Title } = Typography;
+const { Title, Text } = Typography;
 
 interface ChatPanelProps {
 	agentId: string;
@@ -18,10 +18,77 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 		[agentId],
 	);
 
-	const { messages, sendMessage, isLoading, clear, error } = useChat({
+	// Ref to track current messages for onChunk access
+	const messagesRef = useRef<any[]>([]);
+
+	const {
+		messages,
+		sendMessage,
+		isLoading,
+		clear,
+		error,
+		addToolApprovalResponse,
+		setMessages,
+	} = useChat({
 		id: agentId,
 		connection,
+		onChunk(chunk) {
+			if (process.env.NODE_ENV !== "production") {
+				console.debug("[AG-UI]", chunk.type, chunk);
+			}
+
+			// Patch for missing arguments/result in tool calls
+			// Some versions of the SDK/Server exchange might drop 'input' or 'result' mapping
+			if (chunk.type === "TOOL_CALL_END" && chunk.toolCallId) {
+				const currentMessages = messagesRef.current;
+				let updated = false;
+
+				// Deep clone to avoid mutation issues
+				const nextMessages = currentMessages.map((msg) => ({
+					...msg,
+					parts: msg.parts ? msg.parts.map((p: any) => ({ ...p })) : [],
+				}));
+
+				for (const msg of nextMessages) {
+					if (!msg.parts) continue;
+					for (const part of msg.parts) {
+						if (
+							part.type === "tool-call" &&
+							part.toolCallId === chunk.toolCallId
+						) {
+							// Patch Arguments (input)
+							if (chunk.input) {
+								part.args = chunk.input;
+								// Also set 'input' property as ToolCallCard checks it
+								part.input = chunk.input;
+								updated = true;
+							}
+
+							// Patch Result
+							if (chunk.result) {
+								part.result = chunk.result;
+								part.state = "output-available"; // Force state update
+								updated = true;
+							}
+						}
+					}
+				}
+
+				if (updated) {
+					console.debug(
+						"[AG-UI] Manually patched message state for tool:",
+						chunk.toolCallId,
+					);
+					setMessages(nextMessages);
+				}
+			}
+		},
 	});
+
+	// Keep ref in sync
+	useEffect(() => {
+		messagesRef.current = messages;
+	}, [messages]);
 
 	// Surface chat errors
 	useEffect(() => {
@@ -67,6 +134,8 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 		}
 	}
 
+
+
 	return (
 		<div className="chat-panel">
 			{/* Header */}
@@ -88,8 +157,15 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 						messages={messages}
 						expandedToolCalls={expandedToolCalls}
 						onToggleToolCall={toggleToolCall}
+						addToolApprovalResponse={addToolApprovalResponse}
 					/>
 				))}
+				{isLoading && (
+					<div style={{ padding: "16px", textAlign: "center" }}>
+						<LoadingOutlined spin style={{ marginRight: 8, fontSize: 16 }} />
+						<Text type="secondary">Agent is thinking...</Text>
+					</div>
+				)}
 				<div ref={chatEndRef} />
 			</div>
 

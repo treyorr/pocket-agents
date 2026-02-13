@@ -188,7 +188,7 @@ export function ToolsPage() {
 				onOk={handleSubmit}
 				confirmLoading={creating}
 				okText="Create"
-				width={560}
+				width={800}
 			>
 				<Form form={form} layout="vertical" size="small">
 					<Form.Item name="name" label="Name" rules={[{ required: true }]}>

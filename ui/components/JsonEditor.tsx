@@ -104,12 +104,6 @@ export function JsonEditor({
 					}}
 					highlight={(code: string) =>
 						highlight(code, languages.json as Grammar, "json")
-							.split("\n")
-							.map(
-								(line, i) =>
-									`<span style="color: #5c6370; margin-right: 12px; user-select: none;">${i + 1}</span>${line}`,
-							)
-							.join("\n")
 					}
 					padding={10}
 					style={{

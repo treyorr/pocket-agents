@@ -24,6 +24,65 @@ import { useTestTool, useTool, useUpdateTool } from "../hooks/use-tools";
 
 const { Text, Title } = Typography;
 
+interface ToolFormSnapshot {
+	description?: string;
+	parameters_json?: string;
+	url?: string;
+	method?: string;
+	headers?: string;
+	timeout_ms?: number;
+	requires_approval?: boolean;
+}
+
+function buildSnapshot(values: Record<string, unknown>): ToolFormSnapshot {
+	return {
+		description: values.description as string | undefined,
+		parameters_json: values.parameters_json as string | undefined,
+		url: values.url as string | undefined,
+		method: values.method as string | undefined,
+		headers: values.headers as string | undefined,
+		timeout_ms: values.timeout_ms as number | undefined,
+		requires_approval: values.requires_approval as boolean | undefined,
+	};
+}
+
+function snapshotsEqual(a: ToolFormSnapshot, b: ToolFormSnapshot): boolean {
+	return (
+		(a.description ?? "") === (b.description ?? "") &&
+		(a.parameters_json ?? "") === (b.parameters_json ?? "") &&
+		(a.url ?? "") === (b.url ?? "") &&
+		(a.method ?? "") === (b.method ?? "") &&
+		(a.headers ?? "") === (b.headers ?? "") &&
+		(a.timeout_ms ?? 30000) === (b.timeout_ms ?? 30000) &&
+		(a.requires_approval ?? false) === (b.requires_approval ?? false)
+	);
+}
+
+// biome-ignore lint/suspicious/noExplicitAny: recursive schema traversal
+function generateExampleFromSchema(schema: any): any {
+	if (!schema) return {};
+	if (schema.type === "object") {
+		const result: Record<string, any> = {};
+		if (schema.properties) {
+			for (const key in schema.properties) {
+				result[key] = generateExampleFromSchema(schema.properties[key]);
+			}
+		}
+		return result;
+	}
+	if (schema.type === "array") {
+		if (schema.items) {
+			return [generateExampleFromSchema(schema.items)];
+		}
+		return [];
+	}
+	if (schema.type === "string") return schema.default || "string";
+	if (schema.type === "number" || schema.type === "integer")
+		return schema.default || 0;
+	if (schema.type === "boolean") return schema.default || false;
+	return null;
+}
+
 export function ToolDetailPage() {
 	const { message } = App.useApp();
 	const { id } = useParams({ from: "/tools/$id" });
@@ -37,11 +96,22 @@ export function ToolDetailPage() {
 	} = useTestTool();
 	const [form] = Form.useForm();
 	const [testParams, setTestParams] = useState("{}");
+	const [initialSnapshot, setInitialSnapshot] = useState<ToolFormSnapshot>({});
+	const [currentSnapshot, setCurrentSnapshot] = useState<ToolFormSnapshot>({});
+
+	const isDirty = !snapshotsEqual(initialSnapshot, currentSnapshot);
+
+	function handleFormChange(
+		_changed: Record<string, unknown>,
+		allValues: Record<string, unknown>,
+	) {
+		setCurrentSnapshot(buildSnapshot(allValues));
+	}
 
 	useEffect(() => {
 		if (tool) {
 			const config: ToolHttpConfig = JSON.parse(tool.config_json);
-			form.setFieldsValue({
+			const values = {
 				description: tool.description,
 				parameters_json: JSON.stringify(
 					JSON.parse(tool.parameters_json),
@@ -55,7 +125,20 @@ export function ToolDetailPage() {
 					: "{}",
 				timeout_ms: config.timeout_ms ?? 30000,
 				requires_approval: tool.requires_approval === 1,
-			});
+			};
+			form.setFieldsValue(values);
+
+			const snap = buildSnapshot(values);
+			setInitialSnapshot(snap);
+			setCurrentSnapshot(snap);
+
+			try {
+				const schema = JSON.parse(tool.parameters_json);
+				const example = generateExampleFromSchema(schema);
+				setTestParams(JSON.stringify(example, null, 2));
+			} catch {
+				setTestParams("{}");
+			}
 		}
 	}, [tool, form]);
 
@@ -76,11 +159,41 @@ export function ToolDetailPage() {
 				};
 			}
 			await update(id, data);
+
+			const snap = buildSnapshot(values);
+			setInitialSnapshot(snap);
+			setCurrentSnapshot(snap);
+
 			message.success("Tool updated");
 		} catch (err) {
 			if (err instanceof Error) {
 				message.error(err.message);
 			}
+		}
+	}
+
+	function handleCancel() {
+		if (tool) {
+			const config: ToolHttpConfig = JSON.parse(tool.config_json);
+			const values = {
+				description: tool.description,
+				parameters_json: JSON.stringify(
+					JSON.parse(tool.parameters_json),
+					null,
+					2,
+				),
+				url: config.url,
+				method: config.method,
+				headers: config.headers
+					? JSON.stringify(config.headers, null, 2)
+					: "{}",
+				timeout_ms: config.timeout_ms ?? 30000,
+				requires_approval: tool.requires_approval === 1,
+			};
+			form.setFieldsValue(values);
+			const snap = buildSnapshot(values);
+			setInitialSnapshot(snap);
+			setCurrentSnapshot(snap);
 		}
 	}
 
@@ -148,7 +261,12 @@ export function ToolDetailPage() {
 						style={{ marginBottom: 16 }}
 					/>
 				)}
-				<Form form={form} layout="vertical" size="small">
+				<Form
+					form={form}
+					layout="vertical"
+					size="small"
+					onValuesChange={handleFormChange}
+				>
 					<Form.Item name="description" label="Description">
 						<Input.TextArea rows={2} disabled={tool.type === "internal"} />
 					</Form.Item>
@@ -191,16 +309,18 @@ export function ToolDetailPage() {
 							icon={<SaveOutlined />}
 							onClick={handleSave}
 							loading={saving}
-							disabled={tool.type === "internal"}
+							disabled={tool.type === "internal" || !isDirty}
 						>
 							Save
 						</Button>
-						<Button
-							onClick={() => form.resetFields()}
-							disabled={tool.type === "internal"}
-						>
-							Cancel
-						</Button>
+						{isDirty && (
+							<Button
+								onClick={handleCancel}
+								disabled={tool.type === "internal"}
+							>
+								Cancel
+							</Button>
+						)}
 					</Space>
 				</Form>
 			</div>
@@ -219,11 +339,10 @@ export function ToolDetailPage() {
 						<Text type="secondary" style={{ marginBottom: 8 }}>
 							JSON parameters:
 						</Text>
-						<Input.TextArea
+						<JsonEditor
 							value={testParams}
-							onChange={(e) => setTestParams(e.target.value)}
-							rows={6}
-							style={{ fontFamily: "monospace", fontSize: 12, marginBottom: 8 }}
+							onChange={setTestParams}
+							style={{ height: 200, marginBottom: 12 }}
 						/>
 						<Button
 							type="primary"
@@ -238,36 +357,43 @@ export function ToolDetailPage() {
 								style={{
 									marginTop: 12,
 									border: "1px solid #303030",
-									borderRadius: 4,
-									padding: 12,
-									background: "#0a0a0a",
+									borderRadius: 6,
+									overflow: "hidden",
 								}}
 							>
-								<div style={{ marginBottom: 8 }}>
-									<Badge
-										status={testResult.error ? "error" : "success"}
-										text={testResult.error ? "Error" : "Success"}
-									/>
-									<Text type="secondary" style={{ marginLeft: 12 }}>
-										{testResult.duration_ms}ms
-									</Text>
-								</div>
-								<pre
+								<div
 									style={{
-										fontSize: 11,
-										fontFamily: "monospace",
-										maxHeight: 300,
-										overflow: "auto",
-										whiteSpace: "pre-wrap",
-										color: "#d4d4d4",
+										padding: "8px 12px",
+										background: "#1f1f1f",
+										borderBottom: "1px solid #303030",
+										display: "flex",
+										justifyContent: "space-between",
+										alignItems: "center",
 									}}
 								>
-									{JSON.stringify(
+									<Space>
+										<Badge
+											status={testResult.error ? "error" : "success"}
+											text={testResult.error ? "Error" : "Success"}
+										/>
+										<Text type="secondary" style={{ fontSize: 12 }}>
+											{testResult.duration_ms}ms
+										</Text>
+									</Space>
+								</div>
+								<JsonEditor
+									value={JSON.stringify(
 										testResult.result ?? testResult.error,
 										null,
 										2,
 									)}
-								</pre>
+									readOnly
+									style={{
+										border: "none",
+										borderRadius: 0,
+										maxHeight: 400,
+									}}
+								/>
 							</div>
 						)}
 					</>

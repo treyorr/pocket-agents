@@ -146,10 +146,29 @@ async function executeHttpTool(
 
 		const contentType = res.headers.get("content-type") ?? "";
 		let result: unknown;
+
+		// Try to parse as JSON if header says so, or fall back to text
 		if (contentType.includes("json")) {
-			result = await res.json();
+			try {
+				result = await res.json();
+			} catch {
+				result = await res.text();
+			}
 		} else {
 			result = await res.text();
+		}
+
+		// Robustness: If result is string but looks like JSON, parse it.
+		// Use case: APIs that return JSON with text/plain or incorrect headers.
+		if (typeof result === "string") {
+			const trimmed = result.trim();
+			if ((trimmed.startsWith("{") && trimmed.endsWith("}")) || (trimmed.startsWith("[") && trimmed.endsWith("]"))) {
+				try {
+					result = JSON.parse(trimmed);
+				} catch {
+					// keep as string
+				}
+			}
 		}
 
 		if (!res.ok) {
@@ -161,6 +180,19 @@ async function executeHttpTool(
 		}
 
 		logger.debug("HTTP tool success", { tool: row.name, status: res.status });
+		logger.debug("HTTP tool result payload", {
+			tool: row.name,
+			// truncate if too large
+			resultPreview: JSON.stringify(result).slice(0, 500),
+		});
+
+		// CRITICAL: TanStack AI's executeToolCalls does
+		// `typeof result === "string" ? JSON.parse(result) : result`
+		// If we return a raw string, JSON.parse will throw on non-JSON text
+		// and the tool will be silently marked as errored.
+		if (typeof result === "string") {
+			return { text: result };
+		}
 		return result;
 	} catch (e) {
 		clearTimeout(timer);

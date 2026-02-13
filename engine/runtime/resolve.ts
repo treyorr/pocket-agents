@@ -101,7 +101,16 @@ export async function resolveAgent(
 
 	// 9. Assemble system prompts
 	const systemPrompts: string[] = [];
-	if (agentConfig.system_prompt) systemPrompts.push(agentConfig.system_prompt);
+	if (agentConfig.system_prompt) {
+		systemPrompts.push(agentConfig.system_prompt);
+	}
+	// When the agent has tools, instruct the LLM to use tool result data
+	// directly instead of describing the JSON structure.
+	if (tools.length > 0) {
+		systemPrompts.push(
+			"When a tool returns data, answer the user's question using the actual values from the result. Do not describe the data structure, keys, or JSON format. Be concise and helpful.",
+		);
+	}
 	if (ragContext) systemPrompts.push(ragContext);
 
 	logger.debug("Agent resolved", {
