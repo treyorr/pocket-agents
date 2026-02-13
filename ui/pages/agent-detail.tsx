@@ -1,4 +1,11 @@
-import { ClearOutlined, SaveOutlined, SendOutlined } from "@ant-design/icons";
+import {
+	CheckCircleOutlined,
+	ClearOutlined,
+	LoadingOutlined,
+	SaveOutlined,
+	SendOutlined,
+	ThunderboltOutlined,
+} from "@ant-design/icons";
 import { fetchServerSentEvents, useChat } from "@tanstack/ai-react";
 import { useParams } from "@tanstack/react-router";
 import {
@@ -559,14 +566,52 @@ export function AgentDetailPage() {
 										const p = part as unknown as {
 											type: "tool-call";
 											toolName: string;
-											state?: string;
+											state?: string; // 'call' | 'result'
 										};
+										const isDone = p.state === "result";
 										return (
 											// biome-ignore lint/suspicious/noArrayIndexKey: parts order is stable
-											<Tag key={i} color="blue">
-												🔧 {p.toolName}
-												{p.state === "result" && ` ✓`}
-											</Tag>
+											<div
+												key={i}
+												style={{
+													display: "inline-flex",
+													alignItems: "center",
+													gap: 8,
+													padding: "4px 10px",
+													background: isDone
+														? "rgba(82, 196, 26, 0.1)"
+														: "rgba(24, 144, 255, 0.1)",
+													border: `1px solid ${isDone
+														? "rgba(82, 196, 26, 0.2)"
+														: "rgba(24, 144, 255, 0.2)"
+														}`,
+													borderRadius: 6,
+													margin: "4px 0",
+													fontSize: 12,
+												}}
+											>
+												{isDone ? (
+													<CheckCircleOutlined style={{ color: "#52c41a" }} />
+												) : (
+													<LoadingOutlined spin style={{ color: "#1890ff" }} />
+												)}
+												<span
+													style={{
+														fontFamily: '"JetBrains Mono", monospace',
+														fontWeight: 500,
+														color: isDone ? "#52c41a" : "#1890ff",
+													}}
+												>
+													{p.toolName}
+												</span>
+												{!isDone && (
+													<span
+														style={{ color: "rgba(255,255,255,0.45)", fontSize: 11 }}
+													>
+														running…
+													</span>
+												)}
+											</div>
 										);
 									}
 									return null;

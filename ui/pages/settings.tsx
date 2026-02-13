@@ -376,8 +376,8 @@ function ApiKeysSection() {
 	);
 }
 
-// ── Models Section ─────────────────────────────────────────
-function ModelsSection() {
+// ── Chat Models Section ────────────────────────────────────
+function ChatModelsSection() {
 	const { message } = App.useApp();
 	const { models, loading } = useModels();
 	const { create, loading: creating } = useCreateModel();
@@ -386,13 +386,16 @@ function ModelsSection() {
 	const [modalOpen, setModalOpen] = useState(false);
 	const [form] = Form.useForm();
 
+	// Filter for chat models
+	const chatModels = models.filter((m) => m.type === "chat");
+
 	async function handleSubmit() {
 		try {
 			const values = await form.validateFields();
 			const input: CreateModelInput = {
 				name: values.name,
 				provider: values.provider,
-				type: values.type,
+				type: "chat",
 				provider_key_id: values.provider_key_id || undefined,
 				config: {
 					...(values.base_url ? { base_url: values.base_url } : {}),
@@ -401,7 +404,7 @@ function ModelsSection() {
 				},
 			};
 			await create(input);
-			message.success("Model added");
+			message.success("Chat model added");
 			setModalOpen(false);
 			form.resetFields();
 		} catch (err) {
@@ -433,14 +436,6 @@ function ModelsSection() {
 			dataIndex: "provider",
 			width: 100,
 			render: (p: string) => <Tag>{p}</Tag>,
-		},
-		{
-			title: "Type",
-			dataIndex: "type",
-			width: 90,
-			render: (t: string) => (
-				<Tag color={t === "chat" ? "blue" : "green"}>{t}</Tag>
-			),
 		},
 		{
 			title: "Provider Key",
@@ -483,7 +478,7 @@ function ModelsSection() {
 				}}
 			>
 				<Title level={5} style={{ margin: 0 }}>
-					<RobotOutlined /> LLM Models
+					<RobotOutlined /> Chat Models
 				</Title>
 				<Button
 					size="small"
@@ -493,11 +488,11 @@ function ModelsSection() {
 						setModalOpen(true);
 					}}
 				>
-					Add Model
+					Add Chat Model
 				</Button>
 			</div>
 			<Table
-				dataSource={models}
+				dataSource={chatModels}
 				columns={columns}
 				rowKey="id"
 				size="small"
@@ -506,7 +501,7 @@ function ModelsSection() {
 				pagination={false}
 			/>
 			<Modal
-				title="Add Model"
+				title="Add Chat Model"
 				open={modalOpen}
 				onCancel={() => setModalOpen(false)}
 				onOk={handleSubmit}
@@ -536,12 +531,6 @@ function ModelsSection() {
 									{p}
 								</Select.Option>
 							))}
-						</Select>
-					</Form.Item>
-					<Form.Item name="type" label="Type" rules={[{ required: true }]}>
-						<Select>
-							<Select.Option value="chat">Chat</Select.Option>
-							<Select.Option value="embedding">Embedding</Select.Option>
 						</Select>
 					</Form.Item>
 					<Form.Item name="provider_key_id" label="Provider API Key">
@@ -588,6 +577,198 @@ function ModelsSection() {
 	);
 }
 
+// ── Embedding Models Section ───────────────────────────────
+function EmbeddingModelsSection() {
+	const { message } = App.useApp();
+	const { models, loading } = useModels();
+	const { create, loading: creating } = useCreateModel();
+	const { remove } = useDeleteModel();
+	const { providerKeys } = useProviderKeys();
+	const [modalOpen, setModalOpen] = useState(false);
+	const [form] = Form.useForm();
+
+	// Filter for embedding models
+	const embeddingModels = models.filter((m) => m.type === "embedding");
+
+	async function handleSubmit() {
+		try {
+			const values = await form.validateFields();
+			const input: CreateModelInput = {
+				name: values.name,
+				provider: values.provider,
+				type: "embedding",
+				provider_key_id: values.provider_key_id || undefined,
+				config: {
+					...(values.base_url ? { base_url: values.base_url } : {}),
+					...(values.dimensions ? { dimensions: values.dimensions } : {}),
+				},
+			};
+			await create(input);
+			message.success("Embedding model added");
+			setModalOpen(false);
+			form.resetFields();
+		} catch (err) {
+			if (err instanceof Error) {
+				message.error(err.message);
+			}
+		}
+	}
+
+	async function handleDelete(id: string) {
+		try {
+			await remove(id);
+			message.success("Model deleted");
+		} catch (err) {
+			message.error(
+				err instanceof Error ? err.message : "Failed to delete model",
+			);
+		}
+	}
+
+	const columns: ColumnsType<ModelRow> = [
+		{
+			title: "Name",
+			dataIndex: "name",
+			render: (name: string) => <Text strong>{name}</Text>,
+		},
+		{
+			title: "Provider",
+			dataIndex: "provider",
+			width: 100,
+			render: (p: string) => <Tag>{p}</Tag>,
+		},
+		{
+			title: "Dimensions",
+			dataIndex: "config_json",
+			width: 120,
+			render: (json: string) => {
+				try {
+					const config = JSON.parse(json);
+					return config.dimensions ? (
+						<Text>{config.dimensions}</Text>
+					) : (
+						<Text type="secondary">Auto</Text>
+					);
+				} catch {
+					return <Text type="secondary">—</Text>;
+				}
+			},
+		},
+		{
+			title: "Provider Key",
+			dataIndex: "provider_key_id",
+			width: 120,
+			render: (id: string | null) => {
+				if (!id) return <Text type="secondary">—</Text>;
+				const s = providerKeys.find((s) => s.id === id);
+				return <Text>{s?.name ?? "linked"}</Text>;
+			},
+		},
+		{
+			title: "Actions",
+			width: 60,
+			render: (_, record) => (
+				<Popconfirm
+					title="Delete Model?"
+					description="This action cannot be undone."
+					onConfirm={() => handleDelete(record.id)}
+					okText="Yes"
+					cancelText="No"
+					okButtonProps={{ danger: true }}
+				>
+					<Button size="small" danger icon={<DeleteOutlined />}>
+						Delete
+					</Button>
+				</Popconfirm>
+			),
+		},
+	];
+
+	return (
+		<div className="bordered-section" style={{ marginBottom: 16 }}>
+			<div
+				style={{
+					display: "flex",
+					justifyContent: "space-between",
+					alignItems: "center",
+					marginBottom: 8,
+				}}
+			>
+				<Title level={5} style={{ margin: 0 }}>
+					<InfoCircleOutlined /> Embedding Models
+				</Title>
+				<Button
+					size="small"
+					icon={<PlusOutlined />}
+					onClick={() => {
+						form.resetFields();
+						setModalOpen(true);
+					}}
+				>
+					Add Embedding Model
+				</Button>
+			</div>
+			<Table
+				dataSource={embeddingModels}
+				columns={columns}
+				rowKey="id"
+				size="small"
+				bordered
+				loading={loading}
+				pagination={false}
+			/>
+			<Modal
+				title="Add Embedding Model"
+				open={modalOpen}
+				onCancel={() => setModalOpen(false)}
+				onOk={handleSubmit}
+				confirmLoading={creating}
+				okText="Create"
+				width={480}
+			>
+				<Form form={form} layout="vertical" size="small">
+					<Form.Item name="name" label="Model ID" rules={[{ required: true }]}>
+						<Input placeholder="text-embedding-3-small" />
+					</Form.Item>
+					<Form.Item
+						name="provider"
+						label="Provider"
+						rules={[{ required: true }]}
+					>
+						<Select placeholder="Select provider">
+							{["openai", "google", "ollama", "groq", "together"].map((p) => (
+								<Select.Option key={p} value={p}>
+									{p}
+								</Select.Option>
+							))}
+						</Select>
+					</Form.Item>
+					<Form.Item name="dimensions" label="Dimensions (Optional)">
+						<Input
+							type="number"
+							placeholder="e.g. 768 or 1536"
+							step={1}
+							min={1}
+						/>
+					</Form.Item>
+					<Form.Item name="provider_key_id" label="Provider API Key">
+						<Select placeholder="None" allowClear>
+							{providerKeys.map((s) => (
+								<Select.Option key={s.id} value={s.id}>
+									{s.name}
+								</Select.Option>
+							))}
+						</Select>
+					</Form.Item>
+					<Form.Item name="base_url" label="Base URL (optional)">
+						<Input placeholder="https://api.openai.com/v1" />
+					</Form.Item>
+				</Form>
+			</Modal>
+		</div>
+	);
+}
+
 // ── System Info Section ────────────────────────────────────
 function SystemInfoSection() {
 	return (
@@ -621,7 +802,8 @@ export function SettingsPage() {
 	return (
 		<div>
 			<ProviderKeysSection />
-			<ModelsSection />
+			<ChatModelsSection />
+			<EmbeddingModelsSection />
 			<ApiKeysSection />
 			<SystemInfoSection />
 		</div>

@@ -40,7 +40,11 @@ const DEFAULT_DIMENSIONS = 1536;
 const EMBEDDING_TIMEOUT_MS = 30_000;
 
 /** Resolve the embedding dimensions for a model. */
-export function getEmbeddingDimensions(modelName: string): number {
+export function getEmbeddingDimensions(
+	modelName: string,
+	manualDimensions?: number,
+): number {
+	if (manualDimensions && manualDimensions > 0) return manualDimensions;
 	return KNOWN_DIMENSIONS[modelName] ?? DEFAULT_DIMENSIONS;
 }
 
@@ -73,16 +77,17 @@ export async function embed(
 
 	const config = model.config_json ? JSON.parse(model.config_json) : {};
 	const baseUrl = config.base_url as string | undefined;
+	const manualDimensions = config.dimensions ? Number(config.dimensions) : undefined;
 
 	switch (model.provider) {
 		case "openai":
 		case "groq":
 		case "together":
-			return embedOpenAICompatible(model, texts, apiKey, baseUrl);
+			return embedOpenAICompatible(model, texts, apiKey, baseUrl, manualDimensions);
 		case "google":
-			return embedGoogle(model, texts, apiKey, baseUrl);
+			return embedGoogle(model, texts, apiKey, baseUrl, manualDimensions);
 		case "ollama":
-			return embedOllama(model, texts, baseUrl);
+			return embedOllama(model, texts, baseUrl, manualDimensions);
 		default:
 			throw new Error(`Unsupported embedding provider: ${model.provider}`);
 	}
@@ -94,6 +99,7 @@ async function embedOpenAICompatible(
 	texts: string[],
 	apiKey?: string,
 	baseUrl?: string,
+	manualDimensions?: number,
 ): Promise<EmbedResult> {
 	const url = `${baseUrl ?? OPENAI_COMPATIBLE_BASE_URLS[model.provider]}/embeddings`;
 	if (!apiKey && !baseUrl) {
@@ -136,7 +142,7 @@ async function embedOpenAICompatible(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name),
+		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
 		model: data.model ?? model.name,
 	};
 }
@@ -147,6 +153,7 @@ async function embedGoogle(
 	texts: string[],
 	apiKey?: string,
 	baseUrl?: string,
+	manualDimensions?: number,
 ): Promise<EmbedResult> {
 	const base = baseUrl ?? GOOGLE_BASE_URL;
 	if (!apiKey) {
@@ -188,7 +195,7 @@ async function embedGoogle(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name),
+		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
 		model: model.name,
 	};
 }
@@ -198,6 +205,7 @@ async function embedOllama(
 	model: ModelRow,
 	texts: string[],
 	baseUrl?: string,
+	manualDimensions?: number,
 ): Promise<EmbedResult> {
 	const base = baseUrl ?? OLLAMA_BASE_URL;
 
@@ -233,7 +241,7 @@ async function embedOllama(
 
 	return {
 		embeddings,
-		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name),
+		dimensions: embeddings[0]?.length ?? getEmbeddingDimensions(model.name, manualDimensions),
 		model: data.model ?? model.name,
 	};
 }
