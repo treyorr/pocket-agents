@@ -1007,28 +1007,25 @@ export const routes = {
 	"/api/stats": {
 		async GET() {
 			try {
-				const [
-					agentCount,
-					modelCount,
-					collectionCount,
-					toolCount,
-					runStats,
-					tokenUsage,
-					recentErrors,
-					runsToday,
-				] = await Promise.all([
-					db
-						.execute("SELECT COUNT(*) as count FROM agents")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM models")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM collections")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db
-						.execute("SELECT COUNT(*) as count FROM tools")
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
+				// Core counts — these tables always exist
+				const [agentCount, modelCount, collectionCount, toolCount] =
+					await Promise.all([
+						db
+							.execute("SELECT COUNT(*) as count FROM agents")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM models")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM collections")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+						db
+							.execute("SELECT COUNT(*) as count FROM tools")
+							.then((r) => Number(r.rows[0]?.count ?? 0)),
+					]);
+
+				// Run aggregation — doesn't depend on token columns
+				const [runStats, runsToday, recentErrors] = await Promise.all([
 					db.execute(
 						`SELECT
               COUNT(*) as total,
@@ -1038,28 +1035,44 @@ export const routes = {
               AVG(CASE WHEN status IN ('completed', 'failed') THEN updated_at - created_at ELSE NULL END) as avg_duration_ms
             FROM runs`,
 					),
-					db.execute(
-						`SELECT
-              COALESCE(SUM(tokens_prompt), 0) as total_prompt,
-              COALESCE(SUM(tokens_completion), 0) as total_completion,
-              COALESCE(SUM(tokens_total), 0) as total_tokens
-            FROM runs WHERE status = 'completed'`,
-					),
-					db.execute(
-						`SELECT id, agent_id, status, output_json, created_at
-            FROM runs WHERE status = 'failed'
-            ORDER BY created_at DESC LIMIT 10`,
-					),
 					db
 						.execute({
 							sql: "SELECT COUNT(*) as count FROM runs WHERE created_at > ?",
 							args: [Date.now() - 86400000],
 						})
 						.then((r) => Number(r.rows[0]?.count ?? 0)),
+					db.execute(
+						`SELECT id, agent_id, status, output_json, created_at
+            FROM runs WHERE status = 'failed'
+            ORDER BY created_at DESC LIMIT 10`,
+					),
 				]);
 
-				const runRow = runStats.rows[0] as Record<string, unknown> | undefined;
-				const tokenRow = tokenUsage.rows[0] as
+				// Token aggregation — uses columns added by migration, so fail gracefully
+				let tokenRow: Record<string, unknown> = {
+					total_prompt: 0,
+					total_completion: 0,
+					total_tokens: 0,
+				};
+				try {
+					const tokenUsage = await db.execute(
+						`SELECT
+              COALESCE(SUM(tokens_prompt), 0) as total_prompt,
+              COALESCE(SUM(tokens_completion), 0) as total_completion,
+              COALESCE(SUM(tokens_total), 0) as total_tokens
+            FROM runs WHERE status = 'completed'`,
+					);
+					if (tokenUsage.rows[0]) {
+						tokenRow = tokenUsage.rows[0] as Record<string, unknown>;
+					}
+				} catch (tokenErr) {
+					logger.warn("Token aggregation query failed (columns may not exist yet)", {
+						error:
+							tokenErr instanceof Error ? tokenErr.message : String(tokenErr),
+					});
+				}
+
+				const runRow = runStats.rows[0] as
 					| Record<string, unknown>
 					| undefined;
 
@@ -1081,15 +1094,21 @@ export const routes = {
 							: null,
 					},
 					tokens: {
-						total_prompt: Number(tokenRow?.total_prompt ?? 0),
-						total_completion: Number(tokenRow?.total_completion ?? 0),
-						total: Number(tokenRow?.total_tokens ?? 0),
+						total_prompt: Number(tokenRow.total_prompt ?? 0),
+						total_completion: Number(tokenRow.total_completion ?? 0),
+						total: Number(tokenRow.total_tokens ?? 0),
 					},
 					recent_errors: recentErrors.rows.map((r: any) => ({
 						id: r.id,
 						agent_id: r.agent_id,
 						error: r.output_json
-							? JSON.parse(r.output_json)?.error
+							? (() => {
+									try {
+										return JSON.parse(r.output_json)?.error;
+									} catch {
+										return "Unknown error";
+									}
+								})()
 							: "Unknown error",
 						created_at: r.created_at,
 					})),

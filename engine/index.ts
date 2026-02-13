@@ -38,9 +38,14 @@ const server = Bun.serve({
 		...routes,
 	},
 
-	fetch(_req) {
-		// Any other unmatched route → 404
-		return new Response("Not Found", { status: 404 });
+	fetch(req) {
+		const url = new URL(req.url);
+		// API routes that weren't matched → 404
+		if (url.pathname.startsWith("/api/")) {
+			return Response.json({ error: "Not Found" }, { status: 404 });
+		}
+		// All other routes → serve SPA (client-side routing)
+		return new Response(Bun.file("ui/index.html"));
 	},
 
 	error(error) {

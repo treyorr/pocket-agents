@@ -7,7 +7,7 @@ import {
 } from "@ant-design/icons";
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Badge, Button, Statistic, Table, Typography } from "antd";
+import { Badge, Button, Empty, Statistic, Table, Typography } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { useAgents } from "../hooks/use-agents";
 import { useRuns } from "../hooks/use-runs";
@@ -56,7 +56,8 @@ export function DashboardPage() {
 	const { data: stats } = useQuery({
 		queryKey: ["platform-stats"],
 		queryFn: () => apiGet<PlatformStats>("/stats"),
-		refetchInterval: 15_000,
+		refetchInterval: 10_000,
+		retry: 2,
 	});
 
 	const recentRuns = [...runs]
@@ -261,27 +262,43 @@ export function DashboardPage() {
 					<Typography.Title level={5} style={{ margin: "0 0 8px 0" }}>
 						Active Agents
 					</Typography.Title>
-					<Table
-						dataSource={agents}
-						columns={agentColumns}
-						rowKey="id"
-						size="small"
-						bordered
-						pagination={false}
-					/>
+				<Table
+					dataSource={agents}
+					columns={agentColumns}
+					rowKey="id"
+					size="small"
+					bordered
+					pagination={false}
+					locale={{
+						emptyText: (
+							<Empty
+								description="No agents configured yet"
+								image={Empty.PRESENTED_IMAGE_SIMPLE}
+							/>
+						),
+					}}
+				/>
 				</div>
 				<div className="bordered-section">
 					<Typography.Title level={5} style={{ margin: "0 0 8px 0" }}>
 						Recent Activity
 					</Typography.Title>
-					<Table
-						dataSource={recentRuns}
-						columns={runColumns}
-						rowKey="id"
-						size="small"
-						bordered
-						pagination={false}
-					/>
+				<Table
+					dataSource={recentRuns}
+					columns={runColumns}
+					rowKey="id"
+					size="small"
+					bordered
+					pagination={false}
+					locale={{
+						emptyText: (
+							<Empty
+								description="No runs yet"
+								image={Empty.PRESENTED_IMAGE_SIMPLE}
+							/>
+						),
+					}}
+				/>
 				</div>
 			</div>
 
