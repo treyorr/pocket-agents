@@ -1,17 +1,16 @@
 /**
  * Runs service — durable agent execution with state machine + streaming handler.
- * Each run tracks input → AG-UI events → output with full event timeline.
+ * Each run tracks input -> AI SDK events -> output with full event timeline.
  *
- * State machine: pending → running → completed | failed
+ * State machine: pending -> running -> completed | failed
  *
  * @module api/runs
  */
 
 import { randomUUID } from "node:crypto";
-import type { AGUIEvent } from "@tanstack/ai";
-import { chat, maxIterations, toServerSentEventsResponse } from "@tanstack/ai";
+import { type CoreMessage, streamText } from "ai";
 import { db } from "../db";
-import { logAndForward } from "../runtime/executor";
+import { createRunCallbacks, markRunFailed } from "../runtime/executor";
 import { resolveAgent } from "../runtime/resolve";
 import type {
 	CreateRunInput,
@@ -65,13 +64,16 @@ export const RunService = {
 		return result.rows as unknown as RunRow[];
 	},
 
-	/** Update run status and optional fields. */
+	/** Update run status and optional fields (including token counts). */
 	async updateStatus(
 		id: string,
 		status: RunStatus,
 		extra?: {
 			output_json?: string;
 			pending_tool_call_json?: string | null;
+			tokens_prompt?: number;
+			tokens_completion?: number;
+			tokens_total?: number;
 		},
 	): Promise<RunRow | null> {
 		const now = Date.now();
@@ -85,6 +87,18 @@ export const RunService = {
 		if (extra?.pending_tool_call_json !== undefined) {
 			sets.push("pending_tool_call_json = ?");
 			args.push(extra.pending_tool_call_json);
+		}
+		if (extra?.tokens_prompt !== undefined) {
+			sets.push("tokens_prompt = ?");
+			args.push(extra.tokens_prompt);
+		}
+		if (extra?.tokens_completion !== undefined) {
+			sets.push("tokens_completion = ?");
+			args.push(extra.tokens_completion);
+		}
+		if (extra?.tokens_total !== undefined) {
+			sets.push("tokens_total = ?");
+			args.push(extra.tokens_total);
 		}
 
 		args.push(id);
@@ -114,7 +128,7 @@ export const RunService = {
 // ── Event Service ───────────────────────────────────────────
 
 export const EventService = {
-	/** Append an event to the timeline. Type is any AG-UI event type string. */
+	/** Append an event to the timeline. */
 	async log(
 		runId: string | null,
 		type: string,
@@ -149,8 +163,11 @@ export const EventService = {
 // ── Streaming Run Handler ───────────────────────────────────
 
 /**
- * POST /api/agents/:id/runs — create a durable run that streams AG-UI
- * events AND logs them to the events table.
+ * POST /api/agents/:id/runs — create a durable run that streams AI SDK
+ * data stream events AND logs them to the events table.
+ *
+ * Uses Vercel AI SDK's streamText() with run callbacks for event logging.
+ * Returns an AI SDK DataStream response compatible with useChat() clients.
  */
 export async function handleRun(
 	req: Request,
@@ -197,42 +214,46 @@ export async function handleRun(
 			});
 		}
 
-		// Transition to running
-		await RunService.updateStatus(run.id, "running");
-
 		// Build messages from input
-		const messages = [
-			{
-				role: "user" as const,
+		const messages: CoreMessage[] = [];
+
+		// If body.messages is provided (AI SDK format), use directly
+		if (Array.isArray(body.messages) && body.messages.length > 0) {
+			messages.push(...(body.messages as CoreMessage[]));
+		} else {
+			// Otherwise build from input object
+			messages.push({
+				role: "user",
 				content: userMessage || JSON.stringify(body.input),
-			},
-		];
+			});
+		}
 
-		// Get the raw AG-UI stream from TanStack AI
-		const rawStream = chat({
-			adapter: resolved.adapter,
-			// biome-ignore lint/suspicious/noExplicitAny: messages are dynamic from user input
-			messages: messages as any,
+		// Create run callbacks for event logging
+		const callbacks = createRunCallbacks({ runId: run.id });
+
+		// Stream with AI SDK + durable logging callbacks
+		const result = streamText({
+			model: resolved.model,
+			system: resolved.systemPrompts.join("\n\n"),
+			messages,
 			tools: resolved.tools,
-			systemPrompts:
-				resolved.systemPrompts.length > 0 ? resolved.systemPrompts : undefined,
-			agentLoopStrategy: maxIterations(
-				resolved.agentConfig.max_iterations ?? 10,
-			),
-			modelOptions: resolved.modelOptions,
+			maxSteps: resolved.agentConfig.max_iterations ?? 10,
+			temperature: resolved.agentConfig.temperature,
+			onStepFinish: callbacks.onStepFinish,
+			onFinish: callbacks.onFinish,
 		});
-
-		// Intercept: log each event to DB, then forward to client
-		const loggedStream = logAndForward(
-			rawStream as AsyncIterable<AGUIEvent>,
-			run.id,
-		);
 
 		logger.info("Run streaming started", {
 			runId: run.id,
 			agentId: params.id,
 		});
-		return toServerSentEventsResponse(loggedStream);
+
+		// Return AI SDK DataStream response — compatible with useChat()
+		return result.toDataStreamResponse({
+			headers: {
+				"X-Run-Id": run.id,
+			},
+		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
 		logger.error("Run creation failed", {
@@ -246,8 +267,8 @@ export async function handleRun(
 // ── Replay Handler ──────────────────────────────────────────
 
 /**
- * GET /api/runs/:id/replay — stream stored events as SSE.
- * Reads events from DB and replays them as if they were live.
+ * GET /api/runs/:id/replay — stream stored events as SSE for replay.
+ * Reads events from DB and streams them as Server-Sent Events.
  */
 export async function replayRun(
 	_req: Request,
@@ -260,11 +281,27 @@ export async function replayRun(
 
 	const events = await EventService.listForRun(params.id);
 
-	async function* generateEvents(): AsyncGenerator<AGUIEvent> {
-		for (const event of events) {
-			yield JSON.parse(event.payload_json);
-		}
-	}
+	// Stream events as SSE
+	const encoder = new TextEncoder();
+	const stream = new ReadableStream({
+		start(controller) {
+			for (const event of events) {
+				const parsed = JSON.parse(event.payload_json);
+				const sseData = `event: ${event.type}\ndata: ${JSON.stringify(parsed)}\n\n`;
+				controller.enqueue(encoder.encode(sseData));
+			}
+			// Send done event
+			controller.enqueue(encoder.encode("event: done\ndata: {}\n\n"));
+			controller.close();
+		},
+	});
 
-	return toServerSentEventsResponse(generateEvents());
+	return new Response(stream, {
+		headers: {
+			"Content-Type": "text/event-stream",
+			"Cache-Control": "no-cache",
+			Connection: "keep-alive",
+			"X-Run-Id": run.id,
+		},
+	});
 }

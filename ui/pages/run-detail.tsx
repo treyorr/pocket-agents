@@ -70,6 +70,7 @@ function getEventLabel(event: EventRow): string {
 			return `Tool call: ${payload.toolName ?? "unknown"}`;
 		case "TOOL_CALL_ARGS":
 			return `Args: ${payload.delta ?? ""}`;
+		case "TOOL_CALL_RESULT":
 		case "TOOL_CALL_END":
 			return `Tool result: ${payload.toolName ?? "done"}`;
 		case "STEP_STARTED":
@@ -128,6 +129,15 @@ export function RunDetailPage() {
 						<Text className="mono">{(duration / 1000).toFixed(1)}s</Text>
 					</Descriptions.Item>
 					<Descriptions.Item label="Events">{events.length}</Descriptions.Item>
+					{run.tokens_total > 0 && (
+						<Descriptions.Item label="Tokens">
+							<Text className="mono">
+								{run.tokens_total.toLocaleString()} total
+								({run.tokens_prompt.toLocaleString()} prompt,{" "}
+								{run.tokens_completion.toLocaleString()} completion)
+							</Text>
+						</Descriptions.Item>
+					)}
 				</Descriptions>
 			</div>
 

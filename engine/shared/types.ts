@@ -282,11 +282,14 @@ export interface RunRow {
 	output_json: string | null;
 	status: RunStatus;
 	pending_tool_call_json: string | null;
+	tokens_prompt: number;
+	tokens_completion: number;
+	tokens_total: number;
 	created_at: number;
 	updated_at: number;
 }
 
-// ── Events (append-only timeline — AG-UI event types) ───────
+// ── Events (append-only run event timeline) ─────────────────
 
 export interface EventRow {
 	id: number;
