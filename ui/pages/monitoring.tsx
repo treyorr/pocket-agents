@@ -148,9 +148,7 @@ export function MonitoringPage() {
 						</Text>
 					);
 				const duration = record.updated_at - record.created_at;
-				return (
-					<Text className="mono">{formatDuration(duration)}</Text>
-				);
+				return <Text className="mono">{formatDuration(duration)}</Text>;
 			},
 		},
 		{
@@ -341,9 +339,7 @@ export function MonitoringPage() {
 								width: 140,
 								render: (agentId: string) => {
 									const agent = agents.find((a) => a.id === agentId);
-									return (
-										<Text>{agent?.name ?? agentId.slice(0, 12)}</Text>
-									);
+									return <Text>{agent?.name ?? agentId.slice(0, 12)}</Text>;
 								},
 							},
 							{

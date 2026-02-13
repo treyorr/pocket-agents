@@ -134,8 +134,8 @@ export function RunDetailPage() {
 					{run.tokens_total > 0 && (
 						<Descriptions.Item label="Tokens">
 							<Text className="mono">
-								{run.tokens_total.toLocaleString()} total
-								({run.tokens_prompt.toLocaleString()} prompt,{" "}
+								{run.tokens_total.toLocaleString()} total (
+								{run.tokens_prompt.toLocaleString()} prompt,{" "}
 								{run.tokens_completion.toLocaleString()} completion)
 							</Text>
 						</Descriptions.Item>

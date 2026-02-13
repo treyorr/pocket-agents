@@ -11,6 +11,7 @@
  * @module server/auth
  */
 
+import { AuthService } from "../api/auth";
 import { KeyService } from "../api/keys";
 import { getConfig } from "../config";
 import type { AuthIdentity } from "../shared/types";
@@ -26,10 +27,11 @@ function extractToken(req: Request): string | null {
 	return header.trim();
 }
 
-/** Whether auth is enabled (--admin-key was provided). */
-export function isAuthEnabled(): boolean {
+/** Whether auth is enabled (--admin-key was provided OR admin users exist). */
+export async function isAuthEnabled(): Promise<boolean> {
 	const config = getConfig();
-	return !!config?.adminKey;
+	if (config?.adminKey) return true;
+	return await AuthService.isInitialized();
 }
 
 /**
@@ -43,7 +45,8 @@ export function isAuthEnabled(): boolean {
 export async function resolveIdentity(
 	req: Request,
 ): Promise<AuthIdentity | Response | null> {
-	if (!isAuthEnabled()) return null;
+	// If no admin key AND no admin users, we are in open dev mode / setup mode
+	if (!(await isAuthEnabled())) return null;
 
 	const token = extractToken(req);
 	if (!token) {
@@ -55,15 +58,28 @@ export async function resolveIdentity(
 
 	const config = getConfig();
 
-	// Check bootstrap admin key (from --admin-key CLI flag)
-	if (token === config.adminKey) {
+	// 1. Check bootstrap admin key (from --admin-key CLI flag)
+	if (config?.adminKey && token === config.adminKey) {
 		return { type: "admin-bootstrap" };
 	}
 
-	// Check database API keys
+	// 2. Check for JWT (Superuser)
+	try {
+		const payload = AuthService.verify(token);
+		if (typeof payload === "object" && payload.type === "admin") {
+			return { type: "admin-user", userId: payload.id as string };
+		}
+	} catch (_e) {
+		// Not a valid JWT, fall through to check DB keys
+	}
+
+	// 3. Check database API keys
 	const keyRow = await KeyService.validate(token);
 	if (!keyRow) {
-		return Response.json({ error: "Invalid API key" }, { status: 401 });
+		return Response.json(
+			{ error: "Invalid API key or token" },
+			{ status: 401 },
+		);
 	}
 
 	if (keyRow.scope === "admin") {
@@ -84,7 +100,11 @@ export async function resolveIdentity(
 /** Check if an identity has admin-level access. */
 export function isAdmin(identity: AuthIdentity | null): boolean {
 	if (identity === null) return true; // Dev mode: everything is open
-	return identity.type === "admin-bootstrap" || identity.type === "admin-key";
+	return (
+		identity.type === "admin-bootstrap" ||
+		identity.type === "admin-key" ||
+		identity.type === "admin-user"
+	);
 }
 
 /**

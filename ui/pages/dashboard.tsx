@@ -255,50 +255,48 @@ export function DashboardPage() {
 				</Link>
 			</div>
 
-			<div
-				style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}
-			>
+			<div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
 				<div className="bordered-section">
 					<Typography.Title level={5} style={{ margin: "0 0 8px 0" }}>
 						Active Agents
 					</Typography.Title>
-				<Table
-					dataSource={agents}
-					columns={agentColumns}
-					rowKey="id"
-					size="small"
-					bordered
-					pagination={false}
-					locale={{
-						emptyText: (
-							<Empty
-								description="No agents configured yet"
-								image={Empty.PRESENTED_IMAGE_SIMPLE}
-							/>
-						),
-					}}
-				/>
+					<Table
+						dataSource={agents}
+						columns={agentColumns}
+						rowKey="id"
+						size="small"
+						bordered
+						pagination={false}
+						locale={{
+							emptyText: (
+								<Empty
+									description="No agents configured yet"
+									image={Empty.PRESENTED_IMAGE_SIMPLE}
+								/>
+							),
+						}}
+					/>
 				</div>
 				<div className="bordered-section">
 					<Typography.Title level={5} style={{ margin: "0 0 8px 0" }}>
 						Recent Activity
 					</Typography.Title>
-				<Table
-					dataSource={recentRuns}
-					columns={runColumns}
-					rowKey="id"
-					size="small"
-					bordered
-					pagination={false}
-					locale={{
-						emptyText: (
-							<Empty
-								description="No runs yet"
-								image={Empty.PRESENTED_IMAGE_SIMPLE}
-							/>
-						),
-					}}
-				/>
+					<Table
+						dataSource={recentRuns}
+						columns={runColumns}
+						rowKey="id"
+						size="small"
+						bordered
+						pagination={false}
+						locale={{
+							emptyText: (
+								<Empty
+									description="No runs yet"
+									image={Empty.PRESENTED_IMAGE_SIMPLE}
+								/>
+							),
+						}}
+					/>
 				</div>
 			</div>
 

@@ -191,7 +191,11 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 		onFinish: async (result: {
 			text: string;
 			finishReason: string;
-			usage: { promptTokens: number; completionTokens: number; totalTokens: number };
+			usage: {
+				promptTokens: number;
+				completionTokens: number;
+				totalTokens: number;
+			};
 		}) => {
 			await startPromise;
 
@@ -266,7 +270,7 @@ export async function markRunFailed(
 	});
 	logger.error("Run failed", { runId, error: msg });
 
-	fireCallbackIfNeeded(runId).catch(() => { });
+	fireCallbackIfNeeded(runId).catch(() => {});
 }
 
 // ── Async Callback Support ──────────────────────────────────

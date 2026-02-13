@@ -13,9 +13,9 @@
  */
 
 import { type CoreMessage, streamText } from "ai";
+import { createRunCallbacks } from "../runtime/executor";
 import { resolveAgent } from "../runtime/resolve";
 import { logger } from "../utils/logger";
-import { createRunCallbacks } from "../runtime/executor";
 import { RunService } from "./runs";
 
 /** POST /api/agents/:id/chat — streaming ephemeral LLM conversation */

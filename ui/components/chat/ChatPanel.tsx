@@ -1,8 +1,4 @@
-import {
-	ClearOutlined,
-	LoadingOutlined,
-	SendOutlined,
-} from "@ant-design/icons";
+import { ClearOutlined, SendOutlined } from "@ant-design/icons";
 import { useChat } from "ai/react";
 import { App, Button, Input, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";

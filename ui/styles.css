@@ -297,7 +297,7 @@ body,
 .chat-panel {
 	display: flex;
 	flex-direction: column;
-	padding: 0 !important;
+	padding: 0;
 }
 
 .chat-panel-header {

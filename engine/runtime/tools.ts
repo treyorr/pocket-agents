@@ -12,7 +12,7 @@
  * @module runtime/tools
  */
 
-import { tool as createTool, jsonSchema as createJsonSchema } from "ai";
+import { jsonSchema as createJsonSchema, tool as createTool } from "ai";
 import { CollectionService } from "../api/collections";
 import { ToolService } from "../api/tools";
 import type { ToolHttpConfig, ToolRow } from "../shared/types";

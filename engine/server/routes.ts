@@ -14,6 +14,7 @@
  */
 
 import { AgentService } from "../api/agents";
+import { AuthService } from "../api/auth";
 import { handleChat } from "../api/chat";
 import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
@@ -27,7 +28,6 @@ import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
 import { ingestFile } from "../runtime/ingestion";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
-import { validateToolArgs } from "../utils/validation";
 import { requireAdmin, requireAgentAccess } from "./auth";
 import { badRequest, getParams, notFound, serverError } from "./helpers";
 
@@ -41,6 +41,79 @@ export const routes = {
 			version: "0.1.0",
 			status: "running",
 		}),
+
+	// ── Auth (Superuser) ────────────────────────────────────
+	"/api/auth/init": {
+		async GET() {
+			try {
+				const initialized = await AuthService.isInitialized();
+				return Response.json({ initialized });
+			} catch (e) {
+				return serverError(e, "Auth check");
+			}
+		},
+	},
+
+	"/api/auth/setup": {
+		async POST(req: Request) {
+			const body = await req.json();
+			if (!body.email || !body.password) {
+				return badRequest("email and password are required");
+			}
+
+			try {
+				const user = await AuthService.setup(body.email, body.password);
+				// Auto-login after setup
+				const { token } = await AuthService.login(body.email, body.password);
+				return Response.json({ user, token }, { status: 201 });
+			} catch (e) {
+				const msg = e instanceof Error ? e.message : String(e);
+				if (msg.includes("already initialized")) {
+					return Response.json({ error: msg }, { status: 403 });
+				}
+				return serverError(e, "Auth setup");
+			}
+		},
+	},
+
+	"/api/auth/login": {
+		async POST(req: Request) {
+			const body = await req.json();
+			if (!body.email || !body.password) {
+				return badRequest("email and password are required");
+			}
+
+			try {
+				const { token, user } = await AuthService.login(
+					body.email,
+					body.password,
+				);
+				return Response.json({ token, user });
+			} catch (_e) {
+				return Response.json(
+					{ error: "Invalid email or password" },
+					{ status: 401 },
+				);
+			}
+		},
+	},
+
+	"/api/auth/me": {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+			// If we get here, auth is valid (identity attached if we needed it)
+			// For now just return "ok" or user info if we attached it to the request?
+			// Middleware returns AuthIdentity. If it's admin-bootstrap or admin-key, we confirm access.
+			// But for superuser JWT, we need to extract user from token in middleware.
+			// Currently requireAdmin checks API keys or CLI flag.
+			// We need to UPDATE requireAdmin to check JWT too.
+			return Response.json({
+				id: typeof auth === "object" ? auth.keyId : "bootstrap",
+				type: typeof auth === "object" ? auth.type : "unknown",
+			});
+		},
+	},
 
 	// ── Models ──────────────────────────────────────────────
 	"/api/models": {
@@ -1066,15 +1139,16 @@ export const routes = {
 						tokenRow = tokenUsage.rows[0] as Record<string, unknown>;
 					}
 				} catch (tokenErr) {
-					logger.warn("Token aggregation query failed (columns may not exist yet)", {
-						error:
-							tokenErr instanceof Error ? tokenErr.message : String(tokenErr),
-					});
+					logger.warn(
+						"Token aggregation query failed (columns may not exist yet)",
+						{
+							error:
+								tokenErr instanceof Error ? tokenErr.message : String(tokenErr),
+						},
+					);
 				}
 
-				const runRow = runStats.rows[0] as
-					| Record<string, unknown>
-					| undefined;
+				const runRow = runStats.rows[0] as Record<string, unknown> | undefined;
 
 				return Response.json({
 					counts: {

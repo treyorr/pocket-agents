@@ -148,7 +148,7 @@ resolveAgent(agentId) → {
 models (
   id TEXT PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,        -- "gpt-4.1-turbo", "text-embedding-3-small"
-  provider TEXT NOT NULL,           -- "openai", "anthropic", "google", "groq", "ollama"
+  provider TEXT NOT NULL,           -- "openai", "anthropic", "google", "groq", "ollama", "openrouter", "grok", "together"
   type TEXT NOT NULL,               -- "chat", "embedding"
   provider_key_id TEXT REFERENCES provider_keys(id),
   config_json TEXT,                 -- provider-specific: base_url, api_version
@@ -312,7 +312,7 @@ These endpoints return a standardized data stream and are consumable by `useChat
 ```
 POST /api/agents/:id/chat
   Body: { messages: CoreMessage[] }
-  Response: AI SDK Data Stream (ephemeral, no DB logging)
+  Response: AI SDK Data Stream (logged as run for monitoring)
   Auth: admin key OR client key scoped to agent
 
 POST /api/agents/:id/runs

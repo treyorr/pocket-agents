@@ -11,7 +11,7 @@
 
 import { google } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import { type EmbeddingModel, embedMany as aiEmbedMany } from "ai";
+import { embedMany as aiEmbedMany, type EmbeddingModel } from "ai";
 import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
 import type { ModelConfig, ModelRow } from "../shared/types";
