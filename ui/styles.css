@@ -76,7 +76,7 @@ body,
 /* Three-column detail layout */
 .detail-columns {
 	display: grid;
-	grid-template-columns: 350px 1fr 400px;
+	grid-template-columns: 400px 1fr 500px;
 	gap: 12px;
 	height: calc(100vh - 100px);
 }

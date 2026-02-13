@@ -14,14 +14,27 @@ interface ToolCallCardProps {
 	onToggle: () => void;
 }
 
-/** Parse tool arguments from the raw string */
-function parseArgs(raw: string): unknown {
-	if (!raw) return {};
-	try {
-		return JSON.parse(raw);
-	} catch {
-		return raw;
+/** Try to parse and format values for display */
+function formatValue(val: unknown): string {
+	if (val === undefined || val === null) return "";
+	if (typeof val === "string") {
+		const trimmed = val.trim();
+		if (!trimmed) return "";
+		// If it looks like JSON, try to parse and pretty-print
+		if (
+			(trimmed.startsWith("{") && trimmed.endsWith("}")) ||
+			(trimmed.startsWith("[") && trimmed.endsWith("]"))
+		) {
+			try {
+				const parsed = JSON.parse(trimmed);
+				return JSON.stringify(parsed, null, 2);
+			} catch {
+				return trimmed;
+			}
+		}
+		return trimmed;
 	}
+	return JSON.stringify(val, null, 2);
 }
 
 /** Find the matching ToolResultPart across all messages */
@@ -60,7 +73,15 @@ export function ToolCallCard({
 }: ToolCallCardProps) {
 	const result = findResult(part.id, messages);
 	const status = deriveStatus(part, result);
-	const args = parseArgs(part.arguments);
+
+	// Try multiple sources for arguments; TanStack AI versions vary
+	const rawArgs =
+		(part as any).args ??
+		(part as any).parameters ??
+		(part as any).input ??
+		part.arguments;
+
+	const argsDisplay = formatValue(rawArgs);
 
 	const statusClass =
 		status === "error"
@@ -102,9 +123,7 @@ export function ToolCallCard({
 				<div className="tool-card-body">
 					<div className="tool-card-section">
 						<div className="tool-card-section-label">Arguments</div>
-						<pre className="tool-card-pre">
-							{typeof args === "string" ? args : JSON.stringify(args, null, 2)}
-						</pre>
+						<pre className="tool-card-pre">{argsDisplay || "{}"}</pre>
 					</div>
 
 					{result && (
@@ -117,7 +136,7 @@ export function ToolCallCard({
 							<pre
 								className={`tool-card-pre ${status === "error" ? "tool-card-pre--error" : ""}`}
 							>
-								{result.error ?? result.content}
+								{formatValue(result.error ?? result.content)}
 							</pre>
 						</div>
 					)}
