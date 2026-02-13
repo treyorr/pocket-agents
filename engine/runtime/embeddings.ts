@@ -1,27 +1,21 @@
 /**
- * Embedding client — model-aware embedding generation via provider APIs.
+ * Embedding client — thin wrapper around the AI SDK `embedMany()` function.
  *
- * Uses raw fetch (web standard) to call embedding endpoints.
- * Each provider has its own request/response shape, handled by adapters.
+ * Resolves the correct provider/model from the database and delegates all
+ * HTTP, batching, and retry logic to the AI SDK.
  *
  * Supports: OpenAI-compatible (OpenAI, Groq, Together), Google, Ollama.
  *
  * @module runtime/embeddings
  */
 
+import { google } from "@ai-sdk/google";
+import { createOpenAI } from "@ai-sdk/openai";
+import { type EmbeddingModel, embedMany as aiEmbedMany } from "ai";
 import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
-import type { ModelRow } from "../shared/types";
+import type { ModelConfig, ModelRow } from "../shared/types";
 import { logger } from "../utils/logger";
-
-const OPENAI_COMPATIBLE_BASE_URLS: Record<string, string> = {
-	openai: "https://api.openai.com/v1",
-	groq: "https://api.groq.com/openai/v1",
-	together: "https://api.together.xyz/v1",
-};
-
-const GOOGLE_BASE_URL = "https://generativelanguage.googleapis.com/v1beta";
-const OLLAMA_BASE_URL = "http://localhost:11434";
 
 /** Default dimensions per well-known embedding model. */
 const KNOWN_DIMENSIONS: Record<string, number> = {
@@ -35,9 +29,6 @@ const KNOWN_DIMENSIONS: Record<string, number> = {
 };
 
 const DEFAULT_DIMENSIONS = 1536;
-
-/** Timeout for embedding API calls (ms). */
-const EMBEDDING_TIMEOUT_MS = 30_000;
 
 /** Resolve the embedding dimensions for a model. */
 export function getEmbeddingDimensions(
@@ -55,6 +46,54 @@ export interface EmbedResult {
 }
 
 /**
+ * Resolve an AI SDK EmbeddingModel from a database model row.
+ */
+function resolveEmbeddingModel(
+	modelRow: ModelRow,
+	apiKey?: string,
+	modelConfig?: ModelConfig,
+): EmbeddingModel<string> {
+	const modelName = modelRow.name;
+	const baseUrl = modelConfig?.base_url as string | undefined;
+
+	switch (modelRow.provider) {
+		case "openai": {
+			const openai = createOpenAI({ apiKey, baseURL: baseUrl });
+			return openai.embedding(modelName);
+		}
+		case "groq": {
+			const groq = createOpenAI({
+				baseURL: baseUrl ?? "https://api.groq.com/openai/v1",
+				apiKey,
+			});
+			return groq.embedding(modelName);
+		}
+		case "together": {
+			const together = createOpenAI({
+				baseURL: baseUrl ?? "https://api.together.xyz/v1",
+				apiKey,
+			});
+			return together.embedding(modelName);
+		}
+		case "google": {
+			if (apiKey) {
+				process.env.GOOGLE_GENERATIVE_AI_API_KEY = apiKey;
+			}
+			return google.textEmbeddingModel(modelName);
+		}
+		case "ollama": {
+			const ollama = createOpenAI({
+				baseURL: baseUrl ?? "http://localhost:11434/v1",
+				apiKey: "ollama", // dummy key required by the SDK
+			});
+			return ollama.embedding(modelName);
+		}
+		default:
+			throw new Error(`Unsupported embedding provider: ${modelRow.provider}`);
+	}
+}
+
+/**
  * Generate embeddings for one or more texts using the specified model.
  * Resolves API key from the model's linked provider key automatically.
  */
@@ -62,200 +101,51 @@ export async function embed(
 	modelId: string,
 	texts: string[],
 ): Promise<EmbedResult> {
-	const model = await ModelService.getById(modelId);
-	if (!model) throw new Error(`Embedding model not found: ${modelId}`);
-	if (model.type !== "embedding") {
+	const modelRow = await ModelService.getById(modelId);
+	if (!modelRow) throw new Error(`Embedding model not found: ${modelId}`);
+	if (modelRow.type !== "embedding") {
 		throw new Error(
-			`Model "${model.name}" is type "${model.type}", expected "embedding"`,
+			`Model "${modelRow.name}" is type "${modelRow.type}", expected "embedding"`,
 		);
 	}
 
-	const apiKey = model.provider_key_id
-		? ((await ProviderKeyService.getDecryptedValue(model.provider_key_id)) ??
-			undefined)
+	// Resolve API key
+	let apiKey: string | undefined;
+	if (modelRow.provider_key_id) {
+		apiKey =
+			(await ProviderKeyService.getDecryptedValue(modelRow.provider_key_id)) ??
+			undefined;
+	}
+
+	// Parse model config
+	const modelConfig: ModelConfig = modelRow.config_json
+		? JSON.parse(modelRow.config_json)
+		: {};
+
+	const manualDimensions = modelConfig.dimensions
+		? Number(modelConfig.dimensions)
 		: undefined;
 
-	const config = model.config_json ? JSON.parse(model.config_json) : {};
-	const baseUrl = config.base_url as string | undefined;
-	const manualDimensions = config.dimensions
-		? Number(config.dimensions)
-		: undefined;
+	// Resolve AI SDK embedding model
+	const model = resolveEmbeddingModel(modelRow, apiKey, modelConfig);
 
-	switch (model.provider) {
-		case "openai":
-		case "groq":
-		case "together":
-			return embedOpenAICompatible(
-				model,
-				texts,
-				apiKey,
-				baseUrl,
-				manualDimensions,
-			);
-		case "google":
-			return embedGoogle(model, texts, apiKey, baseUrl, manualDimensions);
-		case "ollama":
-			return embedOllama(model, texts, baseUrl, manualDimensions);
-		default:
-			throw new Error(`Unsupported embedding provider: ${model.provider}`);
-	}
-}
-
-/** OpenAI-compatible embedding API (OpenAI, Groq, Together). */
-async function embedOpenAICompatible(
-	model: ModelRow,
-	texts: string[],
-	apiKey?: string,
-	baseUrl?: string,
-	manualDimensions?: number,
-): Promise<EmbedResult> {
-	const url = `${baseUrl ?? OPENAI_COMPATIBLE_BASE_URLS[model.provider]}/embeddings`;
-	if (!apiKey && !baseUrl) {
-		throw new Error(
-			`Missing API key for embedding provider "${model.provider}"`,
-		);
-	}
-
-	const res = await fetch(url, {
-		method: "POST",
-		headers: {
-			"Content-Type": "application/json",
-			...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-		},
-		body: JSON.stringify({
-			model: model.name,
-			input: texts,
-		}),
-		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
+	logger.debug("Generating embeddings via AI SDK", {
+		model: modelRow.name,
+		provider: modelRow.provider,
+		textCount: texts.length,
 	});
 
-	if (!res.ok) {
-		const body = await res.text();
-		logger.error("Embedding API error", { status: res.status, body });
-		throw new Error(
-			`Embedding API error (${res.status}): ${body.slice(0, 200)}`,
-		);
-	}
+	// Call AI SDK embedMany
+	const { embeddings } = await aiEmbedMany({ model, values: texts });
 
-	const data = (await res.json()) as {
-		data: Array<{ embedding: number[] }>;
-		model: string;
-	};
-
-	if (!data.data || data.data.length === 0) {
-		throw new Error("Embedding API returned empty response");
-	}
-
-	const embeddings = data.data.map((d) => new Float32Array(d.embedding));
+	// Convert number[][] to Float32Array[] (preserving downstream interface)
+	const float32Embeddings = embeddings.map((e) => new Float32Array(e));
 
 	return {
-		embeddings,
+		embeddings: float32Embeddings,
 		dimensions:
-			embeddings[0]?.length ??
-			getEmbeddingDimensions(model.name, manualDimensions),
-		model: data.model ?? model.name,
-	};
-}
-
-/** Google Gemini embedding API. */
-async function embedGoogle(
-	model: ModelRow,
-	texts: string[],
-	apiKey?: string,
-	baseUrl?: string,
-	manualDimensions?: number,
-): Promise<EmbedResult> {
-	const base = baseUrl ?? GOOGLE_BASE_URL;
-	if (!apiKey) {
-		throw new Error("Missing API key for Google embedding model");
-	}
-
-	// Google uses batchEmbedContents for multiple texts
-	const url = `${base}/models/${model.name}:batchEmbedContents?key=${apiKey}`;
-
-	const res = await fetch(url, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({
-			requests: texts.map((text) => ({
-				model: `models/${model.name}`,
-				content: { parts: [{ text }] },
-			})),
-		}),
-		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
-	});
-
-	if (!res.ok) {
-		const body = await res.text();
-		logger.error("Google embedding error", { status: res.status, body });
-		throw new Error(
-			`Google embedding error (${res.status}): ${body.slice(0, 200)}`,
-		);
-	}
-
-	const data = (await res.json()) as {
-		embeddings: Array<{ values: number[] }>;
-	};
-
-	if (!data.embeddings || data.embeddings.length === 0) {
-		throw new Error("Google embedding API returned empty response");
-	}
-
-	const embeddings = data.embeddings.map((e) => new Float32Array(e.values));
-
-	return {
-		embeddings,
-		dimensions:
-			embeddings[0]?.length ??
-			getEmbeddingDimensions(model.name, manualDimensions),
-		model: model.name,
-	};
-}
-
-/** Ollama embedding API. */
-async function embedOllama(
-	model: ModelRow,
-	texts: string[],
-	baseUrl?: string,
-	manualDimensions?: number,
-): Promise<EmbedResult> {
-	const base = baseUrl ?? OLLAMA_BASE_URL;
-
-	// Ollama supports batch via the /api/embed endpoint
-	const res = await fetch(`${base}/api/embed`, {
-		method: "POST",
-		headers: { "Content-Type": "application/json" },
-		body: JSON.stringify({
-			model: model.name,
-			input: texts,
-		}),
-		signal: AbortSignal.timeout(EMBEDDING_TIMEOUT_MS),
-	});
-
-	if (!res.ok) {
-		const body = await res.text();
-		logger.error("Ollama embedding error", { status: res.status, body });
-		throw new Error(
-			`Ollama embedding error (${res.status}): ${body.slice(0, 200)}`,
-		);
-	}
-
-	const data = (await res.json()) as {
-		embeddings: number[][];
-		model: string;
-	};
-
-	if (!data.embeddings || data.embeddings.length === 0) {
-		throw new Error("Ollama embedding API returned empty response");
-	}
-
-	const embeddings = data.embeddings.map((e) => new Float32Array(e));
-
-	return {
-		embeddings,
-		dimensions:
-			embeddings[0]?.length ??
-			getEmbeddingDimensions(model.name, manualDimensions),
-		model: data.model ?? model.name,
+			float32Embeddings[0]?.length ??
+			getEmbeddingDimensions(modelRow.name, manualDimensions),
+		model: modelRow.name,
 	};
 }

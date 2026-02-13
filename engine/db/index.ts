@@ -184,5 +184,20 @@ export async function initDb(dataDir: string): Promise<Client> {
 		"write",
 	);
 
+	// ── Migrations: add columns that may be missing on older databases ──
+	const migrations: string[] = [
+		"ALTER TABLE runs ADD COLUMN tokens_prompt INTEGER DEFAULT 0",
+		"ALTER TABLE runs ADD COLUMN tokens_completion INTEGER DEFAULT 0",
+		"ALTER TABLE runs ADD COLUMN tokens_total INTEGER DEFAULT 0",
+	];
+
+	for (const sql of migrations) {
+		try {
+			await db.execute(sql);
+		} catch (_) {
+			// Column already exists — safe to ignore
+		}
+	}
+
 	return db;
 }

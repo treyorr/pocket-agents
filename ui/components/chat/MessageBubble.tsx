@@ -45,10 +45,20 @@ export function MessageBubble({
 	addToolResult,
 }: MessageBubbleProps) {
 	const isUser = msg.role === "user";
-	const hasContent = !!msg.content;
-	const hasTools = msg.toolInvocations && msg.toolInvocations.length > 0;
 
-	if (!hasContent && !hasTools) {
+	// Use the parts array for chronological timeline rendering.
+	// This ensures text and tool calls appear in the exact order they occurred.
+	const parts = msg.parts;
+
+	// Filter out empty parts
+	const hasVisibleContent = parts.some(
+		(part) =>
+			(part.type === "text" && part.text.trim().length > 0) ||
+			part.type === "tool-invocation" ||
+			part.type === "reasoning",
+	);
+
+	if (!hasVisibleContent) {
 		return null;
 	}
 
@@ -58,25 +68,48 @@ export function MessageBubble({
 		>
 			<div className="message-label">{isUser ? "You" : "Agent"}</div>
 			<div className="message-parts">
-				{hasContent && (
-					<div
-						className="markdown-content"
-						// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
-						dangerouslySetInnerHTML={{
-							__html: renderMarkdown(msg.content),
-						}}
-					/>
-				)}
-
-				{msg.toolInvocations?.map((toolInvocation) => (
-					<ToolCallCard
-						key={toolInvocation.toolCallId}
-						toolInvocation={toolInvocation}
-						expanded={expandedToolCalls.has(toolInvocation.toolCallId)}
-						onToggle={() => onToggleToolCall(toolInvocation.toolCallId)}
-						addToolResult={addToolResult}
-					/>
-				))}
+				{parts.map((part, index) => {
+					switch (part.type) {
+						case "text": {
+							if (!part.text.trim()) return null;
+							return (
+								<div
+									key={`text-${index}`}
+									className="markdown-content"
+									// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
+									dangerouslySetInnerHTML={{
+										__html: renderMarkdown(part.text),
+									}}
+								/>
+							);
+						}
+						case "tool-invocation": {
+							return (
+								<ToolCallCard
+									key={part.toolInvocation.toolCallId}
+									toolInvocation={part.toolInvocation}
+									expanded={expandedToolCalls.has(
+										part.toolInvocation.toolCallId,
+									)}
+									onToggle={() =>
+										onToggleToolCall(part.toolInvocation.toolCallId)
+									}
+									addToolResult={addToolResult}
+								/>
+							);
+						}
+						case "reasoning": {
+							if (!part.reasoning.trim()) return null;
+							return (
+								<div key={`reasoning-${index}`} className="thinking-block">
+									{part.reasoning}
+								</div>
+							);
+						}
+						default:
+							return null;
+					}
+				})}
 			</div>
 		</div>
 	);
