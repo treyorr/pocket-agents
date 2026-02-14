@@ -67,7 +67,7 @@ function snapshotsEqual(a: FormSnapshot, b: FormSnapshot): boolean {
 
 export function AgentDetailPage() {
 	const { message } = App.useApp();
-	const { id } = useParams({ from: "/agents/$id" });
+	const { id } = useParams({ strict: false }) as { id: string };
 	const { agent, loading } = useAgent(id);
 	const { models } = useModels();
 	const { collections } = useCollections();

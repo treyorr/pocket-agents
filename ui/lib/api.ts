@@ -28,8 +28,20 @@ async function apiFetch<T>(
 	path: string,
 	options: RequestInit = {},
 ): Promise<T> {
+	const headers = new Headers(options.headers);
+
+	if (typeof window !== "undefined") {
+		const token = localStorage.getItem("auth_token");
+		if (token) {
+			headers.set("Authorization", `Bearer ${token}`);
+		}
+	}
+
 	try {
-		const res = await fetch(`${API_BASE}${path}`, options);
+		const res = await fetch(`${API_BASE}${path}`, {
+			...options,
+			headers,
+		});
 		return handleResponse<T>(res);
 	} catch (err) {
 		if (err instanceof ApiError) throw err;

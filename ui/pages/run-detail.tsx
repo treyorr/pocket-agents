@@ -85,7 +85,7 @@ function getEventLabel(event: EventRow): string {
 }
 
 export function RunDetailPage() {
-	const { runId } = useParams({ from: "/monitoring/$runId" });
+	const { runId } = useParams({ strict: false }) as { runId: string };
 	const { run, loading } = useRun(runId);
 	const { events } = useRunEvents(runId);
 	const { agents } = useAgents();

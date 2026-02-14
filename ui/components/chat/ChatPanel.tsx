@@ -2,6 +2,7 @@ import { ClearOutlined, SendOutlined } from "@ant-design/icons";
 import { useChat } from "ai/react";
 import { App, Button, Input, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
+import { useAuth } from "../../lib/auth-context";
 import { MessageBubble } from "./MessageBubble";
 
 const { Title } = Typography;
@@ -12,6 +13,7 @@ interface ChatPanelProps {
 
 export function ChatPanel({ agentId }: ChatPanelProps) {
 	const { message: antMessage } = App.useApp();
+	const { token } = useAuth();
 
 	const {
 		messages,
@@ -24,6 +26,7 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 		addToolResult,
 	} = useChat({
 		api: `/api/agents/${agentId}/chat`,
+		headers: token ? { Authorization: `Bearer ${token}` } : {},
 		onError: (err) => {
 			antMessage.error(err.message);
 		},

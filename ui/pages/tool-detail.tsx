@@ -85,7 +85,7 @@ function generateExampleFromSchema(schema: any): any {
 
 export function ToolDetailPage() {
 	const { message } = App.useApp();
-	const { id } = useParams({ from: "/tools/$id" });
+	const { id } = useParams({ strict: false }) as { id: string };
 	const { tool, loading } = useTool(id);
 	const { update, loading: saving } = useUpdateTool();
 	const {

@@ -35,7 +35,7 @@ const { Text, Title } = Typography;
 
 export function KnowledgeDetailPage() {
 	const { message } = App.useApp();
-	const { id } = useParams({ from: "/knowledge/$id" });
+	const { id } = useParams({ strict: false }) as { id: string };
 	const { collection, loading } = useCollection(id);
 	const { documents, refetch: refetchDocs } = useCollectionDocuments(id);
 	const { search, results, loading: searching } = useSearchCollection();

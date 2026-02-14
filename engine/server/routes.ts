@@ -117,7 +117,10 @@ export const routes = {
 
 	// ── Models ──────────────────────────────────────────────
 	"/api/models": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const models = await ModelService.list();
 			logger.debug("Listed models", { count: models.length });
 			return Response.json(models);
@@ -190,7 +193,10 @@ export const routes = {
 
 	// ── Provider Keys ──────────────────────────────────────
 	"/api/provider-keys": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const keys = await ProviderKeyService.list();
 			logger.debug("Listed provider keys", { count: keys.length });
 			return Response.json(keys);
@@ -252,7 +258,10 @@ export const routes = {
 
 	// ── Agents ──────────────────────────────────────────────
 	"/api/agents": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const agents = await AgentService.list();
 			logger.debug("Listed agents", { count: agents.length });
 			return Response.json(agents);
@@ -301,6 +310,10 @@ export const routes = {
 	"/api/agents/:id": {
 		async GET(req: Request) {
 			const { id } = getParams<{ id: string }>(req);
+			// Allow admin OR client key with scope for this agent logic
+			const auth = await requireAgentAccess(req, id);
+			if (auth instanceof Response) return auth;
+
 			const agent = await AgentService.getById(id);
 			if (!agent) {
 				return notFound("Agent");
@@ -451,7 +464,10 @@ export const routes = {
 
 	// ── Collections (Knowledge Bases) ─────────────────────────
 	"/api/collections": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const collections = await CollectionService.list();
 			logger.debug("Listed collections", { count: collections.length });
 			return Response.json(collections);
@@ -515,6 +531,9 @@ export const routes = {
 
 	"/api/collections/:id": {
 		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
@@ -564,6 +583,9 @@ export const routes = {
 	// ── Collection Documents ──────────────────────────────────
 	"/api/collections/:id/documents": {
 		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
@@ -579,6 +601,12 @@ export const routes = {
 	// ── Collection Search (RAG Tester) ────────────────────────
 	"/api/collections/:id/search": {
 		async POST(req: Request) {
+			// Search could be allowed for agents... but for now restrict to admin/UI usage?
+			// Or check agent access if we link collections to agents. 
+			// For now, let's keep it Admin-only as it's a "Tester" feature in UI.
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const { id } = getParams<{ id: string }>(req);
 			const collection = await CollectionService.getById(id);
 			if (!collection) {
@@ -747,7 +775,10 @@ export const routes = {
 
 	// ── Tools ────────────────────────────────────────────────
 	"/api/tools": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const tools = await ToolService.list();
 			logger.debug("Listed tools", { count: tools.length });
 			return Response.json(tools);
@@ -1177,12 +1208,12 @@ export const routes = {
 						agent_id: r.agent_id,
 						error: r.output_json
 							? (() => {
-									try {
-										return JSON.parse(r.output_json)?.error;
-									} catch {
-										return "Unknown error";
-									}
-								})()
+								try {
+									return JSON.parse(r.output_json)?.error;
+								} catch {
+									return "Unknown error";
+								}
+							})()
 							: "Unknown error",
 						created_at: r.created_at,
 					})),

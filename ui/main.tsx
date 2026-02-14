@@ -9,6 +9,9 @@ import { router } from "./router";
 
 function InnerApp() {
 	const auth = useAuth();
+	if (auth.isLoading) {
+		return <div className="loading-screen">Loading...</div>;
+	}
 	return <RouterProvider router={router} context={{ auth }} />;
 }
 

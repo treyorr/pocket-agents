@@ -39,7 +39,7 @@ export function KnowledgePage() {
 	const [modalOpen, setModalOpen] = useState(false);
 	const [search, setSearch] = useState("");
 	const [form] = Form.useForm();
-	console.log(models);
+
 	const embeddingModels = models.filter((m) => m.type === "embedding");
 
 	const filtered = collections.filter((c) =>
