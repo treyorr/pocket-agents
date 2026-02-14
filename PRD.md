@@ -12,6 +12,15 @@
 ### 1.1 One Sentence
 A single-binary, libsql-backed infrastructure runtime that gives Vercel AI SDK apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
+### 3.4 CLI Interface
+The single binary provides a command-line interface:
+- **`serve`**: Starts the Pocket Agent Runtime.
+  - `--port <number>`: Port to listen on (default: 4631).
+  - `--data-dir <path>`: Path to data directory (default: `./pa_data`).
+  - `--encryption-key <key>`: (Optional) Master key for encryption. Auto-generated if omitted.
+  - `--admin-key <key>`: (Optional) **Bootstrap / Recovery Key**. If provided, enables production auth and allows access as a Bearer token, bypassing DB auth. Omit for standard DB-based auth.
+  - `--log-level <level>`: (Optional) Set logging verbosity: `debug`, `info`, `warn`, `error` (default: `info`).
+
 ### 1.2 Core Value Proposition
 Vercel AI SDK provides `streamText()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the provider key vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your Vercel AI SDK app.
 

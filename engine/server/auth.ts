@@ -30,7 +30,9 @@ function extractToken(req: Request): string | null {
 /** Whether auth is enabled (--admin-key was provided OR admin users exist). */
 export async function isAuthEnabled(): Promise<boolean> {
 	const config = getConfig();
+	// If admin key is provided via CLI, auth is enabled (recovery mode)
 	if (config?.adminKey) return true;
+	// Otherwise, auth is enabled only if an admin user has been created (TOFU)
 	return await AuthService.isInitialized();
 }
 

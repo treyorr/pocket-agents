@@ -15,7 +15,7 @@ function errorMessage(error: unknown): string | null {
 export function useApiKeys() {
 	const query = useQuery({
 		queryKey: queryKeys.apiKeys,
-		queryFn: () => apiGet<ApiKeyPublic[]>("/admin/keys"),
+		queryFn: () => apiGet<ApiKeyPublic[]>("/admin/api-keys"),
 	});
 	return {
 		keys: query.data ?? [],
@@ -29,7 +29,7 @@ export function useCreateApiKey() {
 	const qc = useQueryClient();
 	const mutation = useMutation({
 		mutationFn: (input: CreateApiKeyInput) =>
-			apiPost<ApiKeyCreated>("/admin/keys", input),
+			apiPost<ApiKeyCreated>("/admin/api-keys", input),
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.apiKeys }),
 	});
 	return {
@@ -42,7 +42,7 @@ export function useCreateApiKey() {
 export function useDeleteApiKey() {
 	const qc = useQueryClient();
 	const mutation = useMutation({
-		mutationFn: (id: string) => apiDelete(`/admin/keys/${id}`),
+		mutationFn: (id: string) => apiDelete(`/admin/api-keys/${id}`),
 		onSuccess: () => qc.invalidateQueries({ queryKey: queryKeys.apiKeys }),
 	});
 	return {

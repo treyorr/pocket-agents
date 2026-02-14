@@ -20,6 +20,21 @@ export async function log(level: LogLevel, message: string, data?: unknown) {
 		data,
 	};
 
+	// Determine numeric level
+	const priorities = {
+		[LogLevel.DEBUG]: 0,
+		[LogLevel.INFO]: 1,
+		[LogLevel.WARN]: 2,
+		[LogLevel.ERROR]: 3,
+	};
+
+	const currentLevel = config?.logLevel || LogLevel.INFO;
+	const currentPriority = priorities[currentLevel as LogLevel] ?? 1;
+	const msgPriority = priorities[level] ?? 1;
+
+	// Skip if message priority is lower than configured level
+	if (msgPriority < currentPriority) return;
+
 	// Log to console immediately (direct console calls to avoid recursion)
 	const consoleMsg = data ? `${message} ${JSON.stringify(data)}` : message;
 	switch (level) {

@@ -82,17 +82,12 @@ Three functions for the streaming pipeline. One database for everything else. On
 | `bun run typecheck` | TypeScript type checking |
 | `bun run start` | Production server |
 
-## CLI Options
-
-```
-./pocket-agents serve [options]
-
-  --port <number>         Port (default: 4631)
-  --data-dir <path>       Data directory (default: ./pa_data)
-  --admin-key <key>       Enable auth (dev mode if omitted)
-  --log-level <level>     debug | info | warn | error
-  --help                  Show help
-```
+## Configuration
+Run with `bun dev` or the built binary.
+- `--port 3000`: Set port (default 4631).
+- `--data-dir ./my_data`: Set data directory.
+- `--admin-key mysecret`: **Bootstrap Key**. Enables checking for `Authorization: Bearer mysecret`. Use for initial setup or recovery.
+- `--log-level debug`: Set log verbosity (`debug`, `info`, `warn`, `error`).
 
 ## API
 

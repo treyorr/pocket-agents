@@ -9,6 +9,7 @@ export interface CLIConfig {
 	encryptionKey: string;
 	/** When set, enables prod-mode auth. Omit for open dev mode. */
 	adminKey?: string;
+	logLevel?: "debug" | "info" | "warn" | "error";
 }
 
 export type ParseResult = {
@@ -31,6 +32,7 @@ export async function parseCli(): Promise<ParseResult> {
 				"data-dir": { type: "string" },
 				"encryption-key": { type: "string" },
 				"admin-key": { type: "string" },
+				"log-level": { type: "string" },
 				help: { type: "boolean" },
 			},
 			strict: true,
@@ -48,8 +50,8 @@ export async function parseCli(): Promise<ParseResult> {
 
 	const command =
 		positionals.length > 0 &&
-		typeof positionals[0] === "string" &&
-		positionals[0]
+			typeof positionals[0] === "string" &&
+			positionals[0]
 			? positionals[0]
 			: "serve";
 	if (command !== "serve") {
@@ -137,6 +139,11 @@ export async function parseCli(): Promise<ParseResult> {
 		logger.warn("No --admin-key — all routes are unprotected (dev mode).");
 	}
 
+	const logLevelRaw = (values["log-level"] as string) || "info";
+	const logLevel = ["debug", "info", "warn", "error"].includes(logLevelRaw)
+		? (logLevelRaw as "debug" | "info" | "warn" | "error")
+		: "info";
+
 	return {
 		command,
 		config: {
@@ -144,6 +151,7 @@ export async function parseCli(): Promise<ParseResult> {
 			dataDir,
 			encryptionKey,
 			adminKey,
+			logLevel,
 		},
 		values,
 		positionals,
@@ -161,6 +169,7 @@ Options:
   --data-dir <path>       Data directory (default: ./pa_data)
   --encryption-key <key>  Provide an encryption key (auto-generated if omitted)
   --admin-key <key>       Enable prod auth (omit for open dev mode)
+  --log-level <level>     Set logging level: debug, info, warn, error (default: info)
   --help                  Show this help message
 `);
 	process.exit(code);

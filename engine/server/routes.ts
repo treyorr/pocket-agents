@@ -381,7 +381,7 @@ export const routes = {
 	},
 
 	// ── API Key Management (admin-only) ─────────────────────
-	"/api/admin/keys": {
+	"/api/admin/api-keys": {
 		async GET(req: Request) {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
@@ -436,7 +436,7 @@ export const routes = {
 		},
 	},
 
-	"/api/admin/keys/:id": {
+	"/api/admin/api-keys/:id": {
 		async GET(req: Request) {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
