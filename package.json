@@ -16,7 +16,7 @@
 	"dependencies": {
 		"@ai-sdk/anthropic": "^1.2.12",
 		"@ai-sdk/google": "^1.2.22",
-		"@ai-sdk/openai": "^1.3.24",
+		"@ai-sdk/openai": "^3.0.29",
 		"@ant-design/icons": "^6.1.0",
 		"@kreuzberg/node": "^4.3.2",
 		"@libsql/client": "^0.15.15",
