@@ -1,107 +1,100 @@
 # PocketAgents
 
-Single-binary infrastructure runtime for Vercel AI SDK.
+Single-binary infrastructure runtime for Vercel AI SDK applications.
 
-PocketAgents gives your `useChat()` app production-ready agents, tools, RAG, monitoring, and auth — no external services required. Download one binary, run it, connect your Vercel AI SDK client.
+PocketAgents provides the backend infrastructure around `streamText()` and `useChat()`: agent configuration, tool gateway, provider key management, RAG, monitoring, and auth. It is not a replacement for Vercel AI SDK.
 
-## 🚀 Quick Start
+## What You Get
 
-1.  **Install & Run**:
-    ```bash
-    bun install
-    bun run dev
-    ```
+- Bun-first, TypeScript runtime (`Bun.serve`)
+- AI SDK-compatible streaming endpoints (`toDataStreamResponse()`)
+- Agent/model/tool/provider-key CRUD APIs
+- HTTP tool proxy with schema validation and approval support
+- Local RAG pipeline (chunk, embed, retrieve, inject)
+- Event logging and run replay from raw Data Stream events
+- Built-in admin console
 
-2.  **Initialize Superuser**:
-    - Open `http://localhost:4631` in your browser.
-    - You will be redirected to the **Setup Page** (first run only).
-    - Create your admin account with an **email and password**.
-    - You will be automatically logged in (JWT token stored in browser).
+## Quick Start (Development)
 
-3.  **Connect Client**:
-    - Use your admin credentials in the UI.
-    - For API access, create a scoped API Key in Settings.
+```bash
+bun install
+bun run dev
+```
 
-## Connect with `useChat()`
+Open [http://localhost:4631](http://localhost:4631) and complete first-time setup.
+
+## Quick Start (Compiled Binary)
+
+```bash
+bun run build
+./pocket-agents serve --data-dir ./pa_data --port 4631
+```
+
+## Connect from `useChat()`
 
 ```tsx
 import { useChat } from "ai/react";
 
 const { messages, input, handleInputChange, handleSubmit } = useChat({
   api: "http://localhost:4631/api/agents/MY_AGENT/chat",
-});
-```
-
-With auth:
-
-```tsx
-const { messages, input, handleInputChange, handleSubmit } = useChat({
-  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
   headers: { Authorization: "Bearer pk_client_xxx" },
 });
 ```
 
-## Features
+## API Surface
 
-- **Agents** — configure LLM model, system prompt, temperature, tool attachments, RAG knowledge
-- **Tools** — HTTP proxy gateway with JSON Editor, provider keys injection, URL interpolation
-- **RAG** — upload documents, chunk/embed/search, passive context injection before `streamText()`
-- **Monitoring** — AI SDK Data Stream timeline, run replay, token usage, tool health metrics
-- **Auth** — admin/client API keys with agent-scoped access control
-- **Admin Console** — built-in React SPA for managing everything
+Streaming endpoints:
 
-## Architecture
+- `POST /api/agents/:id/chat`
+- `POST /api/agents/:id/runs`
+- `GET /api/runs/:id/replay`
 
-```
-PocketAgents = resolveAgent() + streamText() + toDataStreamResponse()
-             + libsql infrastructure
-             + admin console (useChat)
-             + event logging (raw Data Stream → events table)
-```
+Management endpoints:
 
-Three functions for the streaming pipeline. One database for everything else. One binary to ship it.
+- `/api/agents`
+- `/api/models`
+- `/api/provider-keys`
+- `/api/tools`
+- `/api/collections`
+- `/api/runs`
+- `/api/admin/keys`
+- `/api/client-keys`
 
-## Tech Stack
+## Development Commands
 
-| Layer | Technology |
-|-------|-----------|
-| Runtime | Bun + TypeScript |
-| AI | Vercel AI SDK (`streamText()`, `useChat()`, Data Stream protocol) |
-| Server | `Bun.serve()` |
-| Database | `@libsql/client` (local SQLite, WAL mode) |
-| UI | React + TanStack Router + TanStack Query + Ant Design (Dark Theme) |
-| Binary | `bun build --compile` (single executable) |
+- `bun run dev`: run server in watch mode
+- `bun run lint`: lint and validate formatting
+- `bun run typecheck`: TypeScript checks
+- `bun run test`: test suite
+- `bun run build`: compile single binary
+- `bun run start`: production mode
 
-## Dev Commands
+## Documentation
 
-| Command | Description |
-|---------|-------------|
-| `bun run dev` | Dev server with HMR (`--watch`) |
-| `bun run check` | Biome lint + format check |
-| `bun run build` | Compile to single binary |
-| `bun run typecheck` | TypeScript type checking |
-| `bun run start` | Production server |
+- Product spec: [`PRD.md`](./PRD.md)
+- Testing guide: [`TESTING_GUIDE.md`](./TESTING_GUIDE.md)
+- Open-source readiness: [`OPEN_SOURCE_READINESS.md`](./OPEN_SOURCE_READINESS.md)
+- Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
+- Code of Conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+- Security policy: [`SECURITY.md`](./SECURITY.md)
+- Governance: [`GOVERNANCE.md`](./GOVERNANCE.md)
+- Release process: [`RELEASE.md`](./RELEASE.md)
+- Changelog: [`CHANGELOG.md`](./CHANGELOG.md)
 
-## Configuration
-Run with `bun dev` or the built binary.
-- `--port 3000`: Set port (default 4631).
-- `--data-dir ./my_data`: Set data directory.
-- `--admin-key mysecret`: **Bootstrap Key**. Enables checking for `Authorization: Bearer mysecret`. Use for initial setup or recovery.
-- `--log-level debug`: Set log verbosity (`debug`, `info`, `warn`, `error`).
+## Open Source Project Standards
 
-## API
+This repository includes:
 
-### Streaming (AI SDK Data Stream)
+- MIT license
+- Issue templates and PR template
+- CODEOWNERS
+- CI workflow (tests, build)
+- Tag-driven release workflow with binary artifacts
 
-```
-POST /api/agents/:id/chat   → chat stream (logged as run)
-POST /api/agents/:id/runs   → durable run stream + event logging
-GET  /api/runs/:id/replay   → replay stored events as SSE
-```
+## Security
 
-### CRUD (JSON REST)
+If you discover a vulnerability, do not open a public issue. Follow [`SECURITY.md`](./SECURITY.md).
 
-```
-/api/agents, /api/models, /api/provider-keys, /api/tools
-/api/collections, /api/runs, /api/admin/keys, /api/client-keys
-```
+## License
+
+MIT. See [`LICENSE`](./LICENSE).

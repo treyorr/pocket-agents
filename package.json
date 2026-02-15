@@ -7,8 +7,10 @@
 		"start": "NODE_ENV=production bun engine/index.ts serve",
 		"build": "bun build --compile --minify --production --sourcemap engine/index.ts --outfile pocket-agents",
 		"check": "biome check --write",
+		"lint": "biome check .",
 		"format": "biome format --write",
 		"typecheck": "bunx tsc --noEmit",
+		"test": "bun test engine/tests",
 		"kill": "kill -9 $(lsof -t -i:4631)"
 	},
 	"dependencies": {
