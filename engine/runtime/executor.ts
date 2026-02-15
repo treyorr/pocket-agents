@@ -8,7 +8,7 @@
  * @module runtime/executor
  */
 
-import type { StepResult } from "ai";
+import type { StepResult, Tool } from "ai";
 import { RunService } from "../api/runs";
 import type { RunRow } from "../shared/types";
 import { logger } from "../utils/logger";
@@ -124,7 +124,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 		/**
 		 * Called after each step (text generation or tool call round) completes.
 		 */
-		onStepFinish: async (step: StepResult<Record<string, unknown>>) => {
+		onStepFinish: async (step: StepResult<Record<string, Tool>>) => {
 			// Ensure start event is logged first
 			await startPromise;
 
@@ -158,7 +158,12 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 
 			// Log tool results if present
 			if (step.toolResults && step.toolResults.length > 0) {
-				for (const tr of step.toolResults) {
+				const toolResults = step.toolResults as Array<{
+					toolCallId: string;
+					toolName: string;
+					result: unknown;
+				}>;
+				for (const tr of toolResults) {
 					await eventBuffer.push({
 						type: "TOOL_CALL_RESULT",
 						timestamp: Date.now(),

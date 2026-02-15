@@ -9,15 +9,14 @@ This document defines **mandatory rules** for any automated agent (LLM, code gen
 ## 0. SOURCE OF TRUTH HIERARCHY
 
 ```
-DESIGN_GUIDELINES.md > PRD.md > IMPLEMENTATION_PLAN.md > agents.md > existing code > your assumptions
+PRD.md > agents.md > existing code > your assumptions
 ```
 
 **Before writing, modifying, or suggesting ANY code:**
 
-1. **Read `DESIGN_GUIDELINES.md`** — Architecture rules + Vercel AI SDK contract
-2. **Read `PRD.md`** — Product specification
-3. **Read `IMPLEMENTATION_PLAN.md`** — Technical roadmap + current status
-4. **Cross-reference the Vercel AI SDK docs** — Authoritative API reference
+1. **Read `PRD.md`** — Product and architecture specification
+2. **Read `agents.md`** — Runtime and implementation contract
+3. **Cross-reference the Vercel AI SDK docs** — Authoritative API reference
 
 **Rules:**
 - Do **NOT** reimplement functionality that Vercel AI SDK provides (see Section 2)
@@ -298,7 +297,7 @@ Start:  bun run start        # production mode
 ## SUMMARY (For LLMs)
 
 ```
-1. DESIGN_GUIDELINES.md = architecture authority
+1. PRD.md = architecture authority
 2. Vercel AI SDK streamText() + toDataStreamResponse() = streaming contract
 3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
 4. NEVER reimplement: agentic loop, message state, streaming format, tool approval

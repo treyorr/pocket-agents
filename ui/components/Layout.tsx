@@ -125,9 +125,9 @@ export function Layout({ children }: { children: ReactNode }) {
 						</div>
 						<div style={{ marginTop: "auto", paddingBottom: 12 }}>
 							<Tooltip title="Sign Out" placement="right">
-								<div
+								<button
+									type="button"
 									onClick={logout}
-									onKeyDown={(e) => e.key === "Enter" && logout()}
 									style={{
 										display: "flex",
 										alignItems: "center",
@@ -139,12 +139,14 @@ export function Layout({ children }: { children: ReactNode }) {
 										color: "#8c8c8c",
 										cursor: "pointer",
 										transition: "all 0.15s",
+										background: "transparent",
+										border: "none",
+										padding: 0,
 									}}
-									role="button"
-									tabIndex={0}
+									aria-label="Sign Out"
 								>
 									<LogoutOutlined />
-								</div>
+								</button>
 							</Tooltip>
 						</div>
 					</div>

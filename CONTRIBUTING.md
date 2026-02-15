@@ -5,9 +5,8 @@ Thanks for contributing. This project is Bun-first infrastructure for Vercel AI 
 ## Before You Start
 
 1. Read the architecture and product docs in this order:
-   - `DESIGN_GUIDELINES.md` (if present)
    - `PRD.md`
-   - `IMPLEMENTATION_PLAN.md` (if present)
+   - `AGENTS.md`
 2. Open an issue before large changes so maintainers can confirm scope.
 3. Keep changes focused. One feature/fix per pull request.
 
@@ -40,7 +39,7 @@ bun run build
 - PR title should be clear and scoped.
 - Include why the change is needed and how it was tested.
 - Add or update tests for behavior changes.
-- Keep CI green (tests, build).
+- Keep CI green (lint, typecheck, tests, build).
 - If user-facing behavior changes, include before/after notes.
 
 ## Commit Messages

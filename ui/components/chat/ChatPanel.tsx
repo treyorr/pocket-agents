@@ -22,7 +22,6 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 		handleSubmit,
 		isLoading,
 		setMessages,
-		error,
 		addToolResult,
 	} = useChat({
 		api: `/api/agents/${agentId}/chat`,
@@ -76,7 +75,6 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 					<MessageBubble
 						key={msg.id}
 						msg={msg}
-						messages={messages}
 						expandedToolCalls={expandedToolCalls}
 						onToggleToolCall={toggleToolCall}
 						addToolResult={addToolResult}

@@ -58,14 +58,22 @@ function snapshotsEqual(a: ToolFormSnapshot, b: ToolFormSnapshot): boolean {
 	);
 }
 
-// biome-ignore lint/suspicious/noExplicitAny: recursive schema traversal
-function generateExampleFromSchema(schema: any): any {
+interface JsonSchemaNode {
+	type?: string;
+	default?: unknown;
+	properties?: Record<string, JsonSchemaNode>;
+	items?: JsonSchemaNode;
+}
+
+function generateExampleFromSchema(
+	schema: JsonSchemaNode | undefined,
+): unknown {
 	if (!schema) return {};
 	if (schema.type === "object") {
-		const result: Record<string, any> = {};
+		const result: Record<string, unknown> = {};
 		if (schema.properties) {
-			for (const key in schema.properties) {
-				result[key] = generateExampleFromSchema(schema.properties[key]);
+			for (const [key, value] of Object.entries(schema.properties)) {
+				result[key] = generateExampleFromSchema(value);
 			}
 		}
 		return result;

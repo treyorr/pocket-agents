@@ -1,7 +1,7 @@
 import { anthropic } from "@ai-sdk/anthropic";
 import { google } from "@ai-sdk/google";
 import { createOpenAI } from "@ai-sdk/openai";
-import type { LanguageModel } from "ai";
+import type { LanguageModel, Tool } from "ai";
 import { AgentService, syncSearchMemoryTool } from "../api/agents";
 import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
@@ -13,7 +13,7 @@ import { buildAgentTools } from "./tools";
 export interface ResolvedAgent {
 	model: LanguageModel;
 	systemPrompts: string[];
-	tools: Record<string, any>;
+	tools: Record<string, Tool>;
 	agentConfig: AgentConfig;
 }
 
@@ -150,7 +150,7 @@ export async function resolveAgent(
 	}
 
 	// 6. Build tools (Vercel Core Tool dictionary)
-	let tools: Record<string, any> = {};
+	let tools: Record<string, Tool> = {};
 	try {
 		tools = await buildAgentTools(agentId, agent.knowledge_collection_id);
 	} catch (e) {

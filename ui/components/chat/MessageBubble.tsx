@@ -1,6 +1,6 @@
 import type { UIMessage } from "ai";
 import DOMPurify from "dompurify";
-import { marked } from "marked";
+import { marked, type Tokens } from "marked";
 import Prism from "prismjs";
 import "prismjs/themes/prism-tomorrow.css";
 import "prismjs/components/prism-typescript";
@@ -12,34 +12,31 @@ import { ToolCallCard } from "./ToolCallCard";
 
 interface MessageBubbleProps {
 	msg: UIMessage;
-	messages: UIMessage[];
 	expandedToolCalls: Set<string>;
 	onToggleToolCall: (id: string) => void;
-	addToolResult: (result: { toolCallId: string; result: any }) => void;
+	addToolResult: (result: { toolCallId: string; result: unknown }) => void;
 }
 
 /** Render markdown to sanitized HTML with Prism syntax highlighting */
 function renderMarkdown(content: string): string {
 	const renderer = new marked.Renderer();
-	// biome-ignore lint/suspicious/noExplicitAny: marked typing
-	renderer.code = ({ text, lang }: any) => {
+	renderer.code = ({ text, lang }: Tokens.Code) => {
 		const language = lang || "text";
 		const highlighted = Prism.languages[language]
 			? Prism.highlight(text, Prism.languages[language], language)
 			: text;
 		return `<pre class="language-${language}"><code class="language-${language}">${highlighted}</code></pre>`;
 	};
-	// biome-ignore lint/suspicious/noExplicitAny: marked Renderer generics are complex
-	const html = marked.parse(content, {
-		renderer: renderer as any,
+	const parsed = marked.parse(content, {
+		renderer,
 		async: false,
 	});
-	return DOMPurify.sanitize(html as string);
+	const html = typeof parsed === "string" ? parsed : "";
+	return DOMPurify.sanitize(html);
 }
 
 export function MessageBubble({
 	msg,
-	messages,
 	expandedToolCalls,
 	onToggleToolCall,
 	addToolResult,
@@ -68,48 +65,63 @@ export function MessageBubble({
 		>
 			<div className="message-label">{isUser ? "You" : "Agent"}</div>
 			<div className="message-parts">
-				{parts.map((part, index) => {
-					switch (part.type) {
-						case "text": {
-							if (!part.text.trim()) return null;
-							return (
-								<div
-									key={`text-${index}`}
-									className="markdown-content"
-									// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
-									dangerouslySetInnerHTML={{
-										__html: renderMarkdown(part.text),
-									}}
-								/>
-							);
+				{(() => {
+					const keyCounts = new Map<string, number>();
+					const nextKey = (base: string): string => {
+						const count = (keyCounts.get(base) ?? 0) + 1;
+						keyCounts.set(base, count);
+						return `${base}-${count}`;
+					};
+
+					return parts.map((part) => {
+						switch (part.type) {
+							case "text": {
+								if (!part.text.trim()) return null;
+								const key = nextKey(
+									`text-${part.text.length}-${part.text.slice(0, 32)}`,
+								);
+								return (
+									<div
+										key={key}
+										className="markdown-content"
+										// biome-ignore lint/security/noDangerouslySetInnerHtml: sanitized by DOMPurify
+										dangerouslySetInnerHTML={{
+											__html: renderMarkdown(part.text),
+										}}
+									/>
+								);
+							}
+							case "tool-invocation": {
+								return (
+									<ToolCallCard
+										key={part.toolInvocation.toolCallId}
+										toolInvocation={part.toolInvocation}
+										expanded={expandedToolCalls.has(
+											part.toolInvocation.toolCallId,
+										)}
+										onToggle={() =>
+											onToggleToolCall(part.toolInvocation.toolCallId)
+										}
+										addToolResult={addToolResult}
+									/>
+								);
+							}
+							case "reasoning": {
+								if (!part.reasoning.trim()) return null;
+								const key = nextKey(
+									`reasoning-${part.reasoning.length}-${part.reasoning.slice(0, 32)}`,
+								);
+								return (
+									<div key={key} className="thinking-block">
+										{part.reasoning}
+									</div>
+								);
+							}
+							default:
+								return null;
 						}
-						case "tool-invocation": {
-							return (
-								<ToolCallCard
-									key={part.toolInvocation.toolCallId}
-									toolInvocation={part.toolInvocation}
-									expanded={expandedToolCalls.has(
-										part.toolInvocation.toolCallId,
-									)}
-									onToggle={() =>
-										onToggleToolCall(part.toolInvocation.toolCallId)
-									}
-									addToolResult={addToolResult}
-								/>
-							);
-						}
-						case "reasoning": {
-							if (!part.reasoning.trim()) return null;
-							return (
-								<div key={`reasoning-${index}`} className="thinking-block">
-									{part.reasoning}
-								</div>
-							);
-						}
-						default:
-							return null;
-					}
-				})}
+					});
+				})()}
 			</div>
 		</div>
 	);

@@ -149,11 +149,13 @@ const routeTree = rootRoute.addChildren([
 	]),
 ]);
 
+const emptyAuthContext = undefined as unknown as ReturnType<typeof useAuth>;
+
 export const router = createRouter({
 	routeTree,
 	defaultPreload: "intent",
 	context: {
-		auth: undefined!, // Passed in RouterProvider
+		auth: emptyAuthContext, // Passed in RouterProvider
 	},
 });
 

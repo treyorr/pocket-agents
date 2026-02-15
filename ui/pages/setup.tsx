@@ -5,11 +5,25 @@ import { useAuth } from "../lib/auth-context";
 const { Title, Text } = Typography;
 const { Content } = Layout;
 
+interface SetupFormValues {
+	email: string;
+	password: string;
+}
+
+interface SetupResponse {
+	token: string;
+	user: {
+		id: string;
+		email: string;
+		created_at: number;
+	};
+}
+
 export function SetupPage() {
 	const [loading, setLoading] = useState(false);
 	const { login, checkInit } = useAuth();
 
-	const onFinish = async (values: any) => {
+	const onFinish = async (values: SetupFormValues) => {
 		setLoading(true);
 		try {
 			const res = await fetch("/api/auth/setup", {
@@ -19,11 +33,11 @@ export function SetupPage() {
 			});
 
 			if (!res.ok) {
-				const error = await res.json();
-				throw new Error(error.error || "Setup failed");
+				const errorBody = (await res.json()) as { error?: string };
+				throw new Error(errorBody.error ?? "Setup failed");
 			}
 
-			const data = await res.json();
+			const data = (await res.json()) as SetupResponse;
 			message.success("Setup complete! Logging you in...");
 			login(data.token, data.user);
 			await checkInit(); // Update initialized state

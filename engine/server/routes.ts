@@ -602,7 +602,7 @@ export const routes = {
 	"/api/collections/:id/search": {
 		async POST(req: Request) {
 			// Search could be allowed for agents... but for now restrict to admin/UI usage?
-			// Or check agent access if we link collections to agents. 
+			// Or check agent access if we link collections to agents.
 			// For now, let's keep it Admin-only as it's a "Tester" feature in UI.
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
@@ -1203,20 +1203,28 @@ export const routes = {
 						total_completion: Number(tokenRow.total_completion ?? 0),
 						total: Number(tokenRow.total_tokens ?? 0),
 					},
-					recent_errors: recentErrors.rows.map((r: any) => ({
-						id: r.id,
-						agent_id: r.agent_id,
-						error: r.output_json
-							? (() => {
-								try {
-									return JSON.parse(r.output_json)?.error;
-								} catch {
-									return "Unknown error";
-								}
-							})()
-							: "Unknown error",
-						created_at: r.created_at,
-					})),
+					recent_errors: recentErrors.rows.map((row) => {
+						const r = row as unknown as {
+							id: string;
+							agent_id: string;
+							output_json: string | null;
+							created_at: number;
+						};
+						return {
+							id: r.id,
+							agent_id: r.agent_id,
+							error: r.output_json
+								? (() => {
+										try {
+											return JSON.parse(r.output_json)?.error;
+										} catch {
+											return "Unknown error";
+										}
+									})()
+								: "Unknown error",
+							created_at: r.created_at,
+						};
+					}),
 				});
 			} catch (e) {
 				return serverError(e, "Stats aggregation");

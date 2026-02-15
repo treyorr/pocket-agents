@@ -10,7 +10,7 @@
  * @module runtime/ingestion
  */
 
-import { extractFile } from "@kreuzberg/node";
+import { type Chunk, extractFile } from "@kreuzberg/node";
 import { CollectionService } from "../api/collections";
 import { db } from "../db";
 import type { FileRow } from "../shared/types";
@@ -64,9 +64,10 @@ export async function ingestFile(
 			},
 		});
 
-		// Map Kreuzberg chunks to strings (Kreuzberg return chunks as objects with content property)
-		const chunks: string[] = (result.chunks || []).map((c: any) =>
-			typeof c === "string" ? c : c.content,
+		// Map Kreuzberg chunks to strings.
+		const extractedChunks = (result.chunks ?? []) as Array<Chunk | string>;
+		const chunks: string[] = extractedChunks.map((chunk) =>
+			typeof chunk === "string" ? chunk : chunk.content,
 		);
 
 		// If no chunks but we have content, treat content as one chunk

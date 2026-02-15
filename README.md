@@ -26,7 +26,6 @@ Open [http://localhost:4631](http://localhost:4631) and complete first-time setu
 ## Quick Start (Compiled Binary)
 
 ```bash
-bun run build
 ./pocket-agents serve --data-dir ./pa_data --port 4631
 ```
 
@@ -88,7 +87,7 @@ This repository includes:
 - MIT license
 - Issue templates and PR template
 - CODEOWNERS
-- CI workflow (tests, build)
+- CI workflow (lint, typecheck, tests, build)
 - Tag-driven release workflow with binary artifacts
 
 ## Security

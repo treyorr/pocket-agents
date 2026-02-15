@@ -49,6 +49,10 @@ describe("AgentService", () => {
 
 		expect(mockExecute).toHaveBeenCalled();
 		const call = mockExecute.mock.calls[0];
+		expect(call).toBeDefined();
+		if (!call) {
+			throw new Error("Expected first DB call to exist");
+		}
 		expect(call[0].sql).toContain("INSERT INTO agents");
 	});
 
@@ -86,7 +90,9 @@ describe("AgentService", () => {
 
 		const agents = await AgentService.list();
 		expect(agents).toHaveLength(2);
-		expect(agents[0].name).toBe("A1");
+		const firstAgent = agents[0];
+		expect(firstAgent).toBeDefined();
+		expect(firstAgent?.name).toBe("A1");
 	});
 
 	it("should update an agent", async () => {

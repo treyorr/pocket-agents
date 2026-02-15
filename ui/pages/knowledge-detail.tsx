@@ -46,7 +46,6 @@ export function KnowledgeDetailPage() {
 	const { upload, loading: uploading } = useUploadDocument();
 
 	// Poll for updates if any document is processing
-	// biome-ignore lint/correctness/useExhaustiveDependencies: refetchDocs is stable
 	useEffect(() => {
 		const interval = setInterval(() => {
 			const hasProcessing = documents.some(

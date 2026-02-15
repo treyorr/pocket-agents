@@ -12,7 +12,12 @@
  * @module runtime/tools
  */
 
-import { jsonSchema as createJsonSchema, tool as createTool } from "ai";
+import {
+	jsonSchema as createJsonSchema,
+	tool as createTool,
+	type Tool,
+	type ToolExecutionOptions,
+} from "ai";
 import { CollectionService } from "../api/collections";
 import { ToolService } from "../api/tools";
 import type { ToolHttpConfig, ToolRow } from "../shared/types";
@@ -33,11 +38,11 @@ import { embed } from "./embeddings";
 export async function buildAgentTools(
 	agentId: string,
 	collectionId?: string | null,
-) {
+): Promise<Record<string, Tool>> {
 	const rows = await ToolService.listForAgent(agentId);
 	if (rows.length === 0) return {};
 
-	const tools: Record<string, any> = {};
+	const tools: Record<string, Tool> = {};
 	for (const row of rows) {
 		tools[row.name] = rowToVercelTool(row, collectionId ?? undefined);
 	}
@@ -67,7 +72,23 @@ function rowToVercelTool(row: ToolRow, collectionId?: string) {
 	// Use AI SDK's jsonSchema() with custom validation via Ajv
 	const parameters = createJsonSchema(rawSchema, {
 		validate: (value) => {
-			const error = validateToolArgs(value, rawSchema);
+			if (
+				typeof value !== "object" ||
+				value === null ||
+				Array.isArray(value) ||
+				typeof rawSchema !== "object" ||
+				rawSchema === null ||
+				Array.isArray(rawSchema)
+			) {
+				return {
+					success: false as const,
+					error: new Error("Tool args and schema must be JSON objects"),
+				};
+			}
+			const error = validateToolArgs(
+				value as Record<string, unknown>,
+				rawSchema as Record<string, unknown>,
+			);
 			if (error) {
 				return { success: false as const, error: new Error(error) };
 			}
@@ -75,23 +96,26 @@ function rowToVercelTool(row: ToolRow, collectionId?: string) {
 		},
 	});
 
-	// Basic definition — description is clean (no schema injection needed)
-	const definition: any = {
+	const baseDefinition = {
 		description: row.description,
 		parameters,
 	};
 
 	// If NO approval needed, provide server-side execution
 	if (!row.requires_approval) {
-		definition.execute = async (args: any) => {
-			if (row.type === "http") {
-				return executeHttpTool(row, args);
-			}
-			return executeInternalTool(row, args, collectionId);
-		};
+		return createTool({
+			...baseDefinition,
+			execute: async (args: object, _options: ToolExecutionOptions) => {
+				const toolArgs = args as Record<string, unknown>;
+				if (row.type === "http") {
+					return executeHttpTool(row, toolArgs);
+				}
+				return executeInternalTool(row, toolArgs, collectionId);
+			},
+		});
 	}
 
-	return createTool(definition);
+	return createTool(baseDefinition);
 }
 
 // ── HTTP Tool Executor ──────────────────────────────────────

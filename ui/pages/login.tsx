@@ -5,11 +5,25 @@ import { useAuth } from "../lib/auth-context";
 const { Title, Text } = Typography;
 const { Content } = Layout;
 
+interface AuthFormValues {
+	email: string;
+	password: string;
+}
+
+interface AuthResponse {
+	token: string;
+	user: {
+		id: string;
+		email: string;
+		created_at: number;
+	};
+}
+
 export function LoginPage() {
 	const [loading, setLoading] = useState(false);
 	const { login } = useAuth();
 
-	const onFinish = async (values: any) => {
+	const onFinish = async (values: AuthFormValues) => {
 		setLoading(true);
 		try {
 			const res = await fetch("/api/auth/login", {
@@ -19,11 +33,11 @@ export function LoginPage() {
 			});
 
 			if (!res.ok) {
-				const error = await res.json();
-				throw new Error(error.error || "Login failed");
+				const errorBody = (await res.json()) as { error?: string };
+				throw new Error(errorBody.error ?? "Login failed");
 			}
 
-			const data = await res.json();
+			const data = (await res.json()) as AuthResponse;
 			message.success("Welcome back!");
 			login(data.token, data.user);
 			window.location.href = "/";

@@ -18,6 +18,8 @@ This project uses tag-driven releases with GitHub Actions.
 
 ```bash
 bun install
+bun run lint
+bun run typecheck
 bun test engine/tests
 bun run build
 ```
@@ -38,7 +40,7 @@ git push origin vX.Y.Z
 
 On `v*` tags, the release workflow will:
 
-- run tests
+- run lint, typecheck, tests
 - compile release binaries
 - publish a GitHub Release
 - attach platform-specific binaries as release assets

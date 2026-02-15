@@ -37,6 +37,10 @@ describe("AuthService", () => {
 		// Verify insert call
 		expect(mockExecute).toHaveBeenCalledTimes(2);
 		const insertCall = mockExecute.mock.calls[1];
+		expect(insertCall).toBeDefined();
+		if (!insertCall) {
+			throw new Error("Expected insert DB call to exist");
+		}
 		expect(insertCall[0].sql).toContain("INSERT INTO admin_users");
 		expect(insertCall[0].args[1]).toBe("admin@example.com");
 	});

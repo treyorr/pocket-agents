@@ -13,8 +13,8 @@ Describe what changed and why.
 
 ## Validation
 
-- [ ] Optional: `bun run lint` (known baseline lint backlog exists)
-- [ ] Optional: `bun run typecheck` (known baseline type backlog exists)
+- [ ] `bun run lint`
+- [ ] `bun run typecheck`
 - [ ] `bun test engine/tests`
 - [ ] `bun run build`
 

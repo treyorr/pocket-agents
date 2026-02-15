@@ -48,11 +48,10 @@ export async function parseCli(): Promise<ParseResult> {
 		printHelpAndExit(0);
 	}
 
+	const firstPositional = positionals[0];
 	const command =
-		positionals.length > 0 &&
-			typeof positionals[0] === "string" &&
-			positionals[0]
-			? positionals[0]
+		typeof firstPositional === "string" && firstPositional
+			? firstPositional
 			: "serve";
 	if (command !== "serve") {
 		logger.error("Unknown command:", command);

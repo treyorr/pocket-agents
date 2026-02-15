@@ -16,7 +16,7 @@ interface ToolCallCardProps {
 	toolInvocation: ToolInvocation;
 	expanded: boolean;
 	onToggle: () => void;
-	addToolResult: (result: { toolCallId: string; result: any }) => void;
+	addToolResult: (result: { toolCallId: string; result: unknown }) => void;
 }
 
 /** Try to parse and format values for display */
@@ -126,7 +126,12 @@ export function ToolCallCard({
 	return (
 		<div className={`tool-card ${statusClass}`}>
 			{/* Header — clickable to expand */}
-			<div className="tool-card-header" onClick={onToggle}>
+			<button
+				type="button"
+				className="tool-card-header"
+				onClick={onToggle}
+				aria-expanded={showBody}
+			>
 				<span className="tool-card-chevron">
 					{showBody ? <CaretDownOutlined /> : <CaretRightOutlined />}
 				</span>
@@ -149,7 +154,7 @@ export function ToolCallCard({
 				{status === "error" && (
 					<span className="tool-card-badge tool-card-badge--error">FAILED</span>
 				)}
-			</div>
+			</button>
 
 			{/* Body */}
 			{showBody && (
