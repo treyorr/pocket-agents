@@ -24,7 +24,7 @@
 		"@tanstack/react-router": "^1.159.10",
 		"@types/bcryptjs": "^3.0.0",
 		"@types/jsonwebtoken": "^9.0.10",
-		"ai": "^4.3.19",
+		"ai": "^6.0.86",
 		"antd": "^6.3.0",
 		"bcryptjs": "^3.0.3",
 		"dompurify": "^3.3.1",
