@@ -223,7 +223,7 @@ export function DashboardPage() {
 							title="Failed Runs"
 							value={stats?.runs.failed ?? 0}
 							prefix={<WarningOutlined />}
-							valueStyle={{ color: "#cf1322" }}
+							styles={{ content: { color: "#cf1322" } }}
 						/>
 					</div>
 				)}

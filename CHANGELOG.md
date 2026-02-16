@@ -10,6 +10,7 @@ and this project follows [Semantic Versioning](https://semver.org/spec/v2.0.0.ht
 ### Added
 
 - Open-source readiness baseline: contribution policy, code of conduct, security policy, governance, support docs, issue/PR templates, CI workflow, and tagged release workflow.
+- GitHub release binary download instructions in docs (README + release playbook).
 
 ## [0.1.0] - 2026-02-15
 

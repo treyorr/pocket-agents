@@ -24,6 +24,7 @@ This checklist tracks the minimum professional baseline before public launch.
 - [x] CI workflow for lint, typecheck, tests, and build
 - [x] Tagged release workflow for binary artifacts
 - [x] Readme links to community and process docs
+- [x] Readme includes GitHub Releases binary download instructions
 
 ## Pre-Launch Gaps to Resolve
 

@@ -29,7 +29,7 @@ PocketAgents is not an AI framework. It does not compete with Vercel AI SDK. It 
 - The LLM ↔ tool calling loop (`streamText()` handles this)
 - Message state management (`useChat()` handles this)
 - Streaming protocol formatting (`toDataStreamResponse()` handles this)
-- Tool approval flow (`ai/react` handles this)
+- Tool approval flow (`@ai-sdk/react` handles this)
 
 ### 1.4 Target User
 Backend/product engineers building AI features with Vercel AI SDK who want to delete custom infrastructure and get:
@@ -50,7 +50,7 @@ wget pocket-agents
 ./pocket-agents serve --data-dir ./my-data
 
 # Connect from any Vercel AI SDK app
-import { useChat } from "ai/react";
+import { useChat } from "@ai-sdk/react";
 
 const { messages, input, handleInputChange, handleSubmit } = useChat({
   api: "http://localhost:4631/api/agents/MY_AGENT/chat",
@@ -68,7 +68,7 @@ Server:         Bun.serve() with fullstack dev server (HMR in dev)
 Database:       @libsql/client (local SQLite file mode, async API, WAL)
 Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
 AI Runtime:     Vercel AI SDK (Key) — streamText(), toDataStreamResponse()
-AI UI:          ai/react — useChat()
+AI UI:          @ai-sdk/react — useChat()
 UI Framework:   React SPA + TanStack Router + TanStack Query
 UI Components:  shadcn/ui (Radix primitives) + Tailwind CSS
 Packaging:      Bun's native compiler — all assets embed into single binary

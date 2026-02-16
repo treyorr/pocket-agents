@@ -23,16 +23,44 @@ bun run dev
 
 Open [http://localhost:4631](http://localhost:4631) and complete first-time setup.
 
-## Quick Start (Compiled Binary)
+## Install From GitHub Releases
+
+Download the latest binary from:
+
+- [Latest release](https://github.com/treyorr/pocket-agents/releases/latest)
+
+### Linux x64
 
 ```bash
+curl -fL -o pocket-agents \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-linux-x64
+chmod +x pocket-agents
+./pocket-agents serve --data-dir ./pa_data --port 4631
+```
+
+### macOS arm64
+
+```bash
+curl -fL -o pocket-agents \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-macos-arm64
+chmod +x pocket-agents
+./pocket-agents serve --data-dir ./pa_data --port 4631
+```
+
+If your platform/architecture differs, open the release page and choose the matching asset name.
+
+## Quick Start (Build Locally)
+
+```bash
+bun install
+bun run build
 ./pocket-agents serve --data-dir ./pa_data --port 4631
 ```
 
 ## Connect from `useChat()`
 
 ```tsx
-import { useChat } from "ai/react";
+import { useChat } from "@ai-sdk/react";
 
 const { messages, input, handleInputChange, handleSubmit } = useChat({
   api: "http://localhost:4631/api/agents/MY_AGENT/chat",

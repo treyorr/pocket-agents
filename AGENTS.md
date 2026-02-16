@@ -139,7 +139,7 @@ engine/
 ### Approved
 ```
 @ai-sdk/openai, @ai-sdk/anthropic, etc. (Model Providers)
- ai, ai/react                           (AI SDK Core + React)
+ ai, @ai-sdk/react                           (AI SDK Core + React)
 @tanstack/react-query, @tanstack/react-router         (UI data + routing)
 @libsql/client                                         (database)
 React + radix-ui + shadcn/ui + tailwind                (console UI)
@@ -201,7 +201,7 @@ Agent success rate   → COUNT RUN_FINISHED / (COUNT RUN_FINISHED + COUNT RUN_ER
 
 ## 7. UI CONTRACT
 
-### Chat = useChat() from ai/react
+### Chat = useChat() from @ai-sdk/react
 ```tsx
 const { messages, input, handleSubmit, handleInputChange } = useChat({
   api: `/api/agents/${agentId}/chat`,
@@ -302,7 +302,7 @@ Start:  bun run start        # production mode
 3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
 4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
 5. Events table = raw Data Stream events (no translation)
-6. UI chat = useChat() from ai/react
+6. UI chat = useChat() from @ai-sdk/react
 7. Single binary, Bun-only, TypeScript strict
 
 **Wrong output reimplements what AI SDK already provides.**

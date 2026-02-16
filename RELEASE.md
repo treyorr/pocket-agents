@@ -45,6 +45,15 @@ On `v*` tags, the release workflow will:
 - publish a GitHub Release
 - attach platform-specific binaries as release assets
 
+Asset naming format:
+
+- `pocket-agents-<os>-<arch>`
+- Examples: `pocket-agents-linux-x64`, `pocket-agents-macos-arm64`
+
+Latest release page for users:
+
+- [https://github.com/treyorr/pocket-agents/releases/latest](https://github.com/treyorr/pocket-agents/releases/latest)
+
 ## Post-Release
 
 - Verify assets download and run correctly.

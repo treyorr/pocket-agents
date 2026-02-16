@@ -10,6 +10,9 @@ Ensure you have a fresh environment or know your current state.
 # Run in dev mode (easiest for testing features)
 bun run dev
 
+# OR download a release binary first:
+# https://github.com/treyorr/pocket-agents/releases/latest
+#
 # OR Run in production mode (for testing auth)
 # ./pocket-agents serve --admin-key "test1234"
 ```

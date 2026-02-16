@@ -194,7 +194,7 @@ export function MonitoringPage() {
 						title="Completed"
 						value={stats?.runs.completed ?? 0}
 						prefix={<CheckCircleOutlined />}
-						valueStyle={{ color: "#52c41a" }}
+						styles={{ content: { color: "#52c41a" } }}
 					/>
 				</div>
 				<div>
@@ -202,8 +202,8 @@ export function MonitoringPage() {
 						title="Failed"
 						value={stats?.runs.failed ?? 0}
 						prefix={<CloseCircleOutlined />}
-						valueStyle={
-							(stats?.runs.failed ?? 0) > 0 ? { color: "#cf1322" } : undefined
+						styles={
+							(stats?.runs.failed ?? 0) > 0 ? { content: { color: "#cf1322" } } : undefined
 						}
 					/>
 				</div>
