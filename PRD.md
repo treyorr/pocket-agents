@@ -114,18 +114,18 @@ resolveAgent(agentId) → {
 
 ```mermaid
 flowchart TD
-  A["Admin Console\nuseChat + TanStack Query"] --> C["Bun.serve HTTP Layer"]
-  B["External AI SDK Clients\nuseChat + auth header"] --> C
+  A["Admin Console<br/>useChat + TanStack Query"] --> C["Bun.serve HTTP Layer"]
+  B["External AI SDK Clients<br/>useChat + auth header"] --> C
 
-  C --> D["UI Stream Endpoints\nPOST /api/agents/:id/chat\nPOST /api/agents/:id/runs\nGET /api/runs/:id/replay"]
-  C --> E["JSON REST Endpoints\n/agents /models /provider-keys /tools\n/collections /runs /admin/keys"]
+  C --> D["UI Stream Endpoints<br/>POST /api/agents/:id/chat<br/>POST /api/agents/:id/runs<br/>GET /api/runs/:id/replay"]
+  C --> E["JSON REST Endpoints<br/>/agents /models /provider-keys /tools<br/>/collections /runs /admin/keys"]
 
   C --> F["resolveAgent + streamText Pipeline"]
   F --> G["resolveAgent(id) -> model + tools + RAG + config"]
   F --> H["streamText({ model, messages, tools })"]
   H --> I["result.toUIMessageStreamResponse()"]
 
-  F --> J["Infrastructure Layer (libsql)\nagents, models, provider_keys, tools, agent_tools\ncollections, memory_items, memory_vectors, files\nruns, events, run_callbacks, api_keys, conversations"]
+  F --> J["Infrastructure Layer (libsql)<br/>agents, models, provider_keys, tools, agent_tools<br/>collections, memory_items, memory_vectors, files<br/>runs, events, run_callbacks, api_keys, conversations"]
 ```
 
 ***

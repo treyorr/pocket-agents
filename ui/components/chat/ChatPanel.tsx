@@ -17,21 +17,17 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 	const { token } = useAuth();
 	const [input, setInput] = useState("");
 
-	const {
-		messages,
-		status,
-		setMessages,
-		addToolResult,
-		sendMessage,
-	} = useChat({
-		transport: new DefaultChatTransport({
-			api: `/api/agents/${agentId}/chat`,
-			headers: token ? { Authorization: `Bearer ${token}` } : undefined,
-		}),
-		onError: (err) => {
-			antMessage.error(err.message);
+	const { messages, status, setMessages, addToolResult, sendMessage } = useChat(
+		{
+			transport: new DefaultChatTransport({
+				api: `/api/agents/${agentId}/chat`,
+				headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+			}),
+			onError: (err) => {
+				antMessage.error(err.message);
+			},
 		},
-	});
+	);
 	const isLoading = status === "submitted" || status === "streaming";
 
 	// Expanded tool call state
