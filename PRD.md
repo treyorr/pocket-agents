@@ -28,7 +28,7 @@ Vercel AI SDK provides `streamText()`, `useChat()`, streaming, and tool executio
 PocketAgents is not an AI framework. It does not compete with Vercel AI SDK. It does not reimplement:
 - The LLM ↔ tool calling loop (`streamText()` handles this)
 - Message state management (`useChat()` handles this)
-- Streaming protocol formatting (`toDataStreamResponse()` handles this)
+- Streaming protocol formatting (`toUIMessageStreamResponse()` handles this)
 - Tool approval flow (`@ai-sdk/react` handles this)
 
 ### 1.4 Target User
@@ -37,7 +37,7 @@ Backend/product engineers building AI features with Vercel AI SDK who want to de
 - Durable agent config, model routing, and encrypted provider keys
 - Tool registry with HTTP proxy gateway and provider key injection
 - RAG knowledge bases (upload docs, get smarter agents)
-- Monitoring with full Data Stream event replay
+- Monitoring with full run event replay
 - Admin console to manage everything
 - Auth (admin/client API keys) for production
 
@@ -52,9 +52,13 @@ wget pocket-agents
 # Connect from any Vercel AI SDK app
 import { useChat } from "@ai-sdk/react";
 
-const { messages, input, handleInputChange, handleSubmit } = useChat({
-  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
-  headers: { Authorization: "Bearer pk_client_xxx" }
+import { DefaultChatTransport } from "ai";
+
+const { messages, sendMessage } = useChat({
+  transport: new DefaultChatTransport({
+    api: "http://localhost:4631/api/agents/MY_AGENT/chat",
+    headers: { Authorization: "Bearer pk_client_xxx" }
+  })
 });
 ```
 
@@ -67,7 +71,7 @@ Runtime:        Bun + TypeScript (single binary via bun build --compile)
 Server:         Bun.serve() with fullstack dev server (HMR in dev)
 Database:       @libsql/client (local SQLite file mode, async API, WAL)
 Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
-AI Runtime:     Vercel AI SDK (Key) — streamText(), toDataStreamResponse()
+AI Runtime:     Vercel AI SDK (Key) — streamText(), toUIMessageStreamResponse()
 AI UI:          @ai-sdk/react — useChat()
 UI Framework:   React SPA + TanStack Router + TanStack Query
 UI Components:  shadcn/ui (Radix primitives) + Tailwind CSS
@@ -79,7 +83,7 @@ Packaging:      Bun's native compiler — all assets embed into single binary
 - **Bun.serve() is exclusive** — no Express, no Fastify
 - **@libsql/client** in local file mode — async API, no bun:sqlite
 - **Vercel AI SDK** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
-- **AI SDK Data Stream protocol** is the streaming contract — no custom SSE formats
+- **AI SDK UI Message Stream protocol** is the streaming contract — no custom SSE formats
 
 ***
 
@@ -92,7 +96,7 @@ Every chat/run request follows three steps:
 ```
 1. resolveAgent(id)     → model, tools, systemPrompts, ragContext
 2. streamText({...})    → AI SDK Result
-3. result.toDataStreamResponse() → Response
+3. result.toUIMessageStreamResponse() → Response
 ```
 
 `resolveAgent()` is PocketAgents' core function. It reads the DB and assembles everything `streamText()` needs:
@@ -108,44 +112,20 @@ resolveAgent(agentId) → {
 
 ### 3.2 System Diagram
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│                    PocketAgents Binary                         │
-│                                                               │
-│  ┌─────────────────┐       ┌──────────────────────────────┐  │
-│  │ Admin Console    │       │ External AI SDK Clients       │  │
-│  │ useChat()        │       │ useChat({ api: '/api/...' })  │  │
-│  │ TanStack Query   │       │ + Authorization header        │  │
-│  └────────┬─────────┘       └───────────────┬──────────────┘  │
-│           │                                  │                │
-│  ┌────────▼──────────────────────────────────▼──────────────┐ │
-│  │                 Bun.serve() HTTP Layer                     │ │
-│  │                                                           │ │
-│  │  Data Stream: POST /api/agents/:id/chat (ephemeral)       │ │
-│  │              POST /api/agents/:id/runs (durable + logged)  │ │
-│  │              GET  /api/runs/:id/replay (from DB)           │ │
-│  │                                                           │ │
-│  │  JSON REST:  /api/agents, /models, /provider-keys, /tools,      │ │
-│  │              /collections, /runs, /admin/keys              │ │
-│  └────────┬──────────────────────────────────────────────────┘ │
-│           │                                                    │
-│  ┌────────▼──────────────────────────────────────────────────┐ │
-│  │        resolveAgent() + streamText() Pipeline              │ │
-│  │                                                           │ │
-│  │  resolveAgent(id) → model + tools + RAG + config          │ │
-│  │  streamText({ model, messages, tools })                   │ │
-│  │  → AI SDK Result                                          │ │
-│  │  → result.toDataStreamResponse() | logAndForward()        │ │
-│  └────────┬──────────────────────────────────────────────────┘ │
-│           │                                                    │
-│  ┌────────▼──────────────────────────────────────────────────┐ │
-│  │              Infrastructure Layer (libsql)                 │ │
-│  │                                                           │ │
-│  │  agents │ models │ provider_keys │ tools │ agent_tools            │ │
-│  │  collections │ memory_items │ memory_vectors │ files        │ │
-│  │  runs │ events │ run_callbacks │ api_keys │ conversations   │ │
-│  └───────────────────────────────────────────────────────────┘ │
-└──────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TD
+  A["Admin Console\nuseChat + TanStack Query"] --> C["Bun.serve HTTP Layer"]
+  B["External AI SDK Clients\nuseChat + auth header"] --> C
+
+  C --> D["UI Stream Endpoints\nPOST /api/agents/:id/chat\nPOST /api/agents/:id/runs\nGET /api/runs/:id/replay"]
+  C --> E["JSON REST Endpoints\n/agents /models /provider-keys /tools\n/collections /runs /admin/keys"]
+
+  C --> F["resolveAgent + streamText Pipeline"]
+  F --> G["resolveAgent(id) -> model + tools + RAG + config"]
+  F --> H["streamText({ model, messages, tools })"]
+  H --> I["result.toUIMessageStreamResponse()"]
+
+  F --> J["Infrastructure Layer (libsql)\nagents, models, provider_keys, tools, agent_tools\ncollections, memory_items, memory_vectors, files\nruns, events, run_callbacks, api_keys, conversations"]
 ```
 
 ***
@@ -260,11 +240,11 @@ runs (
   updated_at INTEGER NOT NULL
 );
 
--- Raw Data Stream event log (no translation layer)
+-- Raw run event log (no translation layer)
 events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,               -- Data Stream event types
+  type TEXT NOT NULL,               -- run event types
   payload_json TEXT NOT NULL,       -- Full serialized event
   created_at INTEGER NOT NULL
 );
@@ -314,32 +294,28 @@ api_keys (
 
 ## 5. API SPECIFICATION
 
-### 5.1 Streaming Endpoints (AI SDK Data Stream Protocol)
+### 5.1 Streaming Endpoints (AI SDK UI Message Stream Protocol)
 
-These endpoints return a standardized data stream and are consumable by `useChat()`.
+These endpoints return the standardized UI message stream and are consumable by `useChat()`.
 
 ```
 POST /api/agents/:id/chat
-  Body: { messages: CoreMessage[] }
-  Response: AI SDK Data Stream (logged as run for monitoring)
+  Body: { messages: UIMessage[] }
+  Response: AI SDK UI Message Stream (logged as run for monitoring)
   Auth: admin key OR client key scoped to agent
 
 POST /api/agents/:id/runs
   Body: { input: { message: string }, callback_url?: string, stream?: boolean }
-  Response: AI SDK Data Stream + events persisted to DB (durable)
+  Response: AI SDK UI Message Stream + events persisted to DB (durable)
   Auth: admin key OR client key scoped to agent
 
 GET /api/runs/:id/replay
-  Response: AI SDK Data Stream from stored events (replay)
+  Response: SSE replay from stored run events
   Auth: admin key OR client key scoped to agent
 ```
 
-**Data Stream Wire Format** (produced by `toDataStreamResponse()`):
-```
-0: "Hello"\n
-1: " world"\n
-d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
-```
+**Stream Response Producer**:
+`streamText(...).toUIMessageStreamResponse()`
 
 ### 5.2 CRUD Endpoints (JSON REST)
 
@@ -425,9 +401,9 @@ PocketAgents acts as a **secure API gateway** for tool calls:
 
 ## 6. MONITORING & OBSERVABILITY
 
-### 6.1 Events = Raw Data Stream
+### 6.1 Events = Raw Run Events
 
-The `events` table stores serialized Data Stream events from durable runs. No translation layer, no custom event types. Metrics are derived from these events.
+The `events` table stores serialized events from durable runs. No translation layer, no custom event types. Metrics are derived from these events.
 
 ### 6.2 Metrics from Events
 

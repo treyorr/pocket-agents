@@ -29,7 +29,7 @@ bun run build
 ## Development Rules
 
 - Runtime must stay Bun-only (`Bun.serve`, `Bun.file`, `Bun.spawn`).
-- Do not reimplement Vercel AI SDK behavior already provided by `streamText()`, `useChat()`, or `toDataStreamResponse()`.
+- Do not reimplement Vercel AI SDK behavior already provided by `streamText()`, `useChat()`, or `toUIMessageStreamResponse()`.
 - Use TypeScript everywhere. Avoid `any` unless strictly necessary and documented.
 - Keep modules small and single-purpose.
 - Update docs when behavior or APIs change.

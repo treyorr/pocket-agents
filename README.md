@@ -7,11 +7,11 @@ PocketAgents provides the backend infrastructure around `streamText()` and `useC
 ## What You Get
 
 - Bun-first, TypeScript runtime (`Bun.serve`)
-- AI SDK-compatible streaming endpoints (`toDataStreamResponse()`)
+- AI SDK-compatible streaming endpoints (`toUIMessageStreamResponse()`)
 - Agent/model/tool/provider-key CRUD APIs
 - HTTP tool proxy with schema validation and approval support
 - Local RAG pipeline (chunk, embed, retrieve, inject)
-- Event logging and run replay from raw Data Stream events
+- Event logging and run replay from stored run events
 - Built-in admin console
 
 ## Quick Start (Development)
@@ -61,11 +61,16 @@ bun run build
 
 ```tsx
 import { useChat } from "@ai-sdk/react";
+import { DefaultChatTransport } from "ai";
 
-const { messages, input, handleInputChange, handleSubmit } = useChat({
-  api: "http://localhost:4631/api/agents/MY_AGENT/chat",
-  headers: { Authorization: "Bearer pk_client_xxx" },
+const { messages, sendMessage, status } = useChat({
+  transport: new DefaultChatTransport({
+    api: "http://localhost:4631/api/agents/MY_AGENT/chat",
+    headers: { Authorization: "Bearer pk_client_xxx" },
+  }),
 });
+
+await sendMessage({ text: "Hello" });
 ```
 
 ## API Surface

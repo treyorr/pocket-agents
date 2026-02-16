@@ -20,8 +20,8 @@ PRD.md > agents.md > existing code > your assumptions
 
 **Rules:**
 - Do **NOT** reimplement functionality that Vercel AI SDK provides (see Section 2)
-- Do **NOT** invent custom streaming protocols (use AI SDK Data Stream via `toDataStreamResponse()`)
-- Do **NOT** create custom message types (use `CoreMessage` and `Message`)
+- Do **NOT** invent custom streaming protocols (use AI SDK UI message stream via `toUIMessageStreamResponse()`)
+- Do **NOT** create custom message types (use AI SDK `UIMessage`/`ModelMessage`)
 - Do **NOT** build custom LLM↔tool loops (use `streamText()`)
 - Cite specific doc sections when referencing requirements
 
@@ -51,11 +51,11 @@ PRD.md > agents.md > existing code > your assumptions
  ### What Vercel AI SDK Owns (NEVER Reimplement)
  ```
  streamText()                    — Agentic loop (LLM ↔ tool execution ↔ streaming)
- toDataStreamResponse()          — Standardized SSE response
+ toUIMessageStreamResponse()     — Standardized UI message stream response
  useChat()                       — React hook: message state, streaming, tool approval
- ToolInvocation                  — Client-side tool call state
- CoreMessage / UIMessage         — Standard message formats
- AI SDK Data Stream Protocol     — The wire format
+ UIToolInvocation               — Client-side tool call state
+ ModelMessage / UIMessage        — Standard message formats
+ AI SDK UI Message Stream        — The wire format
  ```
 
 ### What PocketAgents Owns
@@ -64,7 +64,7 @@ resolveAgent()                  — DB lookup: agent → model → provider key 
 Tool HTTP proxy                 — executeHttpTool() with provider keys injection
 Tool internal handlers          — search_memory, list_tools, list_collections
 RAG pipeline                    — chunk → embed → store → search → inject
-Event logging                   — Store raw Data Stream events to events table
+Event logging                   — Store run events to events table
 Auth middleware                 — Admin/client key validation
 CRUD API routes                 — agents, models, provider keys, tools, collections
 Admin console                   — React SPA using useChat() + TanStack Query
@@ -75,7 +75,7 @@ Single binary                   — bun build --compile
 ```ts
 const resolved = await resolveAgent(agentId);     // 1. Resolve from DB (agent, model, provider key, tools)
 const result = streamText({ ...resolved });        // 2. Vercel AI SDK does everything
-return result.toDataStreamResponse();              // 3. Return Response
+return result.toUIMessageStreamResponse();         // 3. Return Response
 ```
 
 Any code that reimplements what `streamText()` already does is **wrong**.
@@ -89,7 +89,7 @@ Any code that reimplements what `streamText()` already does is **wrong**.
 ### Type Requirements
 ```
 ✅ Explicit types for public APIs
-✅ Use AI SDK types: CoreMessage, Message, ToolInvocation
+✅ Use AI SDK types: UIMessage, ModelMessage, UIToolInvocation
 ✅ Interfaces for module boundaries
 ✅ No `any` unless documented exception
 ❌ Custom ChatMessage / ChatResponse types (use AI SDK's)
@@ -155,7 +155,7 @@ state managers (Zustand, Jotai), HTTP clients (axios), bun:sqlite
 
 ## 5. AI SDK DATA STREAM PROTOCOL (Streaming Contract)
 
-All chat/run endpoints MUST return Data Stream via `toDataStreamResponse()`.
+All chat/run endpoints MUST return the UI message stream via `toUIMessageStreamResponse()`.
 
 ### Wire Format
 ```
@@ -165,7 +165,7 @@ d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
 ```
 
 ### SSE Wire Format
-(Standard AI SDK Data Stream)
+(Standard AI SDK UI message stream)
 
 ### Endpoint Contract
 ```
@@ -176,15 +176,15 @@ GET  /api/runs/:id/replay  → Content-Type: text/plain; charset=utf-8 (replay f
 
 ***
 
-## 6. MONITORING: Events = Raw Data Stream
+## 6. MONITORING: Events Logging
 
-The `events` table stores serialized Data Stream events. No translation layer.
+The `events` table stores serialized run events. No translation layer.
 
 ```sql
 events (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,           -- Data Stream event type (0, 1, d, etc.)
+  type TEXT NOT NULL,           -- Platform event type
   payload_json TEXT NOT NULL,   -- Full event payload
   created_at INTEGER NOT NULL
 );
@@ -203,9 +203,7 @@ Agent success rate   → COUNT RUN_FINISHED / (COUNT RUN_FINISHED + COUNT RUN_ER
 
 ### Chat = useChat() from @ai-sdk/react
 ```tsx
-const { messages, input, handleSubmit, handleInputChange } = useChat({
-  api: `/api/agents/${agentId}/chat`,
-});
+const { messages, sendMessage } = useChat({ transport });
 ```
 
 ### Messages = Message components
@@ -224,8 +222,8 @@ useQuery({ queryKey: ["agents"], queryFn: fetchAgents })
 ```
 ❌ useState for chat messages (useChat manages state)
 ❌ Manual fetch to chat endpoints
-❌ Custom streaming parsers (useChat handles Data Stream)
-❌ Custom tool call state tracking (ToolInvocation is authoritative)
+❌ Custom streaming parsers (useChat handles streaming)
+❌ Custom tool call state tracking (UIToolInvocation is authoritative)
 ```
 
 ***
@@ -298,10 +296,10 @@ Start:  bun run start        # production mode
 
 ```
 1. PRD.md = architecture authority
-2. Vercel AI SDK streamText() + toDataStreamResponse() = streaming contract
+2. Vercel AI SDK streamText() + toUIMessageStreamResponse() = streaming contract
 3. PocketAgents = resolveAgent() + infrastructure (DB, RAG, auth, tools, monitoring)
 4. NEVER reimplement: agentic loop, message state, streaming format, tool approval
-5. Events table = raw Data Stream events (no translation)
+5. Events table = run events (no translation)
 6. UI chat = useChat() from @ai-sdk/react
 7. Single binary, Bun-only, TypeScript strict
 
