@@ -1,5 +1,6 @@
-import { ClearOutlined, SendOutlined } from "@ant-design/icons";
 import { useChat } from "@ai-sdk/react";
+import { ClearOutlined, SendOutlined } from "@ant-design/icons";
+import { DefaultChatTransport } from "ai";
 import { App, Button, Input, Typography } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "../../lib/auth-context";
@@ -14,22 +15,24 @@ interface ChatPanelProps {
 export function ChatPanel({ agentId }: ChatPanelProps) {
 	const { message: antMessage } = App.useApp();
 	const { token } = useAuth();
+	const [input, setInput] = useState("");
 
 	const {
 		messages,
-		input,
-		handleInputChange,
-		handleSubmit,
-		isLoading,
+		status,
 		setMessages,
 		addToolResult,
+		sendMessage,
 	} = useChat({
-		api: `/api/agents/${agentId}/chat`,
-		headers: token ? { Authorization: `Bearer ${token}` } : {},
+		transport: new DefaultChatTransport({
+			api: `/api/agents/${agentId}/chat`,
+			headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+		}),
 		onError: (err) => {
 			antMessage.error(err.message);
 		},
 	});
+	const isLoading = status === "submitted" || status === "streaming";
 
 	// Expanded tool call state
 	const [expandedToolCalls, setExpandedToolCalls] = useState<Set<string>>(
@@ -102,7 +105,13 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 			{/* Input */}
 			<div className="chat-input-bar">
 				<form
-					onSubmit={handleSubmit}
+					onSubmit={(event) => {
+						event.preventDefault();
+						const trimmed = input.trim();
+						if (!trimmed || isLoading) return;
+						sendMessage({ text: trimmed });
+						setInput("");
+					}}
 					style={{
 						display: "flex",
 						width: "100%",
@@ -112,7 +121,7 @@ export function ChatPanel({ agentId }: ChatPanelProps) {
 				>
 					<Input
 						value={input}
-						onChange={handleInputChange}
+						onChange={(event) => setInput(event.target.value)}
 						placeholder="Type a message…"
 						disabled={isLoading}
 					/>

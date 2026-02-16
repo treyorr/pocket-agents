@@ -16,7 +16,6 @@ import {
 	jsonSchema as createJsonSchema,
 	tool as createTool,
 	type Tool,
-	type ToolExecutionOptions,
 } from "ai";
 import { CollectionService } from "../api/collections";
 import { ToolService } from "../api/tools";
@@ -70,7 +69,7 @@ function rowToVercelTool(row: ToolRow, collectionId?: string) {
 	const rawSchema = JSON.parse(row.parameters_json);
 
 	// Use AI SDK's jsonSchema() with custom validation via Ajv
-	const parameters = createJsonSchema(rawSchema, {
+	const inputSchema = createJsonSchema(rawSchema, {
 		validate: (value) => {
 			if (
 				typeof value !== "object" ||
@@ -98,15 +97,15 @@ function rowToVercelTool(row: ToolRow, collectionId?: string) {
 
 	const baseDefinition = {
 		description: row.description,
-		parameters,
+		inputSchema,
 	};
 
 	// If NO approval needed, provide server-side execution
 	if (!row.requires_approval) {
 		return createTool({
 			...baseDefinition,
-			execute: async (args: object, _options: ToolExecutionOptions) => {
-				const toolArgs = args as Record<string, unknown>;
+			execute: async (input) => {
+				const toolArgs = (input ?? {}) as Record<string, unknown>;
 				if (row.type === "http") {
 					return executeHttpTool(row, toolArgs);
 				}
@@ -115,7 +114,10 @@ function rowToVercelTool(row: ToolRow, collectionId?: string) {
 		});
 	}
 
-	return createTool(baseDefinition);
+	return createTool({
+		...baseDefinition,
+		needsApproval: true,
+	});
 }
 
 // ── HTTP Tool Executor ──────────────────────────────────────

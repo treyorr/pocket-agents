@@ -203,7 +203,9 @@ export function MonitoringPage() {
 						value={stats?.runs.failed ?? 0}
 						prefix={<CloseCircleOutlined />}
 						styles={
-							(stats?.runs.failed ?? 0) > 0 ? { content: { color: "#cf1322" } } : undefined
+							(stats?.runs.failed ?? 0) > 0
+								? { content: { color: "#cf1322" } }
+								: undefined
 						}
 					/>
 				</div>

@@ -52,7 +52,7 @@ function resolveEmbeddingModel(
 	modelRow: ModelRow,
 	apiKey?: string,
 	modelConfig?: ModelConfig,
-): EmbeddingModel<string> {
+): EmbeddingModel {
 	const modelName = modelRow.name;
 	const baseUrl = modelConfig?.base_url as string | undefined;
 

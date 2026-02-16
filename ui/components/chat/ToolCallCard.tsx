@@ -7,16 +7,23 @@ import {
 	LoadingOutlined,
 	WarningOutlined,
 } from "@ant-design/icons";
-import type { ToolInvocation } from "ai";
+import type { DynamicToolUIPart, ToolUIPart } from "ai";
 import { Button, Space } from "antd";
 import { useState } from "react";
 import { ToolCallArgs } from "./ToolCallArgs";
 
 interface ToolCallCardProps {
-	toolInvocation: ToolInvocation;
+	toolPart: ToolUIPart | DynamicToolUIPart;
+	toolName: string;
 	expanded: boolean;
 	onToggle: () => void;
-	addToolResult: (result: { toolCallId: string; result: unknown }) => void;
+	addToolResult: <TOOL extends string>(result: {
+		state?: "output-available";
+		tool: TOOL;
+		toolCallId: string;
+		output: unknown;
+		errorText?: never;
+	}) => Promise<void>;
 }
 
 /** Try to parse and format values for display */
@@ -25,7 +32,6 @@ function formatValue(val: unknown): string {
 	if (typeof val === "string") {
 		const trimmed = val.trim();
 		if (!trimmed) return "";
-		// If it looks like JSON, try to parse and pretty-print
 		if (
 			(trimmed.startsWith("{") && trimmed.endsWith("}")) ||
 			(trimmed.startsWith("[") && trimmed.endsWith("]"))
@@ -43,70 +49,61 @@ function formatValue(val: unknown): string {
 }
 
 export function ToolCallCard({
-	toolInvocation,
+	toolPart,
+	toolName,
 	expanded,
 	onToggle,
 	addToolResult,
 }: ToolCallCardProps) {
-	const toolCallId = toolInvocation.toolCallId;
-	const isResult = "result" in toolInvocation;
-
-	// Determine status
-	// Vercel SDK: if 'result' exists, it's done. If not, it's 'call' (running/pending).
-	// We handle error if result contains 'error' property (our convention)
-	let status: "running" | "success" | "error" = "running";
-	if (isResult) {
-		status = "success";
-		const result = toolInvocation.result;
-		if (result && typeof result === "object" && "error" in result) {
-			status = "error";
-		}
-	} else {
-		status = "running";
-	}
-
-	// HITL: If status is running (no result yet), and it's a client-side tool
-	// (which Vercel SDK handles by sending 'tool-call' without result),
-	// we assume it effectively "requires approval" or client intervention.
-	// For "read-only" tools that just ran, Vercel might auto-execute if we configured it so?
-	// But in our backend `tools.ts`, we explicitly omitted `execute` for requires_approval tools.
-	// So if we see a tool invocation without result here, it IS waiting for us!
-	const isWaitingForApproval = !isResult;
-
+	const toolCallId = toolPart.toolCallId;
 	const [isSubmitting, setIsSubmitting] = useState(false);
+
+	const isWaitingForApproval =
+		toolPart.state === "approval-requested" ||
+		toolPart.state === "approval-responded";
+	const isResult =
+		toolPart.state === "output-available" ||
+		toolPart.state === "output-error" ||
+		toolPart.state === "output-denied";
+
+	let status: "running" | "success" | "error" = "running";
+	if (toolPart.state === "output-error" || toolPart.state === "output-denied") {
+		status = "error";
+	} else if (toolPart.state === "output-available") {
+		status = "success";
+	}
 
 	const handleApproval = async (approved: boolean) => {
 		setIsSubmitting(true);
 		try {
 			if (approved) {
-				// Approved -> Execute the tool via our API
 				const response = await fetch("/api/tools/execute", {
 					method: "POST",
 					headers: { "Content-Type": "application/json" },
 					body: JSON.stringify({
-						tool: toolInvocation.toolName,
-						args: toolInvocation.args,
+						tool: toolName,
+						args: toolPart.input,
 					}),
 				});
 				const data = await response.json();
-
-				// Feed result back to chat
-				addToolResult({
+				await addToolResult({
+					tool: toolName,
 					toolCallId,
-					result: data,
+					output: data,
 				});
 			} else {
-				// Denied -> Add "User denied" result
-				addToolResult({
+				await addToolResult({
+					tool: toolName,
 					toolCallId,
-					result: { error: "User denied tool execution" },
+					output: { error: "User denied tool execution" },
 				});
 			}
 		} catch (e) {
 			const msg = e instanceof Error ? e.message : String(e);
-			addToolResult({
+			await addToolResult({
+				tool: toolName,
 				toolCallId,
-				result: { error: `Failed to execute tool: ${msg}` },
+				output: { error: `Failed to execute tool: ${msg}` },
 			});
 		} finally {
 			setIsSubmitting(false);
@@ -120,12 +117,10 @@ export function ToolCallCard({
 				? "tool-card--success"
 				: "tool-card--running";
 
-	// Force expansion if waiting for approval so user sees buttons
 	const showBody = expanded || isWaitingForApproval;
 
 	return (
 		<div className={`tool-card ${statusClass}`}>
-			{/* Header — clickable to expand */}
 			<button
 				type="button"
 				className="tool-card-header"
@@ -135,7 +130,6 @@ export function ToolCallCard({
 				<span className="tool-card-chevron">
 					{showBody ? <CaretDownOutlined /> : <CaretRightOutlined />}
 				</span>
-
 				<span className="tool-card-icon">
 					{status === "error" ? (
 						<WarningOutlined />
@@ -145,9 +139,7 @@ export function ToolCallCard({
 						<LoadingOutlined spin />
 					)}
 				</span>
-
-				<span className="tool-card-name">{toolInvocation.toolName}</span>
-
+				<span className="tool-card-name">{toolName}</span>
 				{status === "running" && (
 					<span className="tool-card-badge">running…</span>
 				)}
@@ -156,12 +148,11 @@ export function ToolCallCard({
 				)}
 			</button>
 
-			{/* Body */}
 			{showBody && (
 				<div className="tool-card-body">
 					<div className="tool-card-section">
 						<div className="tool-card-section-label">Arguments</div>
-						<ToolCallArgs args={toolInvocation.args} />
+						<ToolCallArgs args={toolPart.input} />
 					</div>
 
 					{isWaitingForApproval && (
@@ -208,7 +199,15 @@ export function ToolCallCard({
 							<pre
 								className={`tool-card-pre ${status === "error" ? "tool-card-pre--error" : ""}`}
 							>
-								{formatValue(toolInvocation.result)}
+								{formatValue(
+									toolPart.state === "output-error"
+										? toolPart.errorText
+										: toolPart.state === "output-denied"
+											? { error: "Tool execution denied" }
+											: toolPart.state === "output-available"
+												? toolPart.output
+												: undefined,
+								)}
 							</pre>
 						</div>
 					)}

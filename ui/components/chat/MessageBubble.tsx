@@ -1,4 +1,4 @@
-import type { UIMessage } from "ai";
+import type { DynamicToolUIPart, ToolUIPart, UIMessage } from "ai";
 import DOMPurify from "dompurify";
 import { marked, type Tokens } from "marked";
 import Prism from "prismjs";
@@ -14,7 +14,13 @@ interface MessageBubbleProps {
 	msg: UIMessage;
 	expandedToolCalls: Set<string>;
 	onToggleToolCall: (id: string) => void;
-	addToolResult: (result: { toolCallId: string; result: unknown }) => void;
+	addToolResult: <TOOL extends string>(result: {
+		state?: "output-available";
+		tool: TOOL;
+		toolCallId: string;
+		output: unknown;
+		errorText?: never;
+	}) => Promise<void>;
 }
 
 /** Render markdown to sanitized HTML with Prism syntax highlighting */
@@ -51,8 +57,9 @@ export function MessageBubble({
 	const hasVisibleContent = parts.some(
 		(part) =>
 			(part.type === "text" && part.text.trim().length > 0) ||
-			part.type === "tool-invocation" ||
-			part.type === "reasoning",
+			part.type === "dynamic-tool" ||
+			part.type.startsWith("tool-") ||
+			(part.type === "reasoning" && part.text.trim().length > 0),
 	);
 
 	if (!hasVisibleContent) {
@@ -74,6 +81,24 @@ export function MessageBubble({
 					};
 
 					return parts.map((part) => {
+						if (part.type === "dynamic-tool" || part.type.startsWith("tool-")) {
+							const toolPart = part as ToolUIPart | DynamicToolUIPart;
+							const toolName =
+								toolPart.type === "dynamic-tool"
+									? toolPart.toolName
+									: toolPart.type.slice(5);
+							return (
+								<ToolCallCard
+									key={toolPart.toolCallId}
+									toolPart={toolPart}
+									toolName={toolName}
+									expanded={expandedToolCalls.has(toolPart.toolCallId)}
+									onToggle={() => onToggleToolCall(toolPart.toolCallId)}
+									addToolResult={addToolResult}
+								/>
+							);
+						}
+
 						switch (part.type) {
 							case "text": {
 								if (!part.text.trim()) return null;
@@ -91,29 +116,14 @@ export function MessageBubble({
 									/>
 								);
 							}
-							case "tool-invocation": {
-								return (
-									<ToolCallCard
-										key={part.toolInvocation.toolCallId}
-										toolInvocation={part.toolInvocation}
-										expanded={expandedToolCalls.has(
-											part.toolInvocation.toolCallId,
-										)}
-										onToggle={() =>
-											onToggleToolCall(part.toolInvocation.toolCallId)
-										}
-										addToolResult={addToolResult}
-									/>
-								);
-							}
 							case "reasoning": {
-								if (!part.reasoning.trim()) return null;
+								if (!part.text.trim()) return null;
 								const key = nextKey(
-									`reasoning-${part.reasoning.length}-${part.reasoning.slice(0, 32)}`,
+									`reasoning-${part.text.length}-${part.text.slice(0, 32)}`,
 								);
 								return (
 									<div key={key} className="thinking-block">
-										{part.reasoning}
+										{part.text}
 									</div>
 								);
 							}

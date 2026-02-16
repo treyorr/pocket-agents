@@ -8,7 +8,13 @@
  */
 
 import { randomUUID } from "node:crypto";
-import { type CoreMessage, streamText } from "ai";
+import {
+	type ModelMessage,
+	type UIMessage,
+	convertToModelMessages,
+	stepCountIs,
+	streamText,
+} from "ai";
 import { db } from "../db";
 import { createRunCallbacks } from "../runtime/executor";
 import { resolveAgent } from "../runtime/resolve";
@@ -173,7 +179,12 @@ export async function handleRun(
 	req: Request,
 	params: { id: string },
 ): Promise<Response> {
-	const body = await req.json();
+	const body = (await req.json()) as {
+		input?: Record<string, unknown>;
+		messages?: UIMessage[] | ModelMessage[];
+		callback_url?: string;
+		include_full_timeline?: boolean;
+	};
 	if (!body.input || typeof body.input !== "object") {
 		return Response.json(
 			{ error: "input object is required" },
@@ -215,11 +226,19 @@ export async function handleRun(
 		}
 
 		// Build messages from input
-		const messages: CoreMessage[] = [];
+		const messages: ModelMessage[] = [];
 
-		// If body.messages is provided (AI SDK format), use directly
+		// If body.messages is provided, convert UI messages when present.
 		if (Array.isArray(body.messages) && body.messages.length > 0) {
-			messages.push(...(body.messages as CoreMessage[]));
+			const first = body.messages[0] as Record<string, unknown>;
+			if ("parts" in first) {
+				const modelMessages = await convertToModelMessages(
+					body.messages as UIMessage[],
+				);
+				messages.push(...(modelMessages as ModelMessage[]));
+			} else {
+				messages.push(...(body.messages as ModelMessage[]));
+			}
 		} else {
 			// Otherwise build from input object
 			messages.push({
@@ -237,7 +256,7 @@ export async function handleRun(
 			system: resolved.systemPrompts.join("\n\n"),
 			messages,
 			tools: resolved.tools,
-			maxSteps: resolved.agentConfig.max_iterations ?? 10,
+			stopWhen: stepCountIs(resolved.agentConfig.max_iterations ?? 10),
 			temperature: resolved.agentConfig.temperature,
 			onStepFinish: callbacks.onStepFinish,
 			onFinish: callbacks.onFinish,
@@ -249,7 +268,7 @@ export async function handleRun(
 		});
 
 		// Return AI SDK DataStream response — compatible with useChat()
-		return result.toDataStreamResponse({
+		return result.toUIMessageStreamResponse({
 			headers: {
 				"X-Run-Id": run.id,
 			},

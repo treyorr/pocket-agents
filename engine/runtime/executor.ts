@@ -8,7 +8,7 @@
  * @module runtime/executor
  */
 
-import type { StepResult, Tool } from "ai";
+import type { LanguageModelUsage, StepResult, Tool } from "ai";
 import { RunService } from "../api/runs";
 import type { RunRow } from "../shared/types";
 import { logger } from "../utils/logger";
@@ -150,7 +150,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 							stepIndex,
 							toolCallId: tc.toolCallId,
 							toolName: tc.toolName,
-							args: tc.args,
+							input: tc.input,
 						},
 					});
 				}
@@ -158,12 +158,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 
 			// Log tool results if present
 			if (step.toolResults && step.toolResults.length > 0) {
-				const toolResults = step.toolResults as Array<{
-					toolCallId: string;
-					toolName: string;
-					result: unknown;
-				}>;
-				for (const tr of toolResults) {
+				for (const tr of step.toolResults) {
 					await eventBuffer.push({
 						type: "TOOL_CALL_RESULT",
 						timestamp: Date.now(),
@@ -171,7 +166,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 							stepIndex,
 							toolCallId: tr.toolCallId,
 							toolName: tr.toolName,
-							result: tr.result,
+							output: tr.output,
 						},
 					});
 				}
@@ -196,11 +191,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 		onFinish: async (result: {
 			text: string;
 			finishReason: string;
-			usage: {
-				promptTokens: number;
-				completionTokens: number;
-				totalTokens: number;
-			};
+			totalUsage: LanguageModelUsage;
 		}) => {
 			await startPromise;
 
@@ -210,7 +201,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 				data: {
 					finishReason: result.finishReason,
 					text: result.text?.slice(0, 1000), // Truncate for storage
-					usage: result.usage,
+					usage: result.totalUsage,
 				},
 			});
 
@@ -223,18 +214,18 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 					finishReason: result.finishReason,
 				}),
 				pending_tool_call_json: null,
-				tokens_prompt: Number.isFinite(result.usage?.promptTokens)
-					? result.usage.promptTokens
+				tokens_prompt: Number.isFinite(result.totalUsage?.inputTokens)
+					? result.totalUsage.inputTokens
 					: 0,
-				tokens_completion: Number.isFinite(result.usage?.completionTokens)
-					? result.usage.completionTokens
+				tokens_completion: Number.isFinite(result.totalUsage?.outputTokens)
+					? result.totalUsage.outputTokens
 					: 0,
-				tokens_total: Number.isFinite(result.usage?.totalTokens)
-					? result.usage.totalTokens
+				tokens_total: Number.isFinite(result.totalUsage?.totalTokens)
+					? result.totalUsage.totalTokens
 					: 0,
 			});
 
-			logger.info("Run completed", { runId, usage: result.usage });
+			logger.info("Run completed", { runId, usage: result.totalUsage });
 
 			fireCallbackIfNeeded(runId).catch((e) => {
 				logger.error("Callback fire failed", {

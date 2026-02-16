@@ -3,7 +3,8 @@
  *
  * POST /api/agents/:id/chat
  *
- * Returns an AI SDK DataStream response via streamText().toDataStreamResponse().
+ * Returns an AI SDK UI message stream response via
+ * streamText().toUIMessageStreamResponse().
  * Any useChat() client can connect. Messages are NOT persisted — the caller
  * sends the full conversation history each time.
  *
@@ -12,7 +13,13 @@
  * @module api/chat
  */
 
-import { type CoreMessage, streamText } from "ai";
+import {
+	type ModelMessage,
+	type UIMessage,
+	convertToModelMessages,
+	stepCountIs,
+	streamText,
+} from "ai";
 import { createRunCallbacks } from "../runtime/executor";
 import { resolveAgent } from "../runtime/resolve";
 import { logger } from "../utils/logger";
@@ -23,7 +30,7 @@ export async function handleChat(
 	req: Request,
 	params: { id: string },
 ): Promise<Response> {
-	const body = await req.json();
+	const body = (await req.json()) as { messages?: UIMessage[] };
 	if (
 		!body.messages ||
 		!Array.isArray(body.messages) ||
@@ -35,13 +42,17 @@ export async function handleChat(
 		);
 	}
 
-	// Extract last user message text for passive RAG injection
-	const lastUserMsg = [...body.messages]
+	// Extract last user text for passive RAG injection.
+	const lastUserText = [...body.messages]
 		.reverse()
-		.find((m: { role: string }) => m.role === "user");
+		.find((m) => m.role === "user")
+		?.parts.find((p) => p.type === "text")?.text;
 
 	try {
-		const resolved = await resolveAgent(params.id, lastUserMsg?.content);
+		const resolved = await resolveAgent(params.id, lastUserText);
+		const modelMessages = (await convertToModelMessages(
+			body.messages,
+		)) as ModelMessage[];
 
 		// ── Durable Logging Optimization ────────────────────────
 		// Even though it's the "ephemeral" chat endpoint, users want to see
@@ -56,9 +67,9 @@ export async function handleChat(
 		const result = streamText({
 			model: resolved.model,
 			system: resolved.systemPrompts.join("\n\n"),
-			messages: body.messages as CoreMessage[],
+			messages: modelMessages,
 			tools: resolved.tools,
-			maxSteps: resolved.agentConfig.max_iterations ?? 10,
+			stopWhen: stepCountIs(resolved.agentConfig.max_iterations ?? 10),
 			temperature: resolved.agentConfig.temperature,
 			onStepFinish: callbacks.onStepFinish,
 			onFinish: callbacks.onFinish,
@@ -69,7 +80,7 @@ export async function handleChat(
 			runId: run.id,
 		});
 
-		return result.toDataStreamResponse({
+		return result.toUIMessageStreamResponse({
 			headers: {
 				"X-Run-Id": run.id,
 			},
