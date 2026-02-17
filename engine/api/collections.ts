@@ -58,8 +58,8 @@ export const CollectionService = {
 		const now = Date.now();
 
 		const result = await db.execute({
-			sql: `INSERT INTO collections (id, name, description, embedding_model_id, embedding_dimensions, item_count, created_at)
-				 VALUES (?, ?, ?, ?, ?, 0, ?)
+			sql: `INSERT INTO collections (id, name, description, embedding_model_id, embedding_dimensions, item_count, created_at, updated_at)
+				 VALUES (?, ?, ?, ?, ?, 0, ?, ?)
 				 RETURNING *`,
 			args: [
 				id,
@@ -67,6 +67,7 @@ export const CollectionService = {
 				input.description || null,
 				input.embedding_model_id,
 				dimensions,
+				now,
 				now,
 			],
 		});
@@ -93,7 +94,7 @@ export const CollectionService = {
 		data: { name?: string; description?: string },
 	): Promise<CollectionRow | null> {
 		const fields: string[] = [];
-		const values: (string | null)[] = [];
+		const values: (string | number | null)[] = [];
 		if (data.name !== undefined) {
 			fields.push("name = ?");
 			values.push(data.name);
@@ -104,7 +105,7 @@ export const CollectionService = {
 		}
 		if (fields.length === 0) return this.getById(id);
 		fields.push("updated_at = ?");
-		values.push(String(Date.now()));
+		values.push(Date.now());
 		values.push(id);
 		const result = await db.execute({
 			sql: `UPDATE collections SET ${fields.join(", ")} WHERE id = ? RETURNING *`,

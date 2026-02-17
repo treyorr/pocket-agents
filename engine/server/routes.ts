@@ -4,9 +4,9 @@
  * Follows Bun fullstack docs: per-method handlers, :param routes,
  * Response.json() everywhere. Each route delegates to its service layer.
  *
- * Auth rules (PocketBase-style):
- * - Dev mode (no --admin-key): all routes open, no auth checks.
- * - Prod mode: mutating routes require admin key; chat requires admin or scoped client key.
+ * Auth rules:
+ * - Bootstrap/session endpoints remain open: /api/auth/init, /api/auth/setup, /api/auth/login
+ * - All other /api routes require auth and enforce scope (admin vs client-agent access).
  *
  * Spread into Bun.serve({ routes: { "/": homepage, ...routes } })
  *
@@ -20,7 +20,7 @@ import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
 import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
-import { EventService, handleRun, RunService, replayRun } from "../api/runs";
+import { EventService, handleRun, RunService } from "../api/runs";
 import { ToolService } from "../api/tools";
 import { getAppInfo } from "../app-info";
 import { getConfig } from "../config";
@@ -36,7 +36,13 @@ export const routes = {
 	"/health": () => Response.json({ status: "ok" }),
 	"/ready": () => Response.json({ status: "ready" }),
 
-	"/api/info": () => Response.json(getAppInfo()),
+	"/api/info": {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+			return Response.json(getAppInfo());
+		},
+	},
 
 	// ── Auth (Superuser) ────────────────────────────────────
 	"/api/auth/init": {
@@ -801,11 +807,8 @@ export const routes = {
 					{ status: 400 },
 				);
 			}
-			if (body.type !== "http" && body.type !== "internal") {
-				return Response.json(
-					{ error: 'type must be "http" or "internal"' },
-					{ status: 400 },
-				);
+			if (body.type !== "http") {
+				return Response.json({ error: 'type must be "http"' }, { status: 400 });
 			}
 			if (!body.config || typeof body.config !== "object") {
 				return Response.json({ error: "config is required" }, { status: 400 });
@@ -836,6 +839,9 @@ export const routes = {
 
 	"/api/tools/:id": {
 		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const { id } = getParams<{ id: string }>(req);
 			const tool = await ToolService.getById(id);
 			if (!tool) {
@@ -885,9 +891,41 @@ export const routes = {
 		},
 	},
 
+	"/api/tools/:id/test": {
+		async POST(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
+			const { id } = getParams<{ id: string }>(req);
+			const tool = await ToolService.getById(id);
+			if (!tool) {
+				return notFound("Tool");
+			}
+
+			const body = await req.json();
+			const parameters =
+				body && typeof body.parameters === "object" && body.parameters !== null
+					? (body.parameters as Record<string, unknown>)
+					: null;
+			if (!parameters) {
+				return badRequest("parameters object is required");
+			}
+
+			try {
+				const result = await ToolService.test(tool, { parameters });
+				return Response.json(result);
+			} catch (e) {
+				return serverError(e, "Tool test");
+			}
+		},
+	},
+
 	// ── Tool Execution (Client-Side Trigger) ─────────────────
 	"/api/tools/execute": {
 		async POST(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const body = await req.json();
 
 			if (!body.tool || typeof body.tool !== "string") {
@@ -916,6 +954,9 @@ export const routes = {
 	"/api/agents/:id/tools": {
 		async GET(req: Request) {
 			const { id } = getParams<{ id: string }>(req);
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const agent = await AgentService.getById(id);
 			if (!agent) {
 				return notFound("Agent");
@@ -975,7 +1016,10 @@ export const routes = {
 
 	// ── Runs (durable agent execution) ──────────────────────
 	"/api/runs": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const runs = await RunService.list();
 			logger.debug("Listed runs", { count: runs.length });
 			return Response.json(runs);
@@ -989,6 +1033,8 @@ export const routes = {
 			if (!run) {
 				return notFound("Run");
 			}
+			const auth = await requireAgentAccess(req, run.agent_id);
+			if (auth instanceof Response) return auth;
 			return Response.json(run);
 		},
 
@@ -1012,6 +1058,8 @@ export const routes = {
 			if (!run) {
 				return notFound("Run");
 			}
+			const auth = await requireAgentAccess(req, run.agent_id);
+			if (auth instanceof Response) return auth;
 			const events = await EventService.listForRun(id);
 			return Response.json(events);
 		},
@@ -1105,7 +1153,10 @@ export const routes = {
 
 	// ── Platform Stats (dashboard analytics) ───────────────
 	"/api/stats": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			try {
 				// Core counts — these tables always exist
 				const [agentCount, modelCount, collectionCount, toolCount] =
@@ -1232,6 +1283,9 @@ export const routes = {
 	"/api/agents/:id/runs": {
 		async GET(req: Request) {
 			const { id } = getParams<{ id: string }>(req);
+			const auth = await requireAgentAccess(req, id);
+			if (auth instanceof Response) return auth;
+
 			const agent = await AgentService.getById(id);
 			if (!agent) {
 				return notFound("Agent");
@@ -1251,17 +1305,12 @@ export const routes = {
 
 	// ── Events ──────────────────────────────────────────────
 	"/api/events": {
-		async GET() {
+		async GET(req: Request) {
+			const auth = await requireAdmin(req);
+			if (auth instanceof Response) return auth;
+
 			const events = await EventService.listRecent();
 			return Response.json(events);
-		},
-	},
-
-	// ── Replay (stream stored events as SSE) ────────────────
-	"/api/runs/:id/replay": {
-		async GET(req: Request) {
-			const { id } = getParams<{ id: string }>(req);
-			return replayRun(req, { id });
 		},
 	},
 } as const;

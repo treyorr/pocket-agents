@@ -27,29 +27,14 @@ function extractToken(req: Request): string | null {
 	return header.trim();
 }
 
-/** Whether auth is enabled (--admin-key was provided OR admin users exist). */
-export async function isAuthEnabled(): Promise<boolean> {
-	const config = getConfig();
-	// If admin key is provided via CLI, auth is enabled (recovery mode)
-	if (config?.adminKey) return true;
-	// Otherwise, auth is enabled only if an admin user has been created (TOFU)
-	return await AuthService.isInitialized();
-}
-
 /**
  * Resolve the caller's identity from the request.
- *
- * Returns null if auth is disabled (dev mode) — callers should
- * treat null as "open access, no restrictions."
  *
  * Returns AuthIdentity on success, or a 401/403 Response on failure.
  */
 export async function resolveIdentity(
 	req: Request,
-): Promise<AuthIdentity | Response | null> {
-	// If no admin key AND no admin users, we are in open dev mode / setup mode
-	if (!(await isAuthEnabled())) return null;
-
+): Promise<AuthIdentity | Response> {
 	const token = extractToken(req);
 	if (!token) {
 		return Response.json(
@@ -101,7 +86,7 @@ export async function resolveIdentity(
 
 /** Check if an identity has admin-level access. */
 export function isAdmin(identity: AuthIdentity | null): boolean {
-	if (identity === null) return true; // Dev mode: everything is open
+	if (identity === null) return false;
 	return (
 		identity.type === "admin-bootstrap" ||
 		identity.type === "admin-key" ||
@@ -117,7 +102,7 @@ export function canAccessAgent(
 	identity: AuthIdentity | null,
 	agentId: string,
 ): boolean {
-	if (identity === null) return true; // Dev mode
+	if (identity === null) return false;
 	if (isAdmin(identity)) return true;
 	if (!identity.agentIds) return false; // Client key with no scope → denied
 	return identity.agentIds.includes(agentId);
@@ -129,12 +114,7 @@ export function canAccessAgent(
 export async function requireAuth(
 	req: Request,
 ): Promise<AuthIdentity | Response> {
-	const identity = await resolveIdentity(req);
-	if (identity === null) {
-		// Dev mode → synthetic admin identity for handler consistency
-		return { type: "admin-bootstrap" } satisfies AuthIdentity;
-	}
-	return identity; // Either AuthIdentity or 401/403 Response
+	return await resolveIdentity(req);
 }
 
 /** Require admin access. Returns 403 Response if client key. */

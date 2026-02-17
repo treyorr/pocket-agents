@@ -64,7 +64,8 @@ export async function initDb(dataDir: string): Promise<Client> {
         embedding_model_id TEXT NOT NULL REFERENCES models(id),
         embedding_dimensions INTEGER NOT NULL DEFAULT 1536,
         item_count INTEGER DEFAULT 0,
-        created_at INTEGER NOT NULL
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
       )`,
 
 			// ── Memory items (chunks in a collection) ──────────────
@@ -198,6 +199,7 @@ export async function initDb(dataDir: string): Promise<Client> {
 		"ALTER TABLE runs ADD COLUMN tokens_prompt INTEGER DEFAULT 0",
 		"ALTER TABLE runs ADD COLUMN tokens_completion INTEGER DEFAULT 0",
 		"ALTER TABLE runs ADD COLUMN tokens_total INTEGER DEFAULT 0",
+		"ALTER TABLE collections ADD COLUMN updated_at INTEGER",
 	];
 
 	for (const sql of migrations) {
@@ -206,6 +208,14 @@ export async function initDb(dataDir: string): Promise<Client> {
 		} catch (_) {
 			// Column already exists — safe to ignore
 		}
+	}
+
+	try {
+		await db.execute(
+			"UPDATE collections SET updated_at = created_at WHERE updated_at IS NULL",
+		);
+	} catch (_) {
+		// Safe on fresh databases where table may be empty or migration just applied.
 	}
 
 	return db;

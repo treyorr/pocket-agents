@@ -43,7 +43,7 @@ bun run dev
 2.  **Internal Tools**:
     *   [ ] Verify `search_memory`, `list_tools`, etc. exist with "System" badges.
     *   [ ] Verify they have a Lock icon (cannot delete).
-    *   [ ] Click "Edit" tab: Verify you can change the Description but NOT the Config.
+    *   [ ] Click "Edit" tab: Verify fields are read-only for internal tools.
 3.  **Create HTTP Tool**:
     *   [ ] Click "New Tool".
     *   [ ] Name: `weather`.
@@ -99,7 +99,7 @@ bun run dev
     *   [ ] Message 2: "Check the weather in Paris." (Verify **Tool Call** card appears, spins, then shows result, then LLM answers).
     *   [ ] Message 3: Ask a question about your uploaded document. (Verify "Using Knowledge" or RAG injection works).
 
-### E. Monitoring & Replay
+### E. Monitoring
 *Goal: Verify observability.*
 
 1.  **Navigate to Monitoring**.
@@ -109,9 +109,6 @@ bun run dev
     *   [ ] Click a run to see details.
 3.  **Timeline**:
     *   [ ] Verify `TEXT_MESSAGE`, `TOOL_CALL`, etc. events in the timeline.
-4.  **Replay**:
-    *   [ ] Click "Replay" button on a completed run.
-    *   [ ] Verify it "plays back" the chat session exactly as it happened.
 
 ---
 

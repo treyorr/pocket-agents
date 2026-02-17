@@ -37,7 +37,7 @@ Backend/product engineers building AI features with Vercel AI SDK who want to de
 - Durable agent config, model routing, and encrypted provider keys
 - Tool registry with HTTP proxy gateway and provider key injection
 - RAG knowledge bases (upload docs, get smarter agents)
-- Monitoring with full run event replay
+- Monitoring with full run event timelines
 - Admin console to manage everything
 - Auth (admin/client API keys) for production
 
@@ -117,8 +117,8 @@ flowchart TD
   A["Admin Console<br/>useChat + TanStack Query"] --> C["Bun.serve HTTP Layer"]
   B["External AI SDK Clients<br/>useChat + auth header"] --> C
 
-  C --> D["UI Stream Endpoints<br/>POST /api/agents/:id/chat<br/>POST /api/agents/:id/runs<br/>GET /api/runs/:id/replay"]
-  C --> E["JSON REST Endpoints<br/>/agents /models /provider-keys /tools<br/>/collections /runs /admin/keys"]
+  C --> D["UI Stream Endpoints<br/>POST /api/agents/:id/chat<br/>POST /api/agents/:id/runs"]
+  C --> E["JSON REST Endpoints<br/>/agents /models /provider-keys /tools<br/>/collections /runs /admin/api-keys"]
 
   C --> F["resolveAgent + streamText Pipeline"]
   F --> G["resolveAgent(id) -> model + tools + RAG + config"]
@@ -176,7 +176,8 @@ collections (
   embedding_model_id TEXT NOT NULL REFERENCES models(id),
   embedding_dimensions INTEGER,
   item_count INTEGER DEFAULT 0,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL
 );
 
 memory_items (
@@ -308,10 +309,6 @@ POST /api/agents/:id/runs
   Body: { input: { message: string }, callback_url?: string, stream?: boolean }
   Response: AI SDK UI Message Stream + events persisted to DB (durable)
   Auth: admin key OR client key scoped to agent
-
-GET /api/runs/:id/replay
-  Response: SSE replay from stored run events
-  Auth: admin key OR client key scoped to agent
 ```
 
 **Stream Response Producer**:
@@ -341,8 +338,9 @@ Collections:
   GET    /api/collections/:id     → CollectionRow
   PATCH  /api/collections/:id     → CollectionRow
   DELETE /api/collections/:id     → 204
+  GET    /api/collections/:id/documents → { files: FileRow[], items: MemoryItemRow[] }
   POST   /api/collections/:id/search → { results: SearchResult[] }
-  POST   /api/collections/:id/files  → { fileId, status }
+  POST   /api/files               → FileRow
   DELETE /api/files/:id           → 204
   POST   /api/files/:id/retry     → 204
 
@@ -350,27 +348,30 @@ Tools:
   POST   /api/tools               → { toolId } (HTTP type only)
   GET    /api/tools               → ToolRow[]
   GET    /api/tools/:id           → ToolRow
+  POST   /api/tools/:id/test      → { result, duration_ms, ... }
   PATCH  /api/tools/:id           → ToolRow (update description, params, config, approval)
   DELETE /api/tools/:id           → 204 | 403 (internal tools cannot be deleted)
-  POST   /api/tools/:id/test      → { result, duration_ms }
+  POST   /api/tools/execute       → unknown (admin-only utility execution endpoint)
   POST   /api/agents/:id/tools    → 204 (attach)
+  GET    /api/agents/:id/tools    → ToolRow[]
   DELETE /api/agents/:id/tools/:toolId → 204 (detach)
 
 Runs:
   GET    /api/runs                → RunRow[]
   GET    /api/runs/:id            → RunRow
   GET    /api/runs/:id/events     → EventRow[]
+  GET    /api/agents/:id/runs     → RunRow[] (agent-scoped)
   DELETE /api/runs/:id            → 204
   POST   /api/runs/:id/approve    → { status: "running" }
   POST   /api/runs/:id/reject     → { status: "failed" }
+  GET    /api/events              → EventRow[] (admin)
+  GET    /api/stats               → platform aggregates (admin)
 
 API Keys:
-  POST   /api/admin/keys          → { keyId, rawKey }
-  GET    /api/admin/keys          → KeyRow[]
-  DELETE /api/admin/keys/:id      → 204
-  POST   /api/client-keys         → { keyId, rawKey }
-  GET    /api/client-keys         → KeyRow[]
-  DELETE /api/client-keys/:id     → 204
+  POST   /api/admin/api-keys      → { keyId, rawKey }
+  GET    /api/admin/api-keys      → KeyRow[]
+  GET    /api/admin/api-keys/:id  → KeyRow
+  DELETE /api/admin/api-keys/:id  → 204
 ```
 
 ### 5.3 Tool Execution
@@ -382,7 +383,7 @@ PocketAgents acts as a **secure API gateway** for tool calls:
 - Schema validation before any external HTTP call (fail fast)
 - Network Inspector: request/response headers visible in UI (keys sanitized)
 - Tool creation restricted to HTTP type — internal tools are provided by the runtime
-- Internal tools are editable (description, parameters, approval) but never deletable
+- Internal tools are read-only and cannot be deleted
 - **JSON Editor**: Built-in syntax highlighting, formatting, and validation for all JSON fields (headers, params, config)
 
 ### 5.4 Tool Approval (HITL)
@@ -420,11 +421,7 @@ SELECT json_extract(payload_json, '$.toolName'), COUNT(*) FROM events WHERE type
 SELECT agent_id, COUNT(*) FILTER (WHERE status = 'completed') * 100.0 / COUNT(*) FROM runs GROUP BY 1;
 ```
 
-### 6.3 Stream Replay
-
-`GET /api/runs/:id/replay` streams stored events as SSE. The monitoring page can replay any run with the exact same UI as the live session (streaming text, tool call cards, thinking indicators).
-
-### 6.4 Application Logs
+### 6.3 Application Logs
 
 ```
 ./data/logs/app.jsonl    # Server startup, errors, warnings (JSONL)
@@ -459,7 +456,6 @@ Uses `@ai-sdk/react`
 - **Approval** (if awaiting) — tool call details, JSON payload editor, approve/reject
 - **Timeline** — AG-UI event rendering with type-specific icons, color-coded badges
 - **Details** — input/output JSON
-- **Replay** — "Replay" button on completed/failed runs opens streaming replay dialog
 
 **Settings**: Four sections:
 - **Provider API Keys** — encrypted API keys for external LLM/Tool providers (OpenAI, Anthropic, etc.)
@@ -471,10 +467,10 @@ Uses `@ai-sdk/react`
 
 ## 8. AUTH
 
-- **Dev mode** (no `--admin-key`): all routes open
-- **Prod mode** (`--admin-key` set): strict enforcement
-  - Admin key → full CRUD access to everything
-  - Client key → scoped to specific `agent_ids` (chat/runs only)
+- **Bootstrap endpoints**: `/api/auth/init`, `/api/auth/setup`, `/api/auth/login` are open for first-user setup and login.
+- **All other API endpoints**: require auth.
+  - Admin token/key → full CRUD access to everything
+  - Client key → scoped to specific `agent_ids` (agent chat/runs and run detail access for those agents)
 - Chat/streaming endpoints pass auth via `fetchServerSentEvents()` headers
 - Provider keys encrypted at rest (AES-256), decrypted only for tool execution
 

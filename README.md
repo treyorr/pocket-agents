@@ -9,7 +9,7 @@ PocketAgents gives you agent infrastructure you can run anywhere in one file: mo
 - Download one binary and run immediately
 - Works with existing `@ai-sdk/react` clients
 - Built-in web console for agents, tools, models, and keys
-- Durable runs and event replay for debugging
+- Durable runs and event timelines for debugging
 - Production auth model (admin and client keys)
 - No external database required
 
@@ -69,7 +69,7 @@ sendMessage({ text: "Hello" });
 - Attach HTTP and internal tools
 - Add knowledge collections for RAG
 - Manage provider keys and model routing
-- Track runs with timelines and replay
+- Track runs with event timelines and status
 
 ## API Endpoints
 
@@ -77,7 +77,6 @@ Streaming:
 
 - `POST /api/agents/:id/chat`
 - `POST /api/agents/:id/runs`
-- `GET /api/runs/:id/replay`
 
 Management:
 
@@ -87,8 +86,28 @@ Management:
 - `/api/tools`
 - `/api/collections`
 - `/api/runs`
-- `/api/admin/keys`
-- `/api/client-keys`
+- `/api/admin/api-keys`
+- `/api/files`
+- `/api/stats`
+- `/api/events`
+
+Auth bootstrap/session:
+
+- `/api/auth/init`
+- `/api/auth/setup`
+- `/api/auth/login`
+- `/api/auth/me`
+
+Notes:
+
+- Agent-scoped client keys can access agent chat/run endpoints and run details for their allowed agents.
+- Admin auth is required for admin resources (models, provider keys, tools, collections, platform stats, API key management).
+
+## Future Enhancements
+
+- Run replay endpoint and replay UI
+- Richer run analytics and drill-down views
+- Extended tool observability and approval workflows
 
 ## For Developers
 

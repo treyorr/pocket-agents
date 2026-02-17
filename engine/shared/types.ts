@@ -171,6 +171,7 @@ export interface CollectionRow {
 	embedding_dimensions: number;
 	item_count: number;
 	created_at: number;
+	updated_at: number;
 }
 
 // ── Memory Items (chunks stored in a collection) ────────────

@@ -171,7 +171,6 @@ d: {"finishReason":"stop","usage":{"promptTokens":10,"completionTokens":5}}\n
 ```
 POST /api/agents/:id/chat  → Content-Type: text/plain; charset=utf-8 (ephemeral)
 POST /api/agents/:id/runs  → Content-Type: text/plain; charset=utf-8 (durable + logged)
-GET  /api/runs/:id/replay  → Content-Type: text/plain; charset=utf-8 (replay from DB)
 ```
 
 ***
