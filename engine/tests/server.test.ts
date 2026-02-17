@@ -1,18 +1,24 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
+import { AuthService } from "../api/auth";
 
-// Mock AuthService
-mock.module("../api/auth", () => ({
-	AuthService: {
-		isInitialized: mock(() => Promise.resolve(false)),
-		setup: mock(() =>
-			Promise.resolve({ id: "u1", email: "admin@example.com" }),
-		),
-		login: mock(() =>
-			Promise.resolve({ token: "jwt_token", user: { id: "u1" } }),
-		),
-		verify: mock(() => ({ id: "u1", type: "admin" })),
-	},
-}));
+const originalAuthMethods = {
+	isInitialized: AuthService.isInitialized,
+	setup: AuthService.setup,
+	login: AuthService.login,
+	verify: AuthService.verify,
+};
+
+AuthService.isInitialized = mock(() => Promise.resolve(false));
+AuthService.setup = mock(() =>
+	Promise.resolve({ id: "u1", email: "admin@example.com" }),
+);
+AuthService.login = mock(() =>
+	Promise.resolve({
+		token: "jwt_token",
+		user: { id: "u1", email: "admin@example.com" },
+	}),
+);
+AuthService.verify = mock(() => ({ id: "u1", type: "admin" }));
 
 // Mock requireAdmin (auth middleware)
 mock.module("../server/auth", () => ({
@@ -78,6 +84,10 @@ describe("Auth API", () => {
 	});
 
 	afterAll(() => {
+		AuthService.isInitialized = originalAuthMethods.isInitialized;
+		AuthService.setup = originalAuthMethods.setup;
+		AuthService.login = originalAuthMethods.login;
+		AuthService.verify = originalAuthMethods.verify;
 		mock.restore();
 	});
 });
