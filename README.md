@@ -1,65 +1,55 @@
 # PocketAgents
 
-Single-binary infrastructure runtime for Vercel AI SDK applications.
+Single-binary backend for Vercel AI SDK applications.
 
-PocketAgents provides the backend infrastructure around `streamText()` and `useChat()`: agent configuration, tool gateway, provider key management, RAG, monitoring, and auth. It is not a replacement for Vercel AI SDK.
+PocketAgents gives you agent infrastructure you can run anywhere in one file: model and provider-key management, tools, knowledge (RAG), monitoring, and auth.
 
-## What You Get
+## Why Use PocketAgents
 
-- Bun-first, TypeScript runtime (`Bun.serve`)
-- AI SDK-compatible streaming endpoints (`toUIMessageStreamResponse()`)
-- Agent/model/tool/provider-key CRUD APIs
-- HTTP tool proxy with schema validation and approval support
-- Local RAG pipeline (chunk, embed, retrieve, inject)
-- Event logging and run replay from stored run events
-- Built-in admin console
+- Download one binary and run immediately
+- Works with existing `@ai-sdk/react` clients
+- Built-in web console for agents, tools, models, and keys
+- Durable runs and event replay for debugging
+- Production auth model (admin and client keys)
+- No external database required
 
-## Quick Start (Development)
+## Get Started
 
-```bash
-bun install
-bun run dev
-```
+### 1. Download the binary
 
-Open [http://localhost:4631](http://localhost:4631) and complete first-time setup.
-
-## Install From GitHub Releases
-
-Download the latest binary from:
+Get the latest release from GitHub:
 
 - [Latest release](https://github.com/treyorr/pocket-agents/releases/latest)
 
-### Linux x64
+Linux x64:
 
 ```bash
 curl -fL -o pocket-agents \
   https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-linux-x64
 chmod +x pocket-agents
-./pocket-agents serve --data-dir ./pa_data --port 4631
 ```
 
-### macOS arm64
+macOS arm64:
 
 ```bash
 curl -fL -o pocket-agents \
   https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-macos-arm64
 chmod +x pocket-agents
-./pocket-agents serve --data-dir ./pa_data --port 4631
 ```
 
-If your platform/architecture differs, open the release page and choose the matching asset name.
+If your platform/architecture differs, choose the matching asset from the release page.
 
-## Quick Start (Build Locally)
+### 2. Start PocketAgents
 
 ```bash
-bun install
-bun run build
 ./pocket-agents serve --data-dir ./pa_data --port 4631
 ```
 
-## Connect from `useChat()`
+Open [http://localhost:4631](http://localhost:4631) and complete setup.
 
-```tsx
+### 3. Connect your app
+
+```ts
 import { useChat } from "@ai-sdk/react";
 import { DefaultChatTransport } from "ai";
 
@@ -70,18 +60,26 @@ const { messages, sendMessage, status } = useChat({
   }),
 });
 
-await sendMessage({ text: "Hello" });
+sendMessage({ text: "Hello" });
 ```
 
-## API Surface
+## What You Can Do
 
-Streaming endpoints:
+- Create and configure agents
+- Attach HTTP and internal tools
+- Add knowledge collections for RAG
+- Manage provider keys and model routing
+- Track runs with timelines and replay
+
+## API Endpoints
+
+Streaming:
 
 - `POST /api/agents/:id/chat`
 - `POST /api/agents/:id/runs`
 - `GET /api/runs/:id/replay`
 
-Management endpoints:
+Management:
 
 - `/api/agents`
 - `/api/models`
@@ -92,36 +90,40 @@ Management endpoints:
 - `/api/admin/keys`
 - `/api/client-keys`
 
-## Development Commands
+## For Developers
 
-- `bun run dev`: run server in watch mode
-- `bun run lint`: lint and validate formatting
-- `bun run typecheck`: TypeScript checks
-- `bun run test`: test suite
-- `bun run build`: compile single binary
-- `bun run start`: production mode
+Build locally:
 
-## Documentation
+```bash
+bun install
+bun run build
+./pocket-agents serve --data-dir ./pa_data --port 4631
+```
+
+Development commands:
+
+- `bun run dev`
+- `bun run lint`
+- `bun run typecheck`
+- `bun run test`
+- `bun run build`
+- `bun run start`
+
+Developer and project docs:
 
 - Product spec: [`PRD.md`](./PRD.md)
 - Testing guide: [`TESTING_GUIDE.md`](./TESTING_GUIDE.md)
 - Open-source readiness: [`OPEN_SOURCE_READINESS.md`](./OPEN_SOURCE_READINESS.md)
 - Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
-- Code of Conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
-- Security policy: [`SECURITY.md`](./SECURITY.md)
-- Governance: [`GOVERNANCE.md`](./GOVERNANCE.md)
 - Release process: [`RELEASE.md`](./RELEASE.md)
 - Changelog: [`CHANGELOG.md`](./CHANGELOG.md)
 
-## Open Source Project Standards
+Community and governance:
 
-This repository includes:
-
-- MIT license
-- Issue templates and PR template
-- CODEOWNERS
-- CI workflow (lint, typecheck, tests, build)
-- Tag-driven release workflow with binary artifacts
+- Code of Conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
+- Security policy: [`SECURITY.md`](./SECURITY.md)
+- Governance: [`GOVERNANCE.md`](./GOVERNANCE.md)
+- Support: [`SUPPORT.md`](./SUPPORT.md)
 
 ## Security
 
