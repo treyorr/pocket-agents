@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 import { AuthService } from "../api/auth";
+import type { AdminUser } from "../shared/types";
 
 const originalAuthMethods = {
 	isInitialized: AuthService.isInitialized,
@@ -9,13 +10,23 @@ const originalAuthMethods = {
 };
 
 AuthService.isInitialized = mock(() => Promise.resolve(false));
-AuthService.setup = mock(() =>
-	Promise.resolve({ id: "u1", email: "admin@example.com" }),
+AuthService.setup = mock((_email: string, _password: string) =>
+	Promise.resolve({
+		id: "u1",
+		email: "admin@example.com",
+		created_at: 1,
+		updated_at: 1,
+	} satisfies AdminUser),
 );
-AuthService.login = mock(() =>
+AuthService.login = mock((_email: string, _password: string) =>
 	Promise.resolve({
 		token: "jwt_token",
-		user: { id: "u1", email: "admin@example.com" },
+		user: {
+			id: "u1",
+			email: "admin@example.com",
+			created_at: 1,
+			updated_at: 1,
+		} satisfies AdminUser,
 	}),
 );
 AuthService.verify = mock(() => ({ id: "u1", type: "admin" }));
