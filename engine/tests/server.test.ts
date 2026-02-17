@@ -1,5 +1,4 @@
-import { describe, expect, it, mock } from "bun:test";
-import { routes } from "../server/routes";
+import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 
 // Mock AuthService
 mock.module("../api/auth", () => ({
@@ -25,7 +24,13 @@ mock.module("../server/auth", () => ({
 	),
 }));
 
+let routes: typeof import("../server/routes").routes;
+
 describe("Auth API", () => {
+	beforeAll(async () => {
+		({ routes } = await import("../server/routes"));
+	});
+
 	it("GET /api/auth/init should return status", async () => {
 		const handler = routes["/api/auth/init"].GET;
 		const res = await handler();
@@ -70,5 +75,9 @@ describe("Auth API", () => {
 		const data = await res.json();
 		// The mock requireAdmin returns { type: "admin-user" }
 		expect(data.type).toBe("admin-user");
+	});
+
+	afterAll(() => {
+		mock.restore();
 	});
 });

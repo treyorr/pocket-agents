@@ -1,5 +1,12 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { AuthService } from "../api/auth";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	mock,
+} from "bun:test";
 
 // Mock DB
 const mockExecute = mock();
@@ -14,7 +21,13 @@ mock.module("../config", () => ({
 	getConfig: () => ({ adminKey: undefined }),
 }));
 
+let AuthService: typeof import("../api/auth").AuthService;
+
 describe("AuthService", () => {
+	beforeAll(async () => {
+		({ AuthService } = await import("../api/auth"));
+	});
+
 	beforeEach(() => {
 		mockExecute.mockReset();
 	});
@@ -104,5 +117,9 @@ describe("AuthService", () => {
 		expect(
 			AuthService.login("admin@example.com", "wrongpassword"),
 		).rejects.toThrow("Invalid email or password");
+	});
+
+	afterAll(() => {
+		mock.restore();
 	});
 });

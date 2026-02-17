@@ -30,4 +30,5 @@ export const queryKeys = {
 			? (["runs", id, "events"] as const)
 			: (["runs", "unknown", "events"] as const),
 	apiKeys: ["apiKeys"] as const,
+	info: ["info"] as const,
 };

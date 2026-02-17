@@ -20,7 +20,7 @@ This project uses tag-driven releases with GitHub Actions.
 bun install
 bun run lint
 bun run typecheck
-bun test engine/tests
+bun run test
 bun run build
 ```
 
@@ -47,8 +47,8 @@ On `v*` tags, the release workflow will:
 
 Asset naming format:
 
-- `pocket-agents-<os>-<arch>`
-- Examples: `pocket-agents-linux-x64`, `pocket-agents-macos-arm64`
+- `pocket-agents-<tag>-<os>-<arch>`
+- Examples: `pocket-agents-v0.2.0-linux-x64`, `pocket-agents-v0.2.0-macos-arm64`
 
 Latest release page for users:
 

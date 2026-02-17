@@ -10,7 +10,8 @@
 		"lint": "biome check .",
 		"format": "biome format --write",
 		"typecheck": "bunx tsc --noEmit",
-		"test": "bun test engine/tests",
+		"test": "bun test engine/tests --max-concurrency 1",
+		"verify": "bun run lint && bun run typecheck && bun run test",
 		"kill": "kill -9 $(lsof -t -i:4631)"
 	},
 	"dependencies": {

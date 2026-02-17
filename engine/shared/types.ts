@@ -308,3 +308,14 @@ export interface EventRow {
 	payload_json: string;
 	created_at: number;
 }
+
+// ── System Info ────────────────────────────────────────────
+
+export interface InfoResponse {
+	service: string;
+	version: string;
+	status: string;
+	runtime: string;
+	database: string;
+	port: number;
+}

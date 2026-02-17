@@ -16,6 +16,7 @@ import {
 	Modal,
 	Popconfirm,
 	Select,
+	Skeleton,
 	Space,
 	Table,
 	Tag,
@@ -36,6 +37,7 @@ import {
 	useCreateApiKey,
 	useDeleteApiKey,
 } from "../hooks/use-api-keys";
+import { useInfo } from "../hooks/use-info";
 import { useCreateModel, useDeleteModel, useModels } from "../hooks/use-models";
 import {
 	useCreateProviderKey,
@@ -771,17 +773,49 @@ function EmbeddingModelsSection() {
 
 // ── System Info Section ────────────────────────────────────
 function SystemInfoSection() {
+	const { info, loading, error } = useInfo();
+
+	if (loading) {
+		return (
+			<div className="bordered-section" style={{ marginBottom: 16 }}>
+				<Title level={5} style={{ margin: "0 0 8px 0" }}>
+					<InfoCircleOutlined /> System Info
+				</Title>
+				<Skeleton active paragraph={{ rows: 2 }} />
+			</div>
+		);
+	}
+
 	return (
 		<div className="bordered-section" style={{ marginBottom: 16 }}>
 			<Title level={5} style={{ margin: "0 0 8px 0" }}>
 				<InfoCircleOutlined /> System Info
 			</Title>
 			<Descriptions column={2} size="small" bordered>
-				<Descriptions.Item label="Version">0.1.0</Descriptions.Item>
-				<Descriptions.Item label="Runtime">Bun</Descriptions.Item>
-				<Descriptions.Item label="Database">libsql</Descriptions.Item>
-				<Descriptions.Item label="Port">4631</Descriptions.Item>
+				<Descriptions.Item label="Service">
+					{info?.service ?? "pocket-agents"}
+				</Descriptions.Item>
+				<Descriptions.Item label="Status">
+					{info?.status ?? "unknown"}
+				</Descriptions.Item>
+				<Descriptions.Item label="Version">
+					{info?.version ?? "unknown"}
+				</Descriptions.Item>
+				<Descriptions.Item label="Runtime">
+					{info?.runtime ?? "unknown"}
+				</Descriptions.Item>
+				<Descriptions.Item label="Database">
+					{info?.database ?? "unknown"}
+				</Descriptions.Item>
+				<Descriptions.Item label="Port">
+					{info?.port ?? "unknown"}
+				</Descriptions.Item>
 			</Descriptions>
+			{error ? (
+				<div style={{ marginTop: 8 }}>
+					<Text type="danger">{error}</Text>
+				</div>
+			) : null}
 			<div style={{ marginTop: 8 }}>
 				<Space>
 					<Button

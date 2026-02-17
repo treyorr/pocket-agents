@@ -23,14 +23,8 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Lint
-        run: bun run lint
-
-      - name: Typecheck
-        run: bun run typecheck
-
-      - name: Test
-        run: bun test engine/tests
+      - name: Verify
+        run: bun run verify
 
   build:
     needs: verify
@@ -58,9 +52,11 @@ jobs:
       - name: Rename binary
         shell: bash
         run: |
+          VERSION="${GITHUB_REF_NAME}"
           OS="$(echo "${{ runner.os }}" | tr '[:upper:]' '[:lower:]')"
           ARCH="$(echo "${{ runner.arch }}" | tr '[:upper:]' '[:lower:]')"
-          mv pocket-agents "pocket-agents-${OS}-${ARCH}"
+          mv pocket-agents "pocket-agents-${VERSION}-${OS}-${ARCH}"
+          cp "pocket-agents-${VERSION}-${OS}-${ARCH}" "pocket-agents-${OS}-${ARCH}"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4

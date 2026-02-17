@@ -1,5 +1,12 @@
-import { beforeEach, describe, expect, it, mock } from "bun:test";
-import { AgentService } from "../api/agents";
+import {
+	afterAll,
+	beforeAll,
+	beforeEach,
+	describe,
+	expect,
+	it,
+	mock,
+} from "bun:test";
 
 // Mock DB
 const mockExecute = mock();
@@ -25,7 +32,13 @@ mock.module("../api/tools", () => ({
 	},
 }));
 
+let AgentService: typeof import("../api/agents").AgentService;
+
 describe("AgentService", () => {
+	beforeAll(async () => {
+		({ AgentService } = await import("../api/agents"));
+	});
+
 	beforeEach(() => {
 		mockExecute.mockReset();
 	});
@@ -114,5 +127,9 @@ describe("AgentService", () => {
 		mockExecute.mockResolvedValueOnce({ rows: [], rowsAffected: 1 });
 		const success = await AgentService.deleteById("agent_1");
 		expect(success).toBe(true);
+	});
+
+	afterAll(() => {
+		mock.restore();
 	});
 });

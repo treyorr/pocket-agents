@@ -22,6 +22,7 @@ import { ModelService } from "../api/models";
 import { ProviderKeyService } from "../api/provider-keys";
 import { EventService, handleRun, RunService, replayRun } from "../api/runs";
 import { ToolService } from "../api/tools";
+import { getAppInfo } from "../app-info";
 import { getConfig } from "../config";
 import { db } from "../db";
 import { embed, getEmbeddingDimensions } from "../runtime/embeddings";
@@ -35,12 +36,7 @@ export const routes = {
 	"/health": () => Response.json({ status: "ok" }),
 	"/ready": () => Response.json({ status: "ready" }),
 
-	"/api/info": () =>
-		Response.json({
-			service: "pocket-agents",
-			version: "0.1.0",
-			status: "running",
-		}),
+	"/api/info": () => Response.json(getAppInfo()),
 
 	// ── Auth (Superuser) ────────────────────────────────────
 	"/api/auth/init": {
