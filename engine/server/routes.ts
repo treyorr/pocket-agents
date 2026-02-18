@@ -650,7 +650,9 @@ export const routes = {
 					});
 				});
 
-				const fileRow = db.query("SELECT * FROM files WHERE id = ?").get(fileId) as FileRow;
+				const fileRow = db
+					.query("SELECT * FROM files WHERE id = ?")
+					.get(fileId) as FileRow;
 				return Response.json(fileRow, { status: 201 });
 			} catch (e) {
 				return serverError(e, "File upload");
@@ -1092,27 +1094,66 @@ export const routes = {
 
 			try {
 				// Core counts — these tables always exist
-				const agentCount = Number((db.query("SELECT COUNT(*) as count FROM agents").get() as { count: number })?.count ?? 0);
-				const modelCount = Number((db.query("SELECT COUNT(*) as count FROM models").get() as { count: number })?.count ?? 0);
-				const collectionCount = Number((db.query("SELECT COUNT(*) as count FROM collections").get() as { count: number })?.count ?? 0);
-				const toolCount = Number((db.query("SELECT COUNT(*) as count FROM tools").get() as { count: number })?.count ?? 0);
+				const agentCount = Number(
+					(
+						db.query("SELECT COUNT(*) as count FROM agents").get() as {
+							count: number;
+						}
+					)?.count ?? 0,
+				);
+				const modelCount = Number(
+					(
+						db.query("SELECT COUNT(*) as count FROM models").get() as {
+							count: number;
+						}
+					)?.count ?? 0,
+				);
+				const collectionCount = Number(
+					(
+						db.query("SELECT COUNT(*) as count FROM collections").get() as {
+							count: number;
+						}
+					)?.count ?? 0,
+				);
+				const toolCount = Number(
+					(
+						db.query("SELECT COUNT(*) as count FROM tools").get() as {
+							count: number;
+						}
+					)?.count ?? 0,
+				);
 
 				// Run aggregation — doesn't depend on token columns
-				const runStatsRow = db.query(
-					`SELECT
+				const runStatsRow = db
+					.query(
+						`SELECT
               COUNT(*) as total,
               SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
               SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
               SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as running,
               AVG(CASE WHEN status IN ('completed', 'failed') THEN updated_at - created_at ELSE NULL END) as avg_duration_ms
             FROM runs`,
-				).get() as Record<string, unknown> | null;
-				const runsToday = Number((db.query("SELECT COUNT(*) as count FROM runs WHERE created_at > ?").get(Date.now() - 86400000) as { count: number })?.count ?? 0);
-				const recentErrorRows = db.query(
-					`SELECT id, agent_id, status, output_json, created_at
+					)
+					.get() as Record<string, unknown> | null;
+				const runsToday = Number(
+					(
+						db
+							.query("SELECT COUNT(*) as count FROM runs WHERE created_at > ?")
+							.get(Date.now() - 86400000) as { count: number }
+					)?.count ?? 0,
+				);
+				const recentErrorRows = db
+					.query(
+						`SELECT id, agent_id, status, output_json, created_at
             FROM runs WHERE status = 'failed'
             ORDER BY created_at DESC LIMIT 10`,
-				).all() as Array<{ id: string; agent_id: string; output_json: string | null; created_at: number }>;
+					)
+					.all() as Array<{
+					id: string;
+					agent_id: string;
+					output_json: string | null;
+					created_at: number;
+				}>;
 
 				// Token aggregation — uses columns added by migration, so fail gracefully
 				let tokenRow: Record<string, unknown> = {
@@ -1121,13 +1162,15 @@ export const routes = {
 					total_tokens: 0,
 				};
 				try {
-					const tokenUsageRow = db.query(
-						`SELECT
+					const tokenUsageRow = db
+						.query(
+							`SELECT
               COALESCE(SUM(tokens_prompt), 0) as total_prompt,
               COALESCE(SUM(tokens_completion), 0) as total_completion,
               COALESCE(SUM(tokens_total), 0) as total_tokens
             FROM runs WHERE status = 'completed'`,
-					).get() as Record<string, unknown> | null;
+						)
+						.get() as Record<string, unknown> | null;
 					if (tokenUsageRow) {
 						tokenRow = tokenUsageRow;
 					}
@@ -1168,12 +1211,12 @@ export const routes = {
 						agent_id: r.agent_id,
 						error: r.output_json
 							? (() => {
-								try {
-									return JSON.parse(r.output_json)?.error;
-								} catch {
-									return "Unknown error";
-								}
-							})()
+									try {
+										return JSON.parse(r.output_json)?.error;
+									} catch {
+										return "Unknown error";
+									}
+								})()
 							: "Unknown error",
 						created_at: r.created_at,
 					})),

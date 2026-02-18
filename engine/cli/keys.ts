@@ -1,6 +1,6 @@
+import { Database } from "bun:sqlite";
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
 
 interface AdminKeyListRow {
 	key_prefix: string;

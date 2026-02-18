@@ -99,9 +99,7 @@ export const KeyService = {
 	/** Get a single key by ID (public fields only). */
 	getById(id: string): ApiKeyPublic | null {
 		const row = db
-			.query(
-				"SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL",
-			)
+			.query("SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL")
 			.get(id) as ApiKeyRow | null;
 		return row ? rowToPublic(row) : null;
 	},
@@ -147,9 +145,7 @@ export const KeyService = {
 	getActiveById(id: string): ApiKeyRow | null {
 		return (
 			(db
-				.query(
-					"SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL",
-				)
+				.query("SELECT * FROM api_keys WHERE id = ? AND revoked_at IS NULL")
 				.get(id) as ApiKeyRow) ?? null
 		);
 	},
@@ -170,9 +166,7 @@ export const KeyService = {
 	async validate(rawKey: string): Promise<ApiKeyRow | null> {
 		const keyHash = await hashKey(rawKey);
 		const row = db
-			.query(
-				"SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL",
-			)
+			.query("SELECT * FROM api_keys WHERE key_hash = ? AND revoked_at IS NULL")
 			.get(keyHash) as ApiKeyRow | null;
 
 		if (row) {

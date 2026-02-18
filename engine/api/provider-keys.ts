@@ -61,9 +61,7 @@ export const ProviderKeyService = {
 	},
 
 	deleteById(id: string): boolean {
-		const result = db
-			.query("DELETE FROM provider_keys WHERE id = ?")
-			.run(id);
+		const result = db.query("DELETE FROM provider_keys WHERE id = ?").run(id);
 		return result.changes > 0;
 	},
 

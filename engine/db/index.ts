@@ -7,7 +7,7 @@
  * @module db
  */
 
-import { Database, type Statement } from "bun:sqlite";
+import { Database } from "bun:sqlite";
 import { join } from "node:path";
 
 export let db: Database;
@@ -16,16 +16,13 @@ export let db: Database;
  * Native bun:sqlite query binding types.
  */
 export type SQLQueryBindings =
-  | string
-  | bigint
-  | Uint8Array
-  | number
-  | boolean
-  | null
-  | Record<
-    string,
-    string | bigint | Uint8Array | number | boolean | null
-  >;
+	| string
+	| bigint
+	| Uint8Array
+	| number
+	| boolean
+	| null
+	| Record<string, string | bigint | Uint8Array | number | boolean | null>;
 
 /**
  * Initialise the database. Creates the file if it doesn't exist,
@@ -34,16 +31,16 @@ export type SQLQueryBindings =
  * Designed for a fresh start — all schema modifications are consolidated.
  */
 export function initDb(dataDir: string): Database {
-  const dbPath = join(dataDir, "runtime.db");
-  db = new Database(dbPath, { create: true });
+	const dbPath = join(dataDir, "runtime.db");
+	db = new Database(dbPath, { create: true });
 
-  db.exec("PRAGMA journal_mode = WAL");
-  db.exec("PRAGMA foreign_keys = ON");
+	db.run("PRAGMA journal_mode = WAL");
+	db.run("PRAGMA foreign_keys = ON");
 
-  // ── Schema ──────────────────────────────────────────────────
-  // All tables created in a single transaction for atomicity.
-  db.transaction(() => {
-    db.exec(`CREATE TABLE IF NOT EXISTS provider_keys (
+	// ── Schema ──────────────────────────────────────────────────
+	// All tables created in a single transaction for atomicity.
+	db.transaction(() => {
+		db.run(`CREATE TABLE IF NOT EXISTS provider_keys (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         value BLOB NOT NULL,
@@ -51,7 +48,7 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS models (
+		db.run(`CREATE TABLE IF NOT EXISTS models (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         provider TEXT NOT NULL,
@@ -61,7 +58,7 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS agents (
+		db.run(`CREATE TABLE IF NOT EXISTS agents (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         description TEXT,
@@ -72,7 +69,7 @@ export function initDb(dataDir: string): Database {
         updated_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS collections (
+		db.run(`CREATE TABLE IF NOT EXISTS collections (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         description TEXT,
@@ -83,7 +80,7 @@ export function initDb(dataDir: string): Database {
         updated_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS memory_items (
+		db.run(`CREATE TABLE IF NOT EXISTS memory_items (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
         content TEXT NOT NULL,
@@ -92,12 +89,12 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS memory_vectors (
+		db.run(`CREATE TABLE IF NOT EXISTS memory_vectors (
         rowid INTEGER PRIMARY KEY,
         embedding BLOB NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS files (
+		db.run(`CREATE TABLE IF NOT EXISTS files (
         id TEXT PRIMARY KEY,
         filename TEXT NOT NULL,
         mime_type TEXT NOT NULL,
@@ -110,7 +107,7 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS tools (
+		db.run(`CREATE TABLE IF NOT EXISTS tools (
         id TEXT PRIMARY KEY,
         name TEXT UNIQUE NOT NULL,
         description TEXT NOT NULL,
@@ -121,13 +118,13 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS agent_tools (
+		db.run(`CREATE TABLE IF NOT EXISTS agent_tools (
         agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
         tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
         PRIMARY KEY (agent_id, tool_id)
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS runs (
+		db.run(`CREATE TABLE IF NOT EXISTS runs (
         id TEXT PRIMARY KEY,
         agent_id TEXT NOT NULL REFERENCES agents(id),
         input_json TEXT NOT NULL,
@@ -141,7 +138,7 @@ export function initDb(dataDir: string): Database {
         updated_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS events (
+		db.run(`CREATE TABLE IF NOT EXISTS events (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
         type TEXT NOT NULL,
@@ -149,7 +146,7 @@ export function initDb(dataDir: string): Database {
         created_at INTEGER NOT NULL
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS run_callbacks (
+		db.run(`CREATE TABLE IF NOT EXISTS run_callbacks (
         id TEXT PRIMARY KEY,
         run_id TEXT NOT NULL REFERENCES runs(id),
         callback_url TEXT NOT NULL,
@@ -162,7 +159,7 @@ export function initDb(dataDir: string): Database {
         completed_at INTEGER
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS api_keys (
+		db.run(`CREATE TABLE IF NOT EXISTS api_keys (
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
         key_hash TEXT NOT NULL UNIQUE,
@@ -174,7 +171,7 @@ export function initDb(dataDir: string): Database {
         revoked_at INTEGER
       )`);
 
-    db.exec(`CREATE TABLE IF NOT EXISTS conversations (
+		db.run(`CREATE TABLE IF NOT EXISTS conversations (
         id TEXT PRIMARY KEY,
         agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
         title TEXT,
@@ -183,14 +180,14 @@ export function initDb(dataDir: string): Database {
         updated_at INTEGER NOT NULL
       )`);
 
-    // ── Indexes
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)",
-    );
-    db.exec(
-      "CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)",
-    );
-  })();
+		// ── Indexes
+		db.run(
+			"CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)",
+		);
+		db.run(
+			"CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)",
+		);
+	})();
 
-  return db;
+	return db;
 }

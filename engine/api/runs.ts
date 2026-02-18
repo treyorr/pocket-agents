@@ -107,9 +107,7 @@ export const RunService = {
 
 		return (
 			(db
-				.query(
-					`UPDATE runs SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
-				)
+				.query(`UPDATE runs SET ${sets.join(", ")} WHERE id = ? RETURNING *`)
 				.get(...args) as RunRow) ?? null
 		);
 	},

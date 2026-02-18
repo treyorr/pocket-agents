@@ -41,7 +41,6 @@ curl -fL -o pocket-agents.tar.gz \
 tar -xzf pocket-agents.tar.gz
 # If you see "App is damaged" or "Apple could not verify...", run:
 xattr -cr pocket-agents
-./pocket-agents serve
 ```
 
 macOS (Intel, x64):
@@ -53,7 +52,6 @@ curl -fL -o pocket-agents.tar.gz \
 tar -xzf pocket-agents.tar.gz
 # If you see "App is damaged" or "Apple could not verify...", run:
 xattr -cr pocket-agents
-./pocket-agents serve
 ```
 
 Windows x64 (PowerShell):

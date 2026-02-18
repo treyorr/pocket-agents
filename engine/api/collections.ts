@@ -121,9 +121,7 @@ export const CollectionService = {
 		if (items.length > 0) {
 			const deleteVectors = db.transaction(() => {
 				for (const item of items) {
-					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(
-						item.id,
-					);
+					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(item.id);
 				}
 			});
 			deleteVectors();
@@ -132,17 +130,13 @@ export const CollectionService = {
 		// Get storage paths for physical deletion
 		const storagePaths = (
 			db
-				.query(
-					"SELECT storage_path FROM files WHERE collection_id = ?",
-				)
+				.query("SELECT storage_path FROM files WHERE collection_id = ?")
 				.all(id) as { storage_path: string }[]
 		)
 			.map((f) => f.storage_path)
 			.filter(Boolean);
 
-		const result = db
-			.query("DELETE FROM collections WHERE id = ?")
-			.run(id);
+		const result = db.query("DELETE FROM collections WHERE id = ?").run(id);
 
 		// Physical file deletion (async — fire and forget)
 		if (result.changes > 0) {
@@ -184,11 +178,7 @@ export const CollectionService = {
 	},
 
 	/** List memory items in a collection. */
-	listItems(
-		collectionId: string,
-		limit = 100,
-		offset = 0,
-	): MemoryItemRow[] {
+	listItems(collectionId: string, limit = 100, offset = 0): MemoryItemRow[] {
 		return db
 			.query(
 				"SELECT * FROM memory_items WHERE collection_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
@@ -207,9 +197,7 @@ export const CollectionService = {
 		if (items.length > 0) {
 			const deleteItemsAndVectors = db.transaction(() => {
 				for (const item of items) {
-					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(
-						item.id,
-					);
+					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(item.id);
 				}
 				db.query("DELETE FROM memory_items WHERE file_id = ?").run(fileId);
 			});
@@ -218,12 +206,8 @@ export const CollectionService = {
 
 		// Get collection_id and storage_path before deleting
 		const fileRow = db
-			.query(
-				"SELECT collection_id, storage_path FROM files WHERE id = ?",
-			)
-			.get(fileId) as
-			| { collection_id: string; storage_path: string }
-			| null;
+			.query("SELECT collection_id, storage_path FROM files WHERE id = ?")
+			.get(fileId) as { collection_id: string; storage_path: string } | null;
 
 		// Delete the file record
 		const result = db.query("DELETE FROM files WHERE id = ?").run(fileId);
@@ -371,11 +355,11 @@ export const CollectionService = {
 				 WHERE mi.collection_id = ?`,
 			)
 			.all(collectionId) as Array<{
-				memory_item_id: number;
-				content: string;
-				metadata_json: string | null;
-				embedding: ArrayBuffer;
-			}>;
+			memory_item_id: number;
+			content: string;
+			metadata_json: string | null;
+			embedding: ArrayBuffer;
+		}>;
 
 		const scored = rows.map((row) => {
 			const embeddingVec = bufferToFloat32(row.embedding);

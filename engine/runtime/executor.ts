@@ -257,7 +257,7 @@ export function markRunFailed(runId: string, error: unknown): void {
 	});
 	logger.error("Run failed", { runId, error: msg });
 
-	fireCallbackIfNeeded(runId).catch(() => { });
+	fireCallbackIfNeeded(runId).catch(() => {});
 }
 
 // ── Async Callback Support ──────────────────────────────────
@@ -274,14 +274,14 @@ async function fireCallbackIfNeeded(runId: string): Promise<void> {
 			"SELECT * FROM run_callbacks WHERE run_id = ? AND status = 'pending'",
 		)
 		.all(runId) as Array<{
-			id: string;
-			run_id: string;
-			callback_url: string;
-			include_full_timeline: number;
-			retry_count: number;
-			retry_max: number;
-			status: string;
-		}>;
+		id: string;
+		run_id: string;
+		callback_url: string;
+		include_full_timeline: number;
+		retry_count: number;
+		retry_max: number;
+		status: string;
+	}>;
 
 	if (callbacks.length === 0) return;
 
@@ -356,9 +356,10 @@ async function fireCallback(
 		}
 
 		attempt++;
-		db.query(
-			"UPDATE run_callbacks SET retry_count = ? WHERE id = ?",
-		).run(attempt, cb.id);
+		db.query("UPDATE run_callbacks SET retry_count = ? WHERE id = ?").run(
+			attempt,
+			cb.id,
+		);
 
 		if (attempt < maxRetries) {
 			const delay = 1000 * 2 ** (attempt - 1);

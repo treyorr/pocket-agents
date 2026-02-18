@@ -60,9 +60,8 @@ export const ToolService = {
 
 	getByName(name: string): ToolRow | null {
 		return (
-			(db
-				.query("SELECT * FROM tools WHERE name = ?")
-				.get(name) as ToolRow) ?? null
+			(db.query("SELECT * FROM tools WHERE name = ?").get(name) as ToolRow) ??
+			null
 		);
 	},
 
@@ -162,9 +161,7 @@ export const ToolService = {
 		args.push(id);
 		return (
 			(db
-				.query(
-					`UPDATE tools SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
-				)
+				.query(`UPDATE tools SET ${sets.join(", ")} WHERE id = ? RETURNING *`)
 				.get(...args) as ToolRow) ?? null
 		);
 	},
@@ -200,9 +197,10 @@ export const ToolService = {
 			}
 		}
 
-		db.query(
-			"DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
-		).run(agentId, toolId);
+		db.query("DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?").run(
+			agentId,
+			toolId,
+		);
 		return { blocked: false };
 	},
 

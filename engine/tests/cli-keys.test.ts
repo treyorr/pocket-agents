@@ -1,7 +1,7 @@
+import { Database } from "bun:sqlite";
 import { afterEach, beforeEach, describe, expect, it, mock } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { join } from "node:path";
-import { Database } from "bun:sqlite";
 import { showActiveAdminKeys } from "../cli/keys";
 
 describe("keys show CLI", () => {
@@ -20,7 +20,7 @@ describe("keys show CLI", () => {
 	it("prints key prefixes and names for active admin keys", async () => {
 		const dbPath = join(tempDir, "runtime.db");
 		const db = new Database(dbPath, { create: true });
-		db.exec(`CREATE TABLE IF NOT EXISTS api_keys (
+		db.run(`CREATE TABLE IF NOT EXISTS api_keys (
       id TEXT PRIMARY KEY,
       name TEXT NOT NULL,
       key_hash TEXT NOT NULL UNIQUE,
@@ -44,7 +44,7 @@ describe("keys show CLI", () => {
 		);
 		db.close();
 
-		const logSpy = mock(() => { });
+		const logSpy = mock(() => {});
 		console.log = logSpy;
 
 		const code = await showActiveAdminKeys(tempDir);
@@ -60,7 +60,7 @@ describe("keys show CLI", () => {
 	});
 
 	it("returns a helpful error when runtime DB is missing", async () => {
-		const logSpy = mock(() => { });
+		const logSpy = mock(() => {});
 		console.log = logSpy;
 
 		const code = await showActiveAdminKeys(tempDir);

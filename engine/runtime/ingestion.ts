@@ -39,16 +39,15 @@ export async function ingestFile(
 	options?: IngestOptions,
 ): Promise<void> {
 	const file =
-		(db
-			.query("SELECT * FROM files WHERE id = ?")
-			.get(fileId) as FileRow) ?? null;
+		(db.query("SELECT * FROM files WHERE id = ?").get(fileId) as FileRow) ??
+		null;
 
 	if (!file) throw new Error(`File not found: ${fileId}`);
 
 	// Mark as processing
-	db.query(
-		"UPDATE files SET ingestion_status = 'processing' WHERE id = ?",
-	).run(fileId);
+	db.query("UPDATE files SET ingestion_status = 'processing' WHERE id = ?").run(
+		fileId,
+	);
 
 	try {
 		// 1. Read file content & Split into chunks using Kreuzberg
