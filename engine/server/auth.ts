@@ -1,19 +1,17 @@
 /**
  * Authentication middleware — PocketBase-style key checking.
  *
- * Three modes:
- * 1. Dev mode (no --admin-key) → all requests pass, no auth required.
- * 2. Bootstrap admin key (--admin-key flag) → matches raw CLI key directly.
- * 3. Database API key → SHA-256 hash lookup in api_keys table.
+ * API key mode only:
+ * - Bearer token is validated against api_keys table.
+ * - Admin scope grants full access.
+ * - Client scope is restricted to configured agent IDs.
  *
  * Identity is attached to the request for downstream route handlers.
  *
  * @module server/auth
  */
 
-import { AuthService } from "../api/auth";
 import { KeyService } from "../api/keys";
-import { getConfig } from "../config";
 import type { AuthIdentity } from "../shared/types";
 
 /**
@@ -43,24 +41,7 @@ export async function resolveIdentity(
 		);
 	}
 
-	const config = getConfig();
-
-	// 1. Check bootstrap admin key (from --admin-key CLI flag)
-	if (config?.adminKey && token === config.adminKey) {
-		return { type: "admin-bootstrap" };
-	}
-
-	// 2. Check for JWT (Superuser)
-	try {
-		const payload = AuthService.verify(token);
-		if (typeof payload === "object" && payload.type === "admin") {
-			return { type: "admin-user", userId: payload.id as string };
-		}
-	} catch (_e) {
-		// Not a valid JWT, fall through to check DB keys
-	}
-
-	// 3. Check database API keys
+	// Check database API keys
 	const keyRow = await KeyService.validate(token);
 	if (!keyRow) {
 		return Response.json(
@@ -87,11 +68,7 @@ export async function resolveIdentity(
 /** Check if an identity has admin-level access. */
 export function isAdmin(identity: AuthIdentity | null): boolean {
 	if (identity === null) return false;
-	return (
-		identity.type === "admin-bootstrap" ||
-		identity.type === "admin-key" ||
-		identity.type === "admin-user"
-	);
+	return identity.type === "admin-key";
 }
 
 /**

@@ -8,7 +8,6 @@ This checklist tracks the minimum professional baseline before public launch.
 - [x] `CODE_OF_CONDUCT.md`
 - [x] `SECURITY.md`
 - [x] `CONTRIBUTING.md`
-- [x] `SUPPORT.md`
 - [x] `GOVERNANCE.md`
 
 ## Community Workflow
@@ -16,7 +15,6 @@ This checklist tracks the minimum professional baseline before public launch.
 - [x] Issue templates (`bug_report`, `feature_request`)
 - [x] Pull request template
 - [x] `CODEOWNERS`
-- [x] Changelog policy (`CHANGELOG.md`)
 - [x] Release playbook (`RELEASE.md`)
 
 ## Engineering Hygiene

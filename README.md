@@ -11,7 +11,7 @@ No Node runtime setup, no external database, no multi-service orchestration. Dow
 - One executable gives you the entire platform
 - Built-in web console for agents, models, tools, and keys
 - Durable runs with event timelines for debugging and ops
-- Production auth model with admin and client keys
+- Simple, production-ready auth with admin and client keys
 - Local-first architecture with no external database required
 - Works with modern AI app clients, including `@ai-sdk/react`
 
@@ -109,12 +109,12 @@ Management:
 - `/api/stats`
 - `/api/events`
 
-Auth bootstrap/session:
+## CLI Commands
 
-- `/api/auth/init`
-- `/api/auth/setup`
-- `/api/auth/login`
-- `/api/auth/me`
+- `serve`: Start the server
+- `keys show`: Show active admin key prefixes (recovery)
+
+
 
 Notes:
 
@@ -141,6 +141,7 @@ bun run build
 Development commands:
 
 - `bun run dev`
+- `bun run dev-keys`
 - `bun run lint`
 - `bun run typecheck`
 - `bun run test`
@@ -154,14 +155,12 @@ Developer and project docs:
 - Open-source readiness: [`OPEN_SOURCE_READINESS.md`](./OPEN_SOURCE_READINESS.md)
 - Contributing: [`CONTRIBUTING.md`](./CONTRIBUTING.md)
 - Release process: [`RELEASE.md`](./RELEASE.md)
-- Changelog: [`CHANGELOG.md`](./CHANGELOG.md)
 
 Community and governance:
 
 - Code of Conduct: [`CODE_OF_CONDUCT.md`](./CODE_OF_CONDUCT.md)
 - Security policy: [`SECURITY.md`](./SECURITY.md)
 - Governance: [`GOVERNANCE.md`](./GOVERNANCE.md)
-- Support: [`SUPPORT.md`](./SUPPORT.md)
 
 ## Security
 

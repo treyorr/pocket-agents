@@ -38,13 +38,6 @@ export interface ModelRow {
 	created_at: number;
 }
 
-export interface AdminUser {
-	id: string;
-	email: string;
-	created_at: number;
-	updated_at: number;
-}
-
 // ── Provider Keys ───────────────────────────────────────────
 
 export interface CreateProviderKeyInput {
@@ -148,9 +141,8 @@ export interface ApiKeyCreated extends ApiKeyPublic {
 
 /** Resolved identity from auth middleware */
 export interface AuthIdentity {
-	type: "admin-bootstrap" | "admin-key" | "client-key" | "admin-user";
+	type: "admin-key" | "client-key";
 	keyId?: string;
-	userId?: string;
 	/** For client keys: which agent IDs are allowed */
 	agentIds?: string[];
 }

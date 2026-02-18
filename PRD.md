@@ -18,7 +18,7 @@ The single binary provides a command-line interface:
   - `--port <number>`: Port to listen on (default: 4631).
   - `--data-dir <path>`: Path to data directory (default: `./pa_data`).
   - `--encryption-key <key>`: (Optional) Master key for encryption. Auto-generated if omitted.
-  - `--admin-key <key>`: (Optional) **Bootstrap / Recovery Key**. If provided, enables production auth and allows access as a Bearer token, bypassing DB auth. Omit for standard DB-based auth.
+  - `--admin-key <key>`: (Optional) **Bootstrap Admin Key**. add a new admin key with this value (if not already present).
   - `--log-level <level>`: (Optional) Set logging verbosity: `debug`, `info`, `warn`, `error` (default: `info`).
 
 ### 1.2 Core Value Proposition
@@ -318,58 +318,57 @@ POST /api/agents/:id/runs
 
 ```
 Models & Provider Keys:
-  POST   /api/models              → { modelId }
   GET    /api/models              → ModelRow[]
+  POST   /api/models              → ModelRow (Body: { name, provider, type, ... })
   DELETE /api/models/:id          → 204
-  POST   /api/provider-keys       → { keyId }
   GET    /api/provider-keys       → ProviderKeyRow[] (values masked)
+  POST   /api/provider-keys       → ProviderKeyRow (Body: { name, value, ... })
   DELETE /api/provider-keys/:id   → 204 | 409 (if linked to models)
 
 Agents:
-  POST   /api/agents              → { agentId }
   GET    /api/agents              → AgentRow[]
+  POST   /api/agents              → AgentRow (Body: { name, chat_model_id, ... })
   GET    /api/agents/:id          → AgentRow
   PATCH  /api/agents/:id          → AgentRow
   DELETE /api/agents/:id          → 204
 
 Collections:
-  POST   /api/collections         → { collectionId }
   GET    /api/collections         → CollectionRow[]
+  POST   /api/collections         → CollectionRow (Body: { name, embedding_model_id, ... })
   GET    /api/collections/:id     → CollectionRow
   PATCH  /api/collections/:id     → CollectionRow
   DELETE /api/collections/:id     → 204
   GET    /api/collections/:id/documents → { files: FileRow[], items: MemoryItemRow[] }
-  POST   /api/collections/:id/search → { results: SearchResult[] }
-  POST   /api/files               → FileRow
+  POST   /api/collections/:id/search → { results: SearchResult[] } (Body: { query, k? })
+  POST   /api/files               → FileRow (Multipart: file, collection_id)
   DELETE /api/files/:id           → 204
-  POST   /api/files/:id/retry     → 204
+  POST   /api/files/:id/retry     → FileRow
 
 Tools:
-  POST   /api/tools               → { toolId } (HTTP type only)
   GET    /api/tools               → ToolRow[]
+  POST   /api/tools               → ToolRow (Body: { name, type: "http", config, ... })
   GET    /api/tools/:id           → ToolRow
-  POST   /api/tools/:id/test      → { result, duration_ms, ... }
-  PATCH  /api/tools/:id           → ToolRow (update description, params, config, approval)
-  DELETE /api/tools/:id           → 204 | 403 (internal tools cannot be deleted)
-  POST   /api/tools/execute       → unknown (admin-only utility execution endpoint)
-  POST   /api/agents/:id/tools    → 204 (attach)
+  PATCH  /api/tools/:id           → ToolRow
+  DELETE /api/tools/:id           → 204 | 403 (internal tools locked)
+  POST   /api/tools/:id/test      → { result, duration_ms, ... } (Body: { parameters })
   GET    /api/agents/:id/tools    → ToolRow[]
-  DELETE /api/agents/:id/tools/:toolId → 204 (detach)
+  POST   /api/agents/:id/tools    → 204 (Body: { tool_id })
+  DELETE /api/agents/:id/tools/:toolId → 204
 
 Runs:
   GET    /api/runs                → RunRow[]
   GET    /api/runs/:id            → RunRow
   GET    /api/runs/:id/events     → EventRow[]
-  GET    /api/agents/:id/runs     → RunRow[] (agent-scoped)
+  GET    /api/agents/:id/runs     → RunRow[]
   DELETE /api/runs/:id            → 204
   POST   /api/runs/:id/approve    → { status: "running" }
   POST   /api/runs/:id/reject     → { status: "failed" }
-  GET    /api/events              → EventRow[] (admin)
-  GET    /api/stats               → platform aggregates (admin)
+  GET    /api/events              → EventRow[]
+  GET    /api/stats               → { counts: ... }
 
 API Keys:
-  POST   /api/admin/api-keys      → { keyId, rawKey }
   GET    /api/admin/api-keys      → KeyRow[]
+  POST   /api/admin/api-keys      → KeyRow (Body: { name, scope, ... })
   GET    /api/admin/api-keys/:id  → KeyRow
   DELETE /api/admin/api-keys/:id  → 204
 ```
@@ -467,12 +466,13 @@ Uses `@ai-sdk/react`
 
 ## 8. AUTH
 
-- **Bootstrap endpoints**: `/api/auth/init`, `/api/auth/setup`, `/api/auth/login` are open for first-user setup and login.
-- **All other API endpoints**: require auth.
-  - Admin token/key → full CRUD access to everything
-  - Client key → scoped to specific `agent_ids` (agent chat/runs and run detail access for those agents)
-- Chat/streaming endpoints pass auth via `fetchServerSentEvents()` headers
-- Provider keys encrypted at rest (AES-256), decrypted only for tool execution
+- **Bootstrap**: On first run, a random admin key is generated and printed to stdout.
+- **Recovery**: If you lose your admin key, use `pocket-agents keys show` to see active key prefixes or start with `--admin-key <new-key>` to add a new one.
+- **Console Login**: Enter an Admin Key to access the UI.
+- **All other API endpoints**: require auth via `Authorization: Bearer <key>`.
+  - Admin key → full CRUD access to everything
+  - Client key → scoped to specific `agent_ids` (chat/runs only)
+- Provider keys are encrypted at rest (AES-256) and decrypted only for tool execution.
 
 ***
 

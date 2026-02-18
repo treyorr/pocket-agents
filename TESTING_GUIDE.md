@@ -15,6 +15,8 @@ bun run dev
 #
 # OR Run in production mode (for testing auth)
 # ./pocket-agents serve --admin-key "test1234"
+#
+# OR rely on the generated admin key (printed to stdout on first run)
 ```
 
 ## 2. Testing Scenarios
@@ -32,9 +34,11 @@ bun run dev
     *   [ ] Select Provider: `openai`.
     *   [ ] Link the provider key you just created.
     *   [ ] Save and verify it appears in the list.
-4.  **PocketAgents API Keys**:
     *   [ ] Create a new Client Key (Scope: "Client").
     *   [ ] Copy the raw key shown (it should verify it won't be shown again).
+    *   [ ] Create a NEW Admin Key.
+    *   [ ] Verify you can use this key to log in (logout first).
+    *   [ ] Try to delete the LAST admin key (should see error).
 
 ### B. Tools (The Building Blocks)
 *Goal: Ensure tools can be created, edited, and executed.*

@@ -4,6 +4,7 @@
  */
 
 const API_BASE = "/api";
+let authToken: string | null = null;
 
 export class ApiError extends Error {
 	constructor(
@@ -13,6 +14,10 @@ export class ApiError extends Error {
 		super(message);
 		this.name = "ApiError";
 	}
+}
+
+export function setApiAuthToken(token: string | null): void {
+	authToken = token;
 }
 
 async function handleResponse<T>(res: Response): Promise<T> {
@@ -29,12 +34,8 @@ async function apiFetch<T>(
 	options: RequestInit = {},
 ): Promise<T> {
 	const headers = new Headers(options.headers);
-
-	if (typeof window !== "undefined") {
-		const token = localStorage.getItem("auth_token");
-		if (token) {
-			headers.set("Authorization", `Bearer ${token}`);
-		}
+	if (authToken) {
+		headers.set("Authorization", `Bearer ${authToken}`);
 	}
 
 	try {

@@ -1,104 +1,81 @@
-import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
-import { AuthService } from "../api/auth";
-import type { AdminUser } from "../shared/types";
+import { beforeAll, beforeEach, describe, expect, it, mock } from "bun:test";
 
-const originalAuthMethods = {
-	isInitialized: AuthService.isInitialized,
-	setup: AuthService.setup,
-	login: AuthService.login,
-	verify: AuthService.verify,
-};
+const mockGetActiveById = mock();
+const mockCountActiveAdminKeys = mock();
+const mockRevoke = mock();
 
-AuthService.isInitialized = mock(() => Promise.resolve(false));
-AuthService.setup = mock((_email: string, _password: string) =>
-	Promise.resolve({
-		id: "u1",
-		email: "admin@example.com",
-		created_at: 1,
-		updated_at: 1,
-	} satisfies AdminUser),
-);
-AuthService.login = mock((_email: string, _password: string) =>
-	Promise.resolve({
-		token: "jwt_token",
-		user: {
-			id: "u1",
-			email: "admin@example.com",
-			created_at: 1,
-			updated_at: 1,
-		} satisfies AdminUser,
-	}),
-);
-AuthService.verify = mock(() => ({ id: "u1", type: "admin" }));
-
-// Mock requireAdmin (auth middleware)
 mock.module("../server/auth", () => ({
-	requireAdmin: mock(() =>
-		Promise.resolve({ type: "admin-user", userId: "u1" }),
-	),
+	requireAdmin: mock(() => Promise.resolve({ type: "admin-key", keyId: "k1" })),
 	requireAgentAccess: mock(() =>
-		Promise.resolve({ type: "admin-user", userId: "u1" }),
+		Promise.resolve({ type: "admin-key", keyId: "k1" }),
 	),
+}));
+
+mock.module("../api/keys", () => ({
+	KeyService: {
+		getActiveById: mockGetActiveById,
+		countActiveAdminKeys: mockCountActiveAdminKeys,
+		revoke: mockRevoke,
+	},
 }));
 
 let routes: typeof import("../server/routes").routes;
 
-describe("Auth API", () => {
+describe("API key admin routes", () => {
 	beforeAll(async () => {
 		({ routes } = await import("../server/routes"));
 	});
 
-	it("GET /api/auth/init should return status", async () => {
-		const handler = routes["/api/auth/init"].GET;
-		const res = await handler();
-		const data = await res.json();
-		expect(data).toHaveProperty("initialized");
+	beforeEach(() => {
+		mockGetActiveById.mockReset();
+		mockCountActiveAdminKeys.mockReset();
+		mockRevoke.mockReset();
 	});
 
-	it("POST /api/auth/setup should create user and return token", async () => {
-		const handler = routes["/api/auth/setup"].POST;
-		const req = new Request("http://localhost/api/auth/setup", {
-			method: "POST",
-			body: JSON.stringify({
-				email: "admin@example.com",
-				password: "password",
-			}),
-		});
-		const res = await handler(req);
-		expect(res.status).toBe(201);
-		const data = await res.json();
-		expect(data).toHaveProperty("token");
-		expect(data).toHaveProperty("user");
-	});
+	it("DELETE /api/admin/api-keys/:id should reject deleting the last admin key", async () => {
+		mockGetActiveById.mockResolvedValueOnce({ id: "k1", scope: "admin" });
+		mockCountActiveAdminKeys.mockResolvedValueOnce(1);
 
-	it("POST /api/auth/login should return token", async () => {
-		const handler = routes["/api/auth/login"].POST;
-		const req = new Request("http://localhost/api/auth/login", {
-			method: "POST",
-			body: JSON.stringify({
-				email: "admin@example.com",
-				password: "password",
-			}),
-		});
+		const handler = routes["/api/admin/api-keys/:id"].DELETE;
+		const req = new Request("http://localhost/api/admin/api-keys/k1");
+		// @ts-ignore
+		req.params = { id: "k1" };
 		const res = await handler(req);
 		const data = await res.json();
-		expect(data.token).toBe("jwt_token");
+
+		expect(res.status).toBe(409);
+		expect(data.error).toBe("Cannot delete the last admin key");
+		expect(mockRevoke).not.toHaveBeenCalled();
 	});
 
-	it("GET /api/auth/me should return user info", async () => {
-		const handler = routes["/api/auth/me"].GET;
-		const req = new Request("http://localhost/api/auth/me");
+	it("DELETE /api/admin/api-keys/:id should allow deleting one of multiple admin keys", async () => {
+		mockGetActiveById.mockResolvedValueOnce({ id: "k2", scope: "admin" });
+		mockCountActiveAdminKeys.mockResolvedValueOnce(2);
+		mockRevoke.mockResolvedValueOnce(true);
+
+		const handler = routes["/api/admin/api-keys/:id"].DELETE;
+		const req = new Request("http://localhost/api/admin/api-keys/k2");
+		// @ts-ignore
+		req.params = { id: "k2" };
 		const res = await handler(req);
 		const data = await res.json();
-		// The mock requireAdmin returns { type: "admin-user" }
-		expect(data.type).toBe("admin-user");
+
+		expect(res.status).toBe(200);
+		expect(data.ok).toBe(true);
 	});
 
-	afterAll(() => {
-		AuthService.isInitialized = originalAuthMethods.isInitialized;
-		AuthService.setup = originalAuthMethods.setup;
-		AuthService.login = originalAuthMethods.login;
-		AuthService.verify = originalAuthMethods.verify;
-		mock.restore();
+	it("DELETE /api/admin/api-keys/:id should allow deleting client keys", async () => {
+		mockGetActiveById.mockResolvedValueOnce({ id: "k3", scope: "client" });
+		mockRevoke.mockResolvedValueOnce(true);
+
+		const handler = routes["/api/admin/api-keys/:id"].DELETE;
+		const req = new Request("http://localhost/api/admin/api-keys/k3");
+		// @ts-ignore
+		req.params = { id: "k3" };
+		const res = await handler(req);
+		const data = await res.json();
+
+		expect(res.status).toBe(200);
+		expect(data.ok).toBe(true);
 	});
 });

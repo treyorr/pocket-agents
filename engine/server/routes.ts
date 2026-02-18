@@ -5,8 +5,7 @@
  * Response.json() everywhere. Each route delegates to its service layer.
  *
  * Auth rules:
- * - Bootstrap/session endpoints remain open: /api/auth/init, /api/auth/setup, /api/auth/login
- * - All other /api routes require auth and enforce scope (admin vs client-agent access).
+ * - All /api routes require auth and enforce scope (admin vs client-agent access).
  *
  * Spread into Bun.serve({ routes: { "/": homepage, ...routes } })
  *
@@ -14,7 +13,6 @@
  */
 
 import { AgentService } from "../api/agents";
-import { AuthService } from "../api/auth";
 import { handleChat } from "../api/chat";
 import { CollectionService } from "../api/collections";
 import { KeyService } from "../api/keys";
@@ -41,79 +39,6 @@ export const routes = {
 			const auth = await requireAdmin(req);
 			if (auth instanceof Response) return auth;
 			return Response.json(getAppInfo());
-		},
-	},
-
-	// ── Auth (Superuser) ────────────────────────────────────
-	"/api/auth/init": {
-		async GET() {
-			try {
-				const initialized = await AuthService.isInitialized();
-				return Response.json({ initialized });
-			} catch (e) {
-				return serverError(e, "Auth check");
-			}
-		},
-	},
-
-	"/api/auth/setup": {
-		async POST(req: Request) {
-			const body = await req.json();
-			if (!body.email || !body.password) {
-				return badRequest("email and password are required");
-			}
-
-			try {
-				const user = await AuthService.setup(body.email, body.password);
-				// Auto-login after setup
-				const { token } = await AuthService.login(body.email, body.password);
-				return Response.json({ user, token }, { status: 201 });
-			} catch (e) {
-				const msg = e instanceof Error ? e.message : String(e);
-				if (msg.includes("already initialized")) {
-					return Response.json({ error: msg }, { status: 403 });
-				}
-				return serverError(e, "Auth setup");
-			}
-		},
-	},
-
-	"/api/auth/login": {
-		async POST(req: Request) {
-			const body = await req.json();
-			if (!body.email || !body.password) {
-				return badRequest("email and password are required");
-			}
-
-			try {
-				const { token, user } = await AuthService.login(
-					body.email,
-					body.password,
-				);
-				return Response.json({ token, user });
-			} catch (_e) {
-				return Response.json(
-					{ error: "Invalid email or password" },
-					{ status: 401 },
-				);
-			}
-		},
-	},
-
-	"/api/auth/me": {
-		async GET(req: Request) {
-			const auth = await requireAdmin(req);
-			if (auth instanceof Response) return auth;
-			// If we get here, auth is valid (identity attached if we needed it)
-			// For now just return "ok" or user info if we attached it to the request?
-			// Middleware returns AuthIdentity. If it's admin-bootstrap or admin-key, we confirm access.
-			// But for superuser JWT, we need to extract user from token in middleware.
-			// Currently requireAdmin checks API keys or CLI flag.
-			// We need to UPDATE requireAdmin to check JWT too.
-			return Response.json({
-				id: typeof auth === "object" ? auth.keyId : "bootstrap",
-				type: typeof auth === "object" ? auth.type : "unknown",
-			});
 		},
 	},
 
@@ -456,6 +381,19 @@ export const routes = {
 			if (auth instanceof Response) return auth;
 
 			const { id } = getParams<{ id: string }>(req);
+			const key = await KeyService.getActiveById(id);
+			if (!key) {
+				return notFound("API key");
+			}
+			if (key.scope === "admin") {
+				const activeAdminCount = await KeyService.countActiveAdminKeys();
+				if (activeAdminCount <= 1) {
+					return Response.json(
+						{ error: "Cannot delete the last admin key" },
+						{ status: 409 },
+					);
+				}
+			}
 			if (!(await KeyService.revoke(id))) {
 				return notFound("API key");
 			}

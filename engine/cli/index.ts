@@ -7,20 +7,20 @@ export interface CLIConfig {
 	port: number;
 	dataDir: string;
 	encryptionKey: string;
-	/** When set, enables prod-mode auth. Omit for open dev mode. */
 	adminKey?: string;
 	logLevel?: "debug" | "info" | "warn" | "error";
 }
 
+export type CLICommand = "serve" | "keys-show";
+
 export type ParseResult = {
-	command: string;
+	command: CLICommand;
 	config: CLIConfig;
 	values: Record<string, unknown>;
 	positionals: string[];
 };
 
 export async function parseCli(): Promise<ParseResult> {
-	// Initialize to avoid use-before-assignment
 	let values: Record<string, unknown> = {};
 	let positionals: string[] = [];
 
@@ -48,51 +48,25 @@ export async function parseCli(): Promise<ParseResult> {
 		printHelpAndExit(0);
 	}
 
-	const firstPositional = positionals[0];
-	const command =
-		typeof firstPositional === "string" && firstPositional
-			? firstPositional
-			: "serve";
-	if (command !== "serve") {
-		logger.error("Unknown command:", command);
-		printHelpAndExit(1);
+	const command = resolveCommand(positionals);
+	const dataDir = resolveDataDir(values);
+
+	if (command === "keys-show") {
+		return {
+			command,
+			config: {
+				port: 4631,
+				dataDir,
+				encryptionKey: "",
+				logLevel: "info",
+			},
+			values,
+			positionals,
+		};
 	}
 
-	const rawDataDir =
-		(values["data-dir"] as string) || (values.dataDir as string) || "./pa_data";
-	const dataDir = resolve(process.cwd(), rawDataDir);
-
-	// Ensure data directory exists (create if missing)
-	let dataDirExists = false;
-	try {
-		const s = await stat(dataDir);
-		dataDirExists = s.isDirectory();
-	} catch (_e) {
-		// Does not exist
-	}
-
-	if (!dataDirExists) {
-		try {
-			// Create directory recursively for convenience in dev using node:fs
-			await mkdir(dataDir, { recursive: true });
-			logger.warn(`Data directory did not exist. Created: ${dataDir}`);
-		} catch (e) {
-			logger.error(`Failed to create data directory: ${dataDir}`);
-			logger.error(e instanceof Error ? e.message : String(e));
-			process.exit(1);
-		}
-	}
-
-	// Validate write permissions by attempting a short write
-	try {
-		const testPath = join(dataDir, ".write_test");
-		await Bun.write(testPath, "ok");
-		await Bun.file(testPath).delete();
-	} catch (e) {
-		logger.error(`Data directory not writable: ${dataDir}`);
-		logger.error(e instanceof Error ? e.message : String(e));
-		process.exit(1);
-	}
+	await ensureDataDir(dataDir);
+	await ensureWritableDataDir(dataDir);
 
 	const portRaw = (values.port as string) || String(process.env.PORT || "4631");
 	const port = Number(portRaw);
@@ -103,41 +77,9 @@ export async function parseCli(): Promise<ParseResult> {
 		process.exit(1);
 	}
 
-	async function getEncryptionKey(): Promise<string> {
-		const flagKey =
-			(values["encryption-key"] as string) || (values.encryptionKey as string);
-		if (flagKey) return flagKey;
-
-		const keyFile = Bun.file(join(dataDir, ".encryption_key"));
-		if (await keyFile.exists()) {
-			return (await keyFile.text()).trim();
-		}
-
-		const newKey = crypto.randomUUID().replace(/-/g, "");
-		try {
-			await Bun.write(keyFile, newKey);
-			logger.warn(
-				"No encryption key provided. Generated and saved to:",
-				keyFile.name,
-			);
-			return newKey;
-		} catch (e) {
-			logger.error("Failed to save generated encryption key.");
-			throw e;
-		}
-	}
-
-	const encryptionKey = await getEncryptionKey();
-
+	const encryptionKey = await getEncryptionKey(values, dataDir);
 	const adminKey =
 		(values["admin-key"] as string) || (values.adminKey as string) || undefined;
-
-	if (adminKey) {
-		logger.info("Admin key provided — production auth mode enabled.");
-	} else {
-		logger.warn("No --admin-key — all routes are unprotected (dev mode).");
-	}
-
 	const logLevelRaw = (values["log-level"] as string) || "info";
 	const logLevel = ["debug", "info", "warn", "error"].includes(logLevelRaw)
 		? (logLevelRaw as "debug" | "info" | "warn" | "error")
@@ -157,17 +99,101 @@ export async function parseCli(): Promise<ParseResult> {
 	};
 }
 
-function printHelpAndExit(code = 0) {
+function resolveCommand(positionals: string[]): CLICommand {
+	const first = positionals[0];
+	if (!first || first === "serve") {
+		return "serve";
+	}
+	if (first === "keys") {
+		if (positionals[1] === "show") {
+			return "keys-show";
+		}
+		logger.error("Unknown keys subcommand:", String(positionals[1] ?? ""));
+		printHelpAndExit(1);
+	}
+
+	logger.error("Unknown command:", first);
+	printHelpAndExit(1);
+}
+
+function resolveDataDir(values: Record<string, unknown>): string {
+	const rawDataDir =
+		(values["data-dir"] as string) || (values.dataDir as string) || "./pa_data";
+	return resolve(process.cwd(), rawDataDir);
+}
+
+async function ensureDataDir(dataDir: string): Promise<void> {
+	let dataDirExists = false;
+	try {
+		const s = await stat(dataDir);
+		dataDirExists = s.isDirectory();
+	} catch (_e) {
+		// Does not exist
+	}
+
+	if (!dataDirExists) {
+		try {
+			await mkdir(dataDir, { recursive: true });
+			logger.warn(`Data directory did not exist. Created: ${dataDir}`);
+		} catch (e) {
+			logger.error(`Failed to create data directory: ${dataDir}`);
+			logger.error(e instanceof Error ? e.message : String(e));
+			process.exit(1);
+		}
+	}
+}
+
+async function ensureWritableDataDir(dataDir: string): Promise<void> {
+	try {
+		const testPath = join(dataDir, ".write_test");
+		await Bun.write(testPath, "ok");
+		await Bun.file(testPath).delete();
+	} catch (e) {
+		logger.error(`Data directory not writable: ${dataDir}`);
+		logger.error(e instanceof Error ? e.message : String(e));
+		process.exit(1);
+	}
+}
+
+async function getEncryptionKey(
+	values: Record<string, unknown>,
+	dataDir: string,
+): Promise<string> {
+	const flagKey =
+		(values["encryption-key"] as string) || (values.encryptionKey as string);
+	if (flagKey) return flagKey;
+
+	const keyFile = Bun.file(join(dataDir, ".encryption_key"));
+	if (await keyFile.exists()) {
+		return (await keyFile.text()).trim();
+	}
+
+	const newKey = crypto.randomUUID().replace(/-/g, "");
+	try {
+		await Bun.write(keyFile, newKey);
+		logger.warn(
+			"No encryption key provided. Generated and saved to:",
+			keyFile.name,
+		);
+		return newKey;
+	} catch (e) {
+		logger.error("Failed to save generated encryption key.");
+		throw e;
+	}
+}
+
+function printHelpAndExit(code = 0): never {
 	console.log(`Pocket Agent Runtime
 
 Usage:
   pocket-agents serve [options]
+  pocket-agents keys show [options]
 
 Options:
   --port <number>         Port to listen on (default: 4631)
   --data-dir <path>       Data directory (default: ./pa_data)
   --encryption-key <key>  Provide an encryption key (auto-generated if omitted)
-  --admin-key <key>       Enable prod auth (omit for open dev mode)
+  --admin-key <key>       Add an admin API key at startup (serve only)
   --log-level <level>     Set logging level: debug, info, warn, error (default: info)
   --help                  Show this help message
 `);

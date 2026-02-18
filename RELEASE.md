@@ -6,13 +6,11 @@ This project uses tag-driven releases with GitHub Actions.
 
 - Semantic Versioning (SemVer) is required.
 - Release tags must be prefixed with `v` (example: `v0.2.0`).
-- Update `CHANGELOG.md` before cutting a release.
 
 ## Preconditions
 
 1. `main` is stable and CI is green.
-2. Release notes are drafted in `CHANGELOG.md` under the target version.
-3. Breaking changes are clearly documented.
+2. Breaking changes are clearly documented.
 
 ## Release Checklist
 
@@ -27,9 +25,8 @@ bun run build
 Then:
 
 1. Update `package.json` version.
-2. Move changelog items from `Unreleased` to the new version section.
-3. Commit release prep changes.
-4. Create and push tag:
+2. Commit release prep changes.
+3. Create and push tag:
 
 ```bash
 git tag vX.Y.Z
@@ -58,4 +55,3 @@ Latest release page for users:
 
 - Verify assets download and run correctly.
 - Announce the release.
-- Open a new `Unreleased` section in `CHANGELOG.md` for next cycle.

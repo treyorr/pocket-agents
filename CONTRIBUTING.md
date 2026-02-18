@@ -44,7 +44,7 @@ bun run build
 
 ## Commit Messages
 
-Conventional Commits are recommended and used for changelog quality:
+Conventional Commits are recommended:
 
 - `feat:` new functionality
 - `fix:` bug fixes

@@ -65,7 +65,7 @@ Tool HTTP proxy                 — executeHttpTool() with provider keys injecti
 Tool internal handlers          — search_memory, list_tools, list_collections
 RAG pipeline                    — chunk → embed → store → search → inject
 Event logging                   — Store run events to events table
-Auth middleware                 — Admin/client key validation
+Auth middleware                 — Admin/client key validation (Bearer token)
 CRUD API routes                 — agents, models, provider keys, tools, collections
 Admin console                   — React SPA using useChat() + TanStack Query
 Single binary                   — bun build --compile

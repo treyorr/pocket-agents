@@ -16,7 +16,6 @@ import { LoginPage } from "./pages/login";
 import { MonitoringPage } from "./pages/monitoring";
 import { RunDetailPage } from "./pages/run-detail";
 import { SettingsPage } from "./pages/settings";
-import { SetupPage } from "./pages/setup";
 import { ToolDetailPage } from "./pages/tool-detail";
 import { ToolsPage } from "./pages/tools";
 
@@ -35,19 +34,8 @@ const loginRoute = createRoute({
 	path: "/login",
 	component: LoginPage,
 	beforeLoad: ({ context }) => {
-		if (context.auth.user) {
+		if (context.auth.token) {
 			throw redirect({ to: "/" });
-		}
-	},
-});
-
-const setupRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/setup",
-	component: SetupPage,
-	beforeLoad: ({ context }) => {
-		if (context.auth.initialized) {
-			throw redirect({ to: "/login" });
 		}
 	},
 });
@@ -63,10 +51,7 @@ const appRoute = createRoute({
 		</Layout>
 	),
 	beforeLoad: ({ context }) => {
-		if (!context.auth.initialized) {
-			throw redirect({ to: "/setup" });
-		}
-		if (!context.auth.user) {
+		if (!context.auth.token) {
 			throw redirect({ to: "/login" });
 		}
 	},
@@ -134,7 +119,6 @@ const settingsRoute = createRoute({
 
 const routeTree = rootRoute.addChildren([
 	loginRoute,
-	setupRoute,
 	appRoute.addChildren([
 		indexRoute,
 		agentsRoute,

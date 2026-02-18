@@ -13,17 +13,24 @@
 import homepage from "../ui/index.html";
 import { ToolService } from "./api/tools";
 import parseCli from "./cli";
+import { showActiveAdminKeys } from "./cli/keys";
 import { setConfig } from "./config";
 import { db, initDb } from "./db";
+import { bootstrapAdminKeys } from "./runtime/admin-keys";
 import { routes } from "./server/routes";
 import { logger } from "./utils/logger";
 
 async function main(): Promise<void> {
-	const { config } = await parseCli();
+	const { command, config } = await parseCli();
 	const isDev = process.env.NODE_ENV !== "production";
+
+	if (command === "keys-show") {
+		process.exit(await showActiveAdminKeys(config.dataDir));
+	}
 
 	setConfig(config);
 	await initDb(config.dataDir);
+	await bootstrapAdminKeys(config.adminKey);
 	await ToolService.bootstrapInternalTools();
 
 	const server = Bun.serve({
@@ -46,6 +53,11 @@ async function main(): Promise<void> {
 
 	logger.info(`Server running at ${server.url}`);
 	logger.info(`Data directory: ${config.dataDir}`);
+	if (server.url.protocol !== "https:") {
+		console.warn(
+			"[warn] Running without TLS. Admin keys are transmitted in plaintext. Use a reverse proxy with HTTPS in production.",
+		);
+	}
 
 	// ── Graceful shutdown ───────────────────────────────────────
 	function gracefulShutdown(signal?: string): void {

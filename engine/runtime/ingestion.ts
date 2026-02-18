@@ -4,7 +4,7 @@
  * Takes an uploaded file, reads its content, splits into chunks,
  * generates embeddings, and inserts into memory_items + memory_vectors.
  *
- * Currently supports: plain text, markdown, JSON, CSV.
+ * Currently supports: csv, json, md, pdf, docx, txt, html, png, jpg, jpeg, pptx
  * Runs synchronously in-process (no job queue for v1).
  *
  * @module runtime/ingestion

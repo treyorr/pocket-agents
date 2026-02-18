@@ -181,15 +181,6 @@ export async function initDb(dataDir: string): Promise<Client> {
 			// ── Indexes ────────────────────────────────────────────
 			`CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)`,
 			`CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)`,
-
-			// ── Admin Users (Superuser) ────────────────────────────
-			`CREATE TABLE IF NOT EXISTS admin_users (
-				id TEXT PRIMARY KEY,
-				email TEXT UNIQUE NOT NULL,
-				password_hash TEXT NOT NULL,
-				created_at INTEGER NOT NULL,
-				updated_at INTEGER NOT NULL
-			)`,
 		],
 		"write",
 	);
@@ -208,6 +199,12 @@ export async function initDb(dataDir: string): Promise<Client> {
 		} catch (_) {
 			// Column already exists — safe to ignore
 		}
+	}
+
+	try {
+		await db.execute("DROP TABLE IF EXISTS admin_users");
+	} catch (_) {
+		// Safe to ignore.
 	}
 
 	try {
