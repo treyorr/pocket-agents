@@ -38,8 +38,8 @@ describe("API key admin routes", () => {
 
 		const handler = routes["/api/admin/api-keys/:id"].DELETE;
 		const req = new Request("http://localhost/api/admin/api-keys/k1");
-		// @ts-ignore
-		req.params = { id: "k1" };
+
+		Object.defineProperty(req, "params", { value: { id: "k1" } });
 		const res = await handler(req);
 		const data = await res.json();
 
@@ -55,8 +55,8 @@ describe("API key admin routes", () => {
 
 		const handler = routes["/api/admin/api-keys/:id"].DELETE;
 		const req = new Request("http://localhost/api/admin/api-keys/k2");
-		// @ts-ignore
-		req.params = { id: "k2" };
+
+		Object.defineProperty(req, "params", { value: { id: "k2" } });
 		const res = await handler(req);
 		const data = await res.json();
 
@@ -70,8 +70,8 @@ describe("API key admin routes", () => {
 
 		const handler = routes["/api/admin/api-keys/:id"].DELETE;
 		const req = new Request("http://localhost/api/admin/api-keys/k3");
-		// @ts-ignore
-		req.params = { id: "k3" };
+
+		Object.defineProperty(req, "params", { value: { id: "k3" } });
 		const res = await handler(req);
 		const data = await res.json();
 

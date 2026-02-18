@@ -14,6 +14,7 @@ mock.module("../db", () => ({
 	db: {
 		execute: mockExecute,
 	},
+	initDb: mock(),
 }));
 
 // Mock Config

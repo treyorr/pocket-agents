@@ -22,6 +22,7 @@ mock.module("../db", () => ({
 	db: {
 		execute: mockExecute,
 	},
+	initDb: mock(),
 }));
 
 mock.module("../api/models", () => ({

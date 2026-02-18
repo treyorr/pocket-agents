@@ -52,7 +52,7 @@ describe("keys show CLI", () => {
 		expect(code).toBe(0);
 		expect(logSpy).toHaveBeenCalledWith("Active admin keys:");
 		expect(
-			logSpy.mock.calls.some((call) =>
+			(logSpy.mock.calls as string[][]).some((call) =>
 				String(call[0]).includes(
 					`pk_admin_abc123...  (name: "Initial admin key")`,
 				),
@@ -67,7 +67,7 @@ describe("keys show CLI", () => {
 		const code = await showActiveAdminKeys(tempDir);
 		expect(code).toBe(1);
 		expect(
-			logSpy.mock.calls.some((call) =>
+			(logSpy.mock.calls as string[][]).some((call) =>
 				String(call[0]).includes("No runtime database found"),
 			),
 		).toBe(true);
