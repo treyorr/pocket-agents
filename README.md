@@ -1,17 +1,19 @@
 # PocketAgents
 
-Single-binary backend for Vercel AI SDK applications.
+The complete agent runtime in a single executable.
 
-PocketAgents gives you agent infrastructure you can run anywhere in one file: model and provider-key management, tools, knowledge (RAG), monitoring, and auth.
+PocketAgents gives you a full AI backend you can run anywhere with one file: model routing, encrypted provider keys, tool execution, RAG knowledge, monitoring, and auth.
+
+No Node runtime setup, no external database, no multi-service orchestration. Download one binary and run.
 
 ## Why Use PocketAgents
 
-- Download one binary and run immediately
-- Works with existing `@ai-sdk/react` clients
-- Built-in web console for agents, tools, models, and keys
-- Durable runs and event timelines for debugging
-- Production auth model (admin and client keys)
-- No external database required
+- One executable gives you the entire platform
+- Built-in web console for agents, models, tools, and keys
+- Durable runs with event timelines for debugging and ops
+- Production auth model with admin and client keys
+- Local-first architecture with no external database required
+- Works with modern AI app clients, including `@ai-sdk/react`
 
 ## Get Started
 
@@ -124,6 +126,7 @@ Notes:
 - Run replay endpoint and replay UI
 - Richer run analytics and drill-down views
 - Extended tool observability and approval workflows
+- Self update command
 
 ## For Developers
 
