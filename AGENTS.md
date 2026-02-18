@@ -36,8 +36,8 @@ PRD.md > agents.md > existing code > your assumptions
 ### Mandatory Rules
 ```
 ✅ Use: Bun.serve(), Bun.file(), Bun.spawn()
-✅ Use: @libsql/client (local file mode, async API)
-❌ Never: Node fs, child_process, Express, Fastify, bun:sqlite
+✅ Use: bun:sqlite (local file mode, sync API)
+❌ Never: Node fs, child_process, Express, Fastify
 ✅ Default: bun --watch engine/index.ts serve
 ❌ Never: npm start, nodemon, ts-node
 ```
@@ -122,7 +122,7 @@ engine/
 │   ├── embeddings.ts     # Embedding client
 │   └── ingestion.ts      # Document chunking pipeline
 ├── db/
-│   └── index.ts          # libsql connection + migrations
+│   └── index.ts          # bun:sqlite connection + migrations
 ├── shared/
 │   └── types.ts          # DB row types (AgentRow, ModelRow, ToolRow, etc.)
 └── utils/
@@ -141,14 +141,14 @@ engine/
 @ai-sdk/openai, @ai-sdk/anthropic, etc. (Model Providers)
  ai, @ai-sdk/react                           (AI SDK Core + React)
 @tanstack/react-query, @tanstack/react-router         (UI data + routing)
-@libsql/client                                         (database)
+bun:sqlite                                                  (database)
 React + radix-ui + shadcn/ui + tailwind                (console UI)
 ```
 
 ### Prohibited
 ```
 ORMs (Drizzle, Prisma), test frameworks (Vitest), CSS frameworks (Chakra),
-state managers (Zustand, Jotai), HTTP clients (axios), bun:sqlite
+state managers (Zustand, Jotai), HTTP clients (axios), @libsql/client
 ```
 
 ***

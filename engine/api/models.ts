@@ -12,13 +12,15 @@ import type { CreateModelInput, ModelRow } from "../shared/types";
 // ── Service ─────────────────────────────────────────────────
 
 export const ModelService = {
-	async create(data: CreateModelInput): Promise<ModelRow> {
+	create(data: CreateModelInput): ModelRow {
 		const id = `model_${randomUUID()}`;
-		const result = await db.execute({
-			sql: `INSERT INTO models (id, name, provider, type, provider_key_id, config_json, created_at)
+		return db
+			.query(
+				`INSERT INTO models (id, name, provider, type, provider_key_id, config_json, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
-			args: [
+			)
+			.get(
 				id,
 				data.name,
 				data.provider,
@@ -26,49 +28,38 @@ export const ModelService = {
 				data.provider_key_id || null,
 				data.config ? JSON.stringify(data.config) : null,
 				Date.now(),
-			],
-		});
-		return result.rows[0] as unknown as ModelRow;
+			) as ModelRow;
 	},
 
-	async list(): Promise<ModelRow[]> {
-		const result = await db.execute(
-			"SELECT * FROM models ORDER BY created_at DESC",
+	list(): ModelRow[] {
+		return db
+			.query("SELECT * FROM models ORDER BY created_at DESC")
+			.all() as ModelRow[];
+	},
+
+	getById(id: string): ModelRow | null {
+		return (
+			(db.query("SELECT * FROM models WHERE id = ?").get(id) as ModelRow) ??
+			null
 		);
-		return result.rows as unknown as ModelRow[];
 	},
 
-	async getById(id: string): Promise<ModelRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM models WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as ModelRow) ?? null;
+	deleteById(id: string): boolean {
+		const result = db.query("DELETE FROM models WHERE id = ?").run(id);
+		return result.changes > 0;
 	},
 
-	async deleteById(id: string): Promise<boolean> {
-		const result = await db.execute({
-			sql: "DELETE FROM models WHERE id = ?",
-			args: [id],
-		});
-		return result.rowsAffected > 0;
-	},
-
-	async getUsage(
-		id: string,
-	): Promise<{ agents: string[]; collections: string[] }> {
-		const agentResults = await db.execute({
-			sql: "SELECT name FROM agents WHERE chat_model_id = ?",
-			args: [id],
-		});
-		const collectionResults = await db.execute({
-			sql: "SELECT name FROM collections WHERE embedding_model_id = ?",
-			args: [id],
-		});
+	getUsage(id: string): { agents: string[]; collections: string[] } {
+		const agentRows = db
+			.query("SELECT name FROM agents WHERE chat_model_id = ?")
+			.all(id) as { name: string }[];
+		const collectionRows = db
+			.query("SELECT name FROM collections WHERE embedding_model_id = ?")
+			.all(id) as { name: string }[];
 
 		return {
-			agents: agentResults.rows.map((r) => r.name as string),
-			collections: collectionResults.rows.map((r) => r.name as string),
+			agents: agentRows.map((r) => r.name),
+			collections: collectionRows.map((r) => r.name),
 		};
 	},
 };

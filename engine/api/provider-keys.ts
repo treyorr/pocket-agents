@@ -14,66 +14,65 @@ import { decrypt, encrypt } from "../utils/crypto";
 // ── Service ─────────────────────────────────────────────────
 
 export const ProviderKeyService = {
-	async create(data: CreateProviderKeyInput): Promise<ProviderKeyRow> {
+	create(data: CreateProviderKeyInput): ProviderKeyRow {
 		const config = getConfig();
 		const id = `pk_${randomUUID()}`;
 		const encryptedValue = encrypt(data.value, config.encryptionKey);
 
-		const result = await db.execute({
-			sql: `INSERT INTO provider_keys (id, name, value, description, created_at)
+		return db
+			.query(
+				`INSERT INTO provider_keys (id, name, value, description, created_at)
       VALUES (?, ?, ?, ?, ?)
       RETURNING id, name, description, created_at`,
-			args: [
+			)
+			.get(
 				id,
 				data.name,
 				encryptedValue,
 				data.description || null,
 				Date.now(),
-			],
-		});
-		return result.rows[0] as unknown as ProviderKeyRow;
+			) as ProviderKeyRow;
 	},
 
-	async list(): Promise<ProviderKeyRow[]> {
-		const result = await db.execute(
-			"SELECT id, name, description, created_at FROM provider_keys ORDER BY created_at DESC",
+	list(): ProviderKeyRow[] {
+		return db
+			.query(
+				"SELECT id, name, description, created_at FROM provider_keys ORDER BY created_at DESC",
+			)
+			.all() as ProviderKeyRow[];
+	},
+
+	getById(id: string): ProviderKeyRow | null {
+		return (
+			(db
+				.query(
+					"SELECT id, name, description, created_at FROM provider_keys WHERE id = ?",
+				)
+				.get(id) as ProviderKeyRow) ?? null
 		);
-		return result.rows as unknown as ProviderKeyRow[];
-	},
-
-	async getById(id: string): Promise<ProviderKeyRow | null> {
-		const result = await db.execute({
-			sql: "SELECT id, name, description, created_at FROM provider_keys WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as ProviderKeyRow) ?? null;
 	},
 
 	/** Check if any models reference this key. Returns model names if in use. */
-	async getLinkedModels(id: string): Promise<string[]> {
-		const result = await db.execute({
-			sql: "SELECT name FROM models WHERE provider_key_id = ?",
-			args: [id],
-		});
-		return (result.rows as unknown as { name: string }[]).map((r) => r.name);
+	getLinkedModels(id: string): string[] {
+		const rows = db
+			.query("SELECT name FROM models WHERE provider_key_id = ?")
+			.all(id) as { name: string }[];
+		return rows.map((r) => r.name);
 	},
 
-	async deleteById(id: string): Promise<boolean> {
-		const result = await db.execute({
-			sql: "DELETE FROM provider_keys WHERE id = ?",
-			args: [id],
-		});
-		return result.rowsAffected > 0;
+	deleteById(id: string): boolean {
+		const result = db
+			.query("DELETE FROM provider_keys WHERE id = ?")
+			.run(id);
+		return result.changes > 0;
 	},
 
 	/** Decrypt and return the raw key value — use carefully */
-	async getDecryptedValue(id: string): Promise<string | null> {
+	getDecryptedValue(id: string): string | null {
 		const config = getConfig();
-		const result = await db.execute({
-			sql: "SELECT value FROM provider_keys WHERE id = ?",
-			args: [id],
-		});
-		const row = result.rows[0] as unknown as { value: ArrayBuffer } | undefined;
+		const row = db
+			.query("SELECT value FROM provider_keys WHERE id = ?")
+			.get(id) as { value: ArrayBuffer } | null;
 		if (!row) return null;
 		return decrypt(Buffer.from(row.value), config.encryptionKey);
 	},

@@ -8,11 +8,11 @@ import {
 	mock,
 } from "bun:test";
 
-// Mock DB
-const mockExecute = mock();
+// Mock DB — now uses bun:sqlite sync API (db.query().get/all/run)
+const mockQuery = mock();
 mock.module("../db", () => ({
 	db: {
-		execute: mockExecute,
+		query: mockQuery,
 	},
 	initDb: mock(),
 }));
@@ -25,11 +25,9 @@ mock.module("../config", () => ({
 // Mock ToolService (used by syncSearchMemoryTool)
 mock.module("../api/tools", () => ({
 	ToolService: {
-		ensureSearchMemoryTool: mock(() =>
-			Promise.resolve({ id: "tool_search_memory" }),
-		),
-		attachToAgent: mock(() => Promise.resolve()),
-		getByName: mock(() => Promise.resolve(null)),
+		ensureSearchMemoryTool: mock(() => ({ id: "tool_search_memory" })),
+		attachToAgent: mock(),
+		getByName: mock(() => null),
 	},
 }));
 
@@ -41,13 +39,15 @@ describe("AgentService", () => {
 	});
 
 	beforeEach(() => {
-		mockExecute.mockReset();
+		mockQuery.mockReset();
 	});
 
-	it("should create an agent", async () => {
-		// create -> returns row
-		mockExecute.mockResolvedValueOnce({
-			rows: [{ id: "agent_1", name: "Test Agent" }],
+	it("should create an agent", () => {
+		// db.query() returns a Statement with .get() that returns the inserted row
+		mockQuery.mockReturnValue({
+			get: mock(() => ({ id: "agent_1", name: "Test Agent" })),
+			all: mock(() => []),
+			run: mock(() => ({ changes: 0 })),
 		});
 
 		const input = {
@@ -57,76 +57,78 @@ describe("AgentService", () => {
 			config: { temperature: 0.5 },
 		};
 
-		const agent = await AgentService.create(input);
+		const agent = AgentService.create(input);
 		expect(agent).toBeDefined();
 		expect(agent.name).toBe("Test Agent");
 
-		expect(mockExecute).toHaveBeenCalled();
-		const call = mockExecute.mock.calls[0];
+		expect(mockQuery).toHaveBeenCalled();
+		const call = mockQuery.mock.calls[0];
 		expect(call).toBeDefined();
 		if (!call) {
 			throw new Error("Expected first DB call to exist");
 		}
-		expect(call[0].sql).toContain("INSERT INTO agents");
+		expect(call[0]).toContain("INSERT INTO agents");
 	});
 
-	it("should get an agent by id", async () => {
-		mockExecute.mockResolvedValueOnce({
-			rows: [
-				{
-					id: "agent_1",
-					name: "Test Agent",
-					chat_model_id: "model_1",
-					created_at: 1000,
-					updated_at: 1000,
-				},
-			],
+	it("should get an agent by id", () => {
+		mockQuery.mockReturnValue({
+			get: mock(() => ({
+				id: "agent_1",
+				name: "Test Agent",
+				chat_model_id: "model_1",
+				created_at: 1000,
+				updated_at: 1000,
+			})),
 		});
 
-		const agent = await AgentService.getById("agent_1");
+		const agent = AgentService.getById("agent_1");
 		expect(agent).toBeDefined();
 		expect(agent?.id).toBe("agent_1");
 	});
 
-	it("should return null if agent not found", async () => {
-		mockExecute.mockResolvedValueOnce({ rows: [] });
-		const agent = await AgentService.getById("nonexistent");
+	it("should return null if agent not found", () => {
+		mockQuery.mockReturnValue({
+			get: mock(() => null),
+		});
+		const agent = AgentService.getById("nonexistent");
 		expect(agent).toBeNull();
 	});
 
-	it("should list agents", async () => {
-		mockExecute.mockResolvedValueOnce({
-			rows: [
+	it("should list agents", () => {
+		mockQuery.mockReturnValue({
+			all: mock(() => [
 				{ id: "1", name: "A1" },
 				{ id: "2", name: "A2" },
-			],
+			]),
 		});
 
-		const agents = await AgentService.list();
+		const agents = AgentService.list();
 		expect(agents).toHaveLength(2);
 		const firstAgent = agents[0];
 		expect(firstAgent).toBeDefined();
 		expect(firstAgent?.name).toBe("A1");
 	});
 
-	it("should update an agent", async () => {
+	it("should update an agent", () => {
 		// 1. getById (check exist)
-		mockExecute.mockResolvedValueOnce({
-			rows: [{ id: "agent_1", name: "Old Name", config_json: "{}" }],
+		mockQuery.mockReturnValueOnce({
+			get: mock(() => ({ id: "agent_1", name: "Old Name", config_json: "{}" })),
 		});
 		// 2. update -> returns updated row
-		mockExecute.mockResolvedValueOnce({
-			rows: [{ id: "agent_1", name: "New Name" }],
+		mockQuery.mockReturnValueOnce({
+			get: mock(() => ({ id: "agent_1", name: "New Name" })),
 		});
 
-		const updated = await AgentService.update("agent_1", { name: "New Name" });
+		const updated = AgentService.update("agent_1", { name: "New Name" });
 		expect(updated).toBeDefined();
 		expect(updated?.name).toBe("New Name");
 	});
 
-	it("should delete an agent", async () => {
-		mockExecute.mockResolvedValueOnce({ rows: [], rowsAffected: 1 });
-		const success = await AgentService.deleteById("agent_1");
+	it("should delete an agent", () => {
+		mockQuery.mockReturnValue({
+			run: mock(() => ({ changes: 1 })),
+		});
+		const success = AgentService.deleteById("agent_1");
 		expect(success).toBe(true);
 	});
 

@@ -624,18 +624,17 @@ export const routes = {
 				await Bun.write(storagePath, file);
 
 				// Insert file record
-				await db.execute({
-					sql: `INSERT INTO files (id, filename, mime_type, collection_id, storage_path, created_at)
+				db.query(
+					`INSERT INTO files (id, filename, mime_type, collection_id, storage_path, created_at)
            VALUES (?, ?, ?, ?, ?, ?)`,
-					args: [
-						fileId,
-						file.name,
-						file.type || "application/octet-stream",
-						collectionId,
-						storagePath,
-						Date.now(),
-					],
-				});
+				).run(
+					fileId,
+					file.name,
+					file.type || "application/octet-stream",
+					collectionId,
+					storagePath,
+					Date.now(),
+				);
 
 				logger.info("File uploaded", {
 					fileId,
@@ -651,11 +650,7 @@ export const routes = {
 					});
 				});
 
-				const fileResult = await db.execute({
-					sql: "SELECT * FROM files WHERE id = ?",
-					args: [fileId],
-				});
-				const fileRow = fileResult.rows[0] as unknown as FileRow;
+				const fileRow = db.query("SELECT * FROM files WHERE id = ?").get(fileId) as FileRow;
 				return Response.json(fileRow, { status: 201 });
 			} catch (e) {
 				return serverError(e, "File upload");
@@ -1097,45 +1092,27 @@ export const routes = {
 
 			try {
 				// Core counts — these tables always exist
-				const [agentCount, modelCount, collectionCount, toolCount] =
-					await Promise.all([
-						db
-							.execute("SELECT COUNT(*) as count FROM agents")
-							.then((r) => Number(r.rows[0]?.count ?? 0)),
-						db
-							.execute("SELECT COUNT(*) as count FROM models")
-							.then((r) => Number(r.rows[0]?.count ?? 0)),
-						db
-							.execute("SELECT COUNT(*) as count FROM collections")
-							.then((r) => Number(r.rows[0]?.count ?? 0)),
-						db
-							.execute("SELECT COUNT(*) as count FROM tools")
-							.then((r) => Number(r.rows[0]?.count ?? 0)),
-					]);
+				const agentCount = Number((db.query("SELECT COUNT(*) as count FROM agents").get() as { count: number })?.count ?? 0);
+				const modelCount = Number((db.query("SELECT COUNT(*) as count FROM models").get() as { count: number })?.count ?? 0);
+				const collectionCount = Number((db.query("SELECT COUNT(*) as count FROM collections").get() as { count: number })?.count ?? 0);
+				const toolCount = Number((db.query("SELECT COUNT(*) as count FROM tools").get() as { count: number })?.count ?? 0);
 
 				// Run aggregation — doesn't depend on token columns
-				const [runStats, runsToday, recentErrors] = await Promise.all([
-					db.execute(
-						`SELECT
+				const runStatsRow = db.query(
+					`SELECT
               COUNT(*) as total,
               SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
               SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) as failed,
               SUM(CASE WHEN status = 'running' THEN 1 ELSE 0 END) as running,
               AVG(CASE WHEN status IN ('completed', 'failed') THEN updated_at - created_at ELSE NULL END) as avg_duration_ms
             FROM runs`,
-					),
-					db
-						.execute({
-							sql: "SELECT COUNT(*) as count FROM runs WHERE created_at > ?",
-							args: [Date.now() - 86400000],
-						})
-						.then((r) => Number(r.rows[0]?.count ?? 0)),
-					db.execute(
-						`SELECT id, agent_id, status, output_json, created_at
+				).get() as Record<string, unknown> | null;
+				const runsToday = Number((db.query("SELECT COUNT(*) as count FROM runs WHERE created_at > ?").get(Date.now() - 86400000) as { count: number })?.count ?? 0);
+				const recentErrorRows = db.query(
+					`SELECT id, agent_id, status, output_json, created_at
             FROM runs WHERE status = 'failed'
             ORDER BY created_at DESC LIMIT 10`,
-					),
-				]);
+				).all() as Array<{ id: string; agent_id: string; output_json: string | null; created_at: number }>;
 
 				// Token aggregation — uses columns added by migration, so fail gracefully
 				let tokenRow: Record<string, unknown> = {
@@ -1144,15 +1121,15 @@ export const routes = {
 					total_tokens: 0,
 				};
 				try {
-					const tokenUsage = await db.execute(
+					const tokenUsageRow = db.query(
 						`SELECT
               COALESCE(SUM(tokens_prompt), 0) as total_prompt,
               COALESCE(SUM(tokens_completion), 0) as total_completion,
               COALESCE(SUM(tokens_total), 0) as total_tokens
             FROM runs WHERE status = 'completed'`,
-					);
-					if (tokenUsage.rows[0]) {
-						tokenRow = tokenUsage.rows[0] as Record<string, unknown>;
+					).get() as Record<string, unknown> | null;
+					if (tokenUsageRow) {
+						tokenRow = tokenUsageRow;
 					}
 				} catch (tokenErr) {
 					logger.warn(
@@ -1164,8 +1141,6 @@ export const routes = {
 					);
 				}
 
-				const runRow = runStats.rows[0] as Record<string, unknown> | undefined;
-
 				return Response.json({
 					counts: {
 						agents: agentCount,
@@ -1174,13 +1149,13 @@ export const routes = {
 						tools: toolCount,
 					},
 					runs: {
-						total: Number(runRow?.total ?? 0),
-						completed: Number(runRow?.completed ?? 0),
-						failed: Number(runRow?.failed ?? 0),
-						running: Number(runRow?.running ?? 0),
+						total: Number(runStatsRow?.total ?? 0),
+						completed: Number(runStatsRow?.completed ?? 0),
+						failed: Number(runStatsRow?.failed ?? 0),
+						running: Number(runStatsRow?.running ?? 0),
 						today: runsToday,
-						avg_duration_ms: runRow?.avg_duration_ms
-							? Math.round(Number(runRow.avg_duration_ms))
+						avg_duration_ms: runStatsRow?.avg_duration_ms
+							? Math.round(Number(runStatsRow.avg_duration_ms))
 							: null,
 					},
 					tokens: {
@@ -1188,28 +1163,20 @@ export const routes = {
 						total_completion: Number(tokenRow.total_completion ?? 0),
 						total: Number(tokenRow.total_tokens ?? 0),
 					},
-					recent_errors: recentErrors.rows.map((row) => {
-						const r = row as unknown as {
-							id: string;
-							agent_id: string;
-							output_json: string | null;
-							created_at: number;
-						};
-						return {
-							id: r.id,
-							agent_id: r.agent_id,
-							error: r.output_json
-								? (() => {
-										try {
-											return JSON.parse(r.output_json)?.error;
-										} catch {
-											return "Unknown error";
-										}
-									})()
-								: "Unknown error",
-							created_at: r.created_at,
-						};
-					}),
+					recent_errors: recentErrorRows.map((r) => ({
+						id: r.id,
+						agent_id: r.agent_id,
+						error: r.output_json
+							? (() => {
+								try {
+									return JSON.parse(r.output_json)?.error;
+								} catch {
+									return "Unknown error";
+								}
+							})()
+							: "Unknown error",
+						created_at: r.created_at,
+					})),
 				});
 			} catch (e) {
 				return serverError(e, "Stats aggregation");

@@ -1,46 +1,61 @@
 import { afterAll, beforeAll, describe, expect, it, mock } from "bun:test";
 
-// Mock dependencies
-const mockExecute = mock((query: string | { sql: string }) => {
-	const sql = typeof query === "string" ? query : query.sql;
+// Mock dependencies — uses bun:sqlite sync API (db.query() returning Statement)
+const mockQuery = mock((sql: string) => {
 	if (sql.includes("FROM agents")) {
-		return Promise.resolve({
-			rows: [
+		return {
+			get: mock(() => ({
+				id: "agent_1",
+				chat_model_id: "model_1",
+				config_json: JSON.stringify({ temperature: 0.7 }),
+			})),
+			all: mock(() => [
 				{
 					id: "agent_1",
 					chat_model_id: "model_1",
 					config_json: JSON.stringify({ temperature: 0.7 }),
 				},
-			],
-		});
+			]),
+			run: mock(() => ({ changes: 0 })),
+		};
 	}
 
-	return Promise.resolve({ rows: [] });
+	if (sql.includes("FROM agent_tools") || sql.includes("FROM tools")) {
+		return {
+			get: mock(() => null),
+			all: mock(() => []),
+			run: mock(() => ({ changes: 0 })),
+		};
+	}
+
+	return {
+		get: mock(() => null),
+		all: mock(() => []),
+		run: mock(() => ({ changes: 0 })),
+	};
 });
 
 mock.module("../db", () => ({
 	db: {
-		execute: mockExecute,
+		query: mockQuery,
 	},
 	initDb: mock(),
 }));
 
 mock.module("../api/models", () => ({
 	ModelService: {
-		getById: mock(() =>
-			Promise.resolve({
-				id: "model_1",
-				name: "gpt-4",
-				provider: "openai",
-				config_json: "{}",
-			}),
-		),
+		getById: mock(() => ({
+			id: "model_1",
+			name: "gpt-4",
+			provider: "openai",
+			config_json: "{}",
+		})),
 	},
 }));
 
 mock.module("../api/provider-keys", () => ({
 	ProviderKeyService: {
-		getDecryptedValue: mock(() => Promise.resolve("sk-test-key")),
+		getDecryptedValue: mock(() => "sk-test-key"),
 	},
 }));
 

@@ -12,9 +12,7 @@ import { ProviderKeyService } from "../api/provider-keys";
 import { db } from "../db";
 
 /** Replace ${provider_keys.key_name} placeholders with decrypted values. */
-export async function resolveProviderKeyPlaceholders(
-	text: string,
-): Promise<string> {
+export function resolveProviderKeyPlaceholders(text: string): string {
 	const pattern = /\$\{provider_keys\.([^}]+)\}/g;
 	const matches = [...text.matchAll(pattern)];
 	if (matches.length === 0) return text;
@@ -24,15 +22,13 @@ export async function resolveProviderKeyPlaceholders(
 	const resolved = new Map<string, string>();
 
 	for (const keyName of uniqueNames) {
-		const keys = await db.execute({
-			sql: "SELECT id FROM provider_keys WHERE name = ?",
-			args: [keyName as string],
-		});
-		const row = keys.rows[0] as unknown as { id: string } | undefined;
+		const row = db
+			.query("SELECT id FROM provider_keys WHERE name = ?")
+			.get(keyName as string) as { id: string } | null;
 		if (!row) {
 			throw new Error(`Provider key not found: "${keyName}"`);
 		}
-		const decrypted = await ProviderKeyService.getDecryptedValue(row.id);
+		const decrypted = ProviderKeyService.getDecryptedValue(row.id);
 		if (decrypted !== null) {
 			resolved.set(keyName as string, decrypted);
 		} else {

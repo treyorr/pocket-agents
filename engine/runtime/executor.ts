@@ -56,28 +56,29 @@ function createEventBuffer(runId: string) {
 		"TOOL_CALL_RESULT",
 	]);
 
-	async function push(event: PlatformEvent): Promise<void> {
+	function push(event: PlatformEvent): void {
 		buffer.push(event);
 		if (
 			SIGNIFICANT_EVENTS.has(event.type) ||
 			buffer.length >= BATCH_FLUSH_SIZE
 		) {
-			await flush();
+			flush();
 		}
 	}
 
-	async function flush(): Promise<void> {
+	function flush(): void {
 		if (buffer.length === 0) return;
 		const events = buffer.splice(0);
 
-		const { db } = await import("../db");
-		await db.batch(
-			events.map((event) => ({
-				sql: "INSERT INTO events (run_id, type, payload_json, created_at) VALUES (?, ?, ?, ?)",
-				args: [runId, event.type, JSON.stringify(event), event.timestamp],
-			})),
-			"write",
-		);
+		const { db } = require("../db");
+		const insertBatch = db.transaction(() => {
+			for (const event of events) {
+				db.query(
+					"INSERT INTO events (run_id, type, payload_json, created_at) VALUES (?, ?, ?, ?)",
+				).run(runId, event.type, JSON.stringify(event), event.timestamp);
+			}
+		});
+		insertBatch();
 	}
 
 	return { push, flush };
@@ -111,26 +112,21 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 	let stepIndex = 0;
 
 	// Log run started immediately
-	const startPromise = (async () => {
-		await RunService.updateStatus(runId, "running");
-		await eventBuffer.push({
-			type: "RUN_STARTED",
-			timestamp: Date.now(),
-			data: { runId },
-		});
-	})();
+	RunService.updateStatus(runId, "running");
+	eventBuffer.push({
+		type: "RUN_STARTED",
+		timestamp: Date.now(),
+		data: { runId },
+	});
 
 	return {
 		/**
 		 * Called after each step (text generation or tool call round) completes.
 		 */
 		onStepFinish: async (step: StepResult<Record<string, Tool>>) => {
-			// Ensure start event is logged first
-			await startPromise;
-
 			// Log text content if present
 			if (step.text) {
-				await eventBuffer.push({
+				eventBuffer.push({
 					type: "TEXT_MESSAGE_CONTENT",
 					timestamp: Date.now(),
 					data: {
@@ -143,7 +139,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 			// Log tool calls if present
 			if (step.toolCalls && step.toolCalls.length > 0) {
 				for (const tc of step.toolCalls) {
-					await eventBuffer.push({
+					eventBuffer.push({
 						type: "TOOL_CALL_START",
 						timestamp: Date.now(),
 						data: {
@@ -159,7 +155,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 			// Log tool results if present
 			if (step.toolResults && step.toolResults.length > 0) {
 				for (const tr of step.toolResults) {
-					await eventBuffer.push({
+					eventBuffer.push({
 						type: "TOOL_CALL_RESULT",
 						timestamp: Date.now(),
 						data: {
@@ -172,7 +168,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 				}
 			}
 
-			await eventBuffer.push({
+			eventBuffer.push({
 				type: "STEP_FINISHED",
 				timestamp: Date.now(),
 				data: {
@@ -193,9 +189,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 			finishReason: string;
 			totalUsage: LanguageModelUsage;
 		}) => {
-			await startPromise;
-
-			await eventBuffer.push({
+			eventBuffer.push({
 				type: "RUN_FINISHED",
 				timestamp: Date.now(),
 				data: {
@@ -205,10 +199,10 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 				},
 			});
 
-			await eventBuffer.flush();
+			eventBuffer.flush();
 
 			// Update run status and store token usage
-			await RunService.updateStatus(runId, "completed", {
+			RunService.updateStatus(runId, "completed", {
 				output_json: JSON.stringify({
 					text: result.text,
 					finishReason: result.finishReason,
@@ -235,7 +229,7 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
 			});
 
 			if (opts.onRunEnd) {
-				const run = await RunService.getById(runId);
+				const run = RunService.getById(runId);
 				if (run) opts.onRunEnd(run);
 			}
 		},
@@ -246,27 +240,24 @@ export function createRunCallbacks(opts: RunCallbackOptions) {
  * Mark a run as failed and log the error event.
  * Call this in the catch block when streamText throws.
  */
-export async function markRunFailed(
-	runId: string,
-	error: unknown,
-): Promise<void> {
+export function markRunFailed(runId: string, error: unknown): void {
 	const msg = error instanceof Error ? error.message : String(error);
 
 	const eventBuffer = createEventBuffer(runId);
-	await eventBuffer.push({
+	eventBuffer.push({
 		type: "RUN_ERROR",
 		timestamp: Date.now(),
 		data: { error: msg },
 	});
-	await eventBuffer.flush();
+	eventBuffer.flush();
 
-	await RunService.updateStatus(runId, "failed", {
+	RunService.updateStatus(runId, "failed", {
 		output_json: JSON.stringify({ error: msg }),
 		pending_tool_call_json: null,
 	});
 	logger.error("Run failed", { runId, error: msg });
 
-	fireCallbackIfNeeded(runId).catch(() => {});
+	fireCallbackIfNeeded(runId).catch(() => { });
 }
 
 // ── Async Callback Support ──────────────────────────────────
@@ -276,26 +267,25 @@ export async function markRunFailed(
  * Implements exponential backoff with max 3 retries.
  */
 async function fireCallbackIfNeeded(runId: string): Promise<void> {
-	const { db } = await import("../db");
+	const { db } = require("../db");
 
-	const result = await db.execute({
-		sql: "SELECT * FROM run_callbacks WHERE run_id = ? AND status = 'pending'",
-		args: [runId],
-	});
-
-	const callbacks = result.rows as unknown as Array<{
-		id: string;
-		run_id: string;
-		callback_url: string;
-		include_full_timeline: number;
-		retry_count: number;
-		retry_max: number;
-		status: string;
-	}>;
+	const callbacks = db
+		.query(
+			"SELECT * FROM run_callbacks WHERE run_id = ? AND status = 'pending'",
+		)
+		.all(runId) as Array<{
+			id: string;
+			run_id: string;
+			callback_url: string;
+			include_full_timeline: number;
+			retry_count: number;
+			retry_max: number;
+			status: string;
+		}>;
 
 	if (callbacks.length === 0) return;
 
-	const run = await RunService.getById(runId);
+	const run = RunService.getById(runId);
 	if (!run) return;
 
 	for (const cb of callbacks) {
@@ -313,8 +303,8 @@ async function fireCallback(
 	},
 	run: RunRow,
 ): Promise<void> {
-	const { db } = await import("../db");
-	const { EventService } = await import("../api/runs");
+	const { db } = require("../db");
+	const { EventService } = require("../api/runs");
 
 	const payload: Record<string, unknown> = {
 		run_id: run.id,
@@ -324,7 +314,7 @@ async function fireCallback(
 	};
 
 	if (cb.include_full_timeline) {
-		const events = await EventService.listForRun(run.id);
+		const events = EventService.listForRun(run.id);
 		payload.events = events;
 	}
 
@@ -341,10 +331,9 @@ async function fireCallback(
 			});
 
 			if (res.ok) {
-				await db.execute({
-					sql: "UPDATE run_callbacks SET status = 'succeeded', completed_at = ?, retry_count = ? WHERE id = ?",
-					args: [Date.now(), attempt + 1, cb.id],
-				});
+				db.query(
+					"UPDATE run_callbacks SET status = 'succeeded', completed_at = ?, retry_count = ? WHERE id = ?",
+				).run(Date.now(), attempt + 1, cb.id);
 				logger.info("Callback delivered", {
 					runId: run.id,
 					callbackUrl: cb.callback_url,
@@ -367,10 +356,9 @@ async function fireCallback(
 		}
 
 		attempt++;
-		await db.execute({
-			sql: "UPDATE run_callbacks SET retry_count = ? WHERE id = ?",
-			args: [attempt, cb.id],
-		});
+		db.query(
+			"UPDATE run_callbacks SET retry_count = ? WHERE id = ?",
+		).run(attempt, cb.id);
 
 		if (attempt < maxRetries) {
 			const delay = 1000 * 2 ** (attempt - 1);
@@ -378,10 +366,9 @@ async function fireCallback(
 		}
 	}
 
-	await db.execute({
-		sql: "UPDATE run_callbacks SET status = 'failed', error_message = 'Max retries exhausted', completed_at = ? WHERE id = ?",
-		args: [Date.now(), cb.id],
-	});
+	db.query(
+		"UPDATE run_callbacks SET status = 'failed', error_message = 'Max retries exhausted', completed_at = ? WHERE id = ?",
+	).run(Date.now(), cb.id);
 	logger.error("Callback failed after retries", {
 		runId: run.id,
 		callbackUrl: cb.callback_url,

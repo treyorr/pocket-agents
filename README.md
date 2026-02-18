@@ -39,6 +39,9 @@ curl -fL -o pocket-agents.tar.gz \
   https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-arm64.tar.gz
 
 tar -xzf pocket-agents.tar.gz
+# If you see "App is damaged" or "Apple could not verify...", run:
+xattr -cr pocket-agents
+./pocket-agents serve
 ```
 
 macOS (Intel, x64):
@@ -48,6 +51,9 @@ curl -fL -o pocket-agents.tar.gz \
   https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-x64.tar.gz
 
 tar -xzf pocket-agents.tar.gz
+# If you see "App is damaged" or "Apple could not verify...", run:
+xattr -cr pocket-agents
+./pocket-agents serve
 ```
 
 Windows x64 (PowerShell):

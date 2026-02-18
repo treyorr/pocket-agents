@@ -33,7 +33,7 @@ export function getAppInfo(): InfoResponse {
 		version: VERSION,
 		status: "running",
 		runtime: `Bun ${Bun.version}`,
-		database: "@libsql/client",
+		database: "bun:sqlite",
 		port,
 	};
 }

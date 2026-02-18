@@ -38,19 +38,17 @@ export async function ingestFile(
 	embeddingModelId: string,
 	options?: IngestOptions,
 ): Promise<void> {
-	const fileResult = await db.execute({
-		sql: "SELECT * FROM files WHERE id = ?",
-		args: [fileId],
-	});
-	const file = (fileResult.rows[0] as unknown as FileRow) ?? null;
+	const file =
+		(db
+			.query("SELECT * FROM files WHERE id = ?")
+			.get(fileId) as FileRow) ?? null;
 
 	if (!file) throw new Error(`File not found: ${fileId}`);
 
 	// Mark as processing
-	await db.execute({
-		sql: "UPDATE files SET ingestion_status = 'processing' WHERE id = ?",
-		args: [fileId],
-	});
+	db.query(
+		"UPDATE files SET ingestion_status = 'processing' WHERE id = ?",
+	).run(fileId);
 
 	try {
 		// 1. Read file content & Split into chunks using Kreuzberg
@@ -106,13 +104,12 @@ export async function ingestFile(
 			},
 			fileId: file.id,
 		}));
-		await CollectionService.insertMemoryItemsBatch(file.collection_id, items);
+		CollectionService.insertMemoryItemsBatch(file.collection_id, items);
 
 		// 5. Mark as completed
-		await db.execute({
-			sql: "UPDATE files SET ingestion_status = 'completed', chunk_count = ? WHERE id = ?",
-			args: [chunks.length, fileId],
-		});
+		db.query(
+			"UPDATE files SET ingestion_status = 'completed', chunk_count = ? WHERE id = ?",
+		).run(chunks.length, fileId);
 
 		logger.info("File ingestion completed", {
 			fileId,
@@ -121,10 +118,9 @@ export async function ingestFile(
 		});
 	} catch (e) {
 		const msg = e instanceof Error ? e.message : String(e);
-		await db.execute({
-			sql: "UPDATE files SET ingestion_status = 'failed', error_message = ? WHERE id = ?",
-			args: [msg, fileId],
-		});
+		db.query(
+			"UPDATE files SET ingestion_status = 'failed', error_message = ? WHERE id = ?",
+		).run(msg, fileId);
 		logger.error("File ingestion failed", { fileId, error: msg });
 		throw e;
 	}

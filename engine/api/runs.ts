@@ -30,48 +30,44 @@ import { logger } from "../utils/logger";
 
 export const RunService = {
 	/** Create a new run in "pending" status. */
-	async create(data: CreateRunInput): Promise<RunRow> {
+	create(data: CreateRunInput): RunRow {
 		const id = `run_${randomUUID()}`;
 		const now = Date.now();
 
-		const result = await db.execute({
-			sql: `INSERT INTO runs (id, agent_id, input_json, status, created_at, updated_at)
+		return db
+			.query(
+				`INSERT INTO runs (id, agent_id, input_json, status, created_at, updated_at)
       VALUES (?, ?, ?, 'pending', ?, ?)
       RETURNING *`,
-			args: [id, data.agent_id, JSON.stringify(data.input), now, now],
-		});
-		return result.rows[0] as unknown as RunRow;
+			)
+			.get(id, data.agent_id, JSON.stringify(data.input), now, now) as RunRow;
 	},
 
 	/** Get a run by ID. */
-	async getById(id: string): Promise<RunRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM runs WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as RunRow) ?? null;
+	getById(id: string): RunRow | null {
+		return (
+			(db.query("SELECT * FROM runs WHERE id = ?").get(id) as RunRow) ?? null
+		);
 	},
 
 	/** List all runs, newest first. */
-	async list(limit = 50): Promise<RunRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM runs ORDER BY created_at DESC LIMIT ?",
-			args: [limit],
-		});
-		return result.rows as unknown as RunRow[];
+	list(limit = 50): RunRow[] {
+		return db
+			.query("SELECT * FROM runs ORDER BY created_at DESC LIMIT ?")
+			.all(limit) as RunRow[];
 	},
 
 	/** List runs for a specific agent. */
-	async listForAgent(agentId: string, limit = 50): Promise<RunRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM runs WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?",
-			args: [agentId, limit],
-		});
-		return result.rows as unknown as RunRow[];
+	listForAgent(agentId: string, limit = 50): RunRow[] {
+		return db
+			.query(
+				"SELECT * FROM runs WHERE agent_id = ? ORDER BY created_at DESC LIMIT ?",
+			)
+			.all(agentId, limit) as RunRow[];
 	},
 
 	/** Update run status and optional fields (including token counts). */
-	async updateStatus(
+	updateStatus(
 		id: string,
 		status: RunStatus,
 		extra?: {
@@ -81,7 +77,7 @@ export const RunService = {
 			tokens_completion?: number;
 			tokens_total?: number;
 		},
-	): Promise<RunRow | null> {
+	): RunRow | null {
 		const now = Date.now();
 		const sets = ["status = ?", "updated_at = ?"];
 		const args: (string | number | null)[] = [status, now];
@@ -109,25 +105,21 @@ export const RunService = {
 
 		args.push(id);
 
-		const result = await db.execute({
-			sql: `UPDATE runs SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
-			args,
-		});
-		return (result.rows[0] as unknown as RunRow) ?? null;
+		return (
+			(db
+				.query(
+					`UPDATE runs SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
+				)
+				.get(...args) as RunRow) ?? null
+		);
 	},
 
 	/** Delete a run and its events (events cascade via run_id). */
-	async deleteById(id: string): Promise<boolean> {
+	deleteById(id: string): boolean {
 		// Delete events first (no CASCADE FK on events.run_id)
-		await db.execute({
-			sql: "DELETE FROM events WHERE run_id = ?",
-			args: [id],
-		});
-		const result = await db.execute({
-			sql: "DELETE FROM runs WHERE id = ?",
-			args: [id],
-		});
-		return result.rowsAffected > 0;
+		db.query("DELETE FROM events WHERE run_id = ?").run(id);
+		const result = db.query("DELETE FROM runs WHERE id = ?").run(id);
+		return result.changes > 0;
 	},
 };
 
@@ -135,34 +127,29 @@ export const RunService = {
 
 export const EventService = {
 	/** Append an event to the timeline. */
-	async log(
+	log(
 		runId: string | null,
 		type: string,
 		payload: Record<string, unknown>,
-	): Promise<void> {
-		await db.execute({
-			sql: `INSERT INTO events (run_id, type, payload_json, created_at)
+	): void {
+		db.query(
+			`INSERT INTO events (run_id, type, payload_json, created_at)
       VALUES (?, ?, ?, ?)`,
-			args: [runId, type, JSON.stringify(payload), Date.now()],
-		});
+		).run(runId, type, JSON.stringify(payload), Date.now());
 	},
 
 	/** Get the full timeline for a run. */
-	async listForRun(runId: string): Promise<EventRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM events WHERE run_id = ? ORDER BY id ASC",
-			args: [runId],
-		});
-		return result.rows as unknown as EventRow[];
+	listForRun(runId: string): EventRow[] {
+		return db
+			.query("SELECT * FROM events WHERE run_id = ? ORDER BY id ASC")
+			.all(runId) as EventRow[];
 	},
 
 	/** Get recent events across all runs. */
-	async listRecent(limit = 100): Promise<EventRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM events ORDER BY created_at DESC LIMIT ?",
-			args: [limit],
-		});
-		return result.rows as unknown as EventRow[];
+	listRecent(limit = 100): EventRow[] {
+		return db
+			.query("SELECT * FROM events ORDER BY created_at DESC LIMIT ?")
+			.all(limit) as EventRow[];
 	},
 };
 
@@ -205,24 +192,23 @@ export async function handleRun(
 		const resolved = await resolveAgent(params.id, userMessage);
 
 		// Create run record
-		const run = await RunService.create({
+		const run = RunService.create({
 			agent_id: params.id,
 			input: body.input,
 		});
 
 		// Store callback if provided
 		if (body.callback_url && typeof body.callback_url === "string") {
-			await db.execute({
-				sql: `INSERT INTO run_callbacks (id, run_id, callback_url, include_full_timeline, created_at)
+			db.query(
+				`INSERT INTO run_callbacks (id, run_id, callback_url, include_full_timeline, created_at)
         VALUES (?, ?, ?, ?, ?)`,
-				args: [
-					crypto.randomUUID(),
-					run.id,
-					body.callback_url,
-					body.include_full_timeline ? 1 : 0,
-					Date.now(),
-				],
-			});
+			).run(
+				crypto.randomUUID(),
+				run.id,
+				body.callback_url,
+				body.include_full_timeline ? 1 : 0,
+				Date.now(),
+			);
 		}
 
 		// Build messages from input

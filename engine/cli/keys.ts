@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { join } from "node:path";
-import { createClient } from "@libsql/client";
+import { Database } from "bun:sqlite";
 
 interface AdminKeyListRow {
 	key_prefix: string;
@@ -27,13 +27,14 @@ export async function showActiveAdminKeys(dataDir: string): Promise<number> {
 		return 1;
 	}
 
-	const db = createClient({ url: `file:${dbPath}` });
+	const db = new Database(dbPath, { readonly: true });
 
 	try {
-		const result = await db.execute(
-			"SELECT key_prefix, name FROM api_keys WHERE scope = 'admin' AND revoked_at IS NULL ORDER BY created_at ASC",
-		);
-		const rows = result.rows as unknown as AdminKeyListRow[];
+		const rows = db
+			.query(
+				"SELECT key_prefix, name FROM api_keys WHERE scope = 'admin' AND revoked_at IS NULL ORDER BY created_at ASC",
+			)
+			.all() as AdminKeyListRow[];
 
 		if (rows.length === 0) {
 			console.log("No active admin keys found.");

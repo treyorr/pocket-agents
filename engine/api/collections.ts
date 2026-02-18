@@ -5,7 +5,7 @@
  * collection are chunked, embedded, and stored as memory_items + vectors.
  *
  * Vector search uses cosine similarity computed in JS over raw BLOB
- * embeddings stored via @libsql/client.
+ * embeddings stored via bun:sqlite.
  *
  * @module api/collections
  */
@@ -20,11 +20,11 @@ import type {
 } from "../shared/types";
 import { logger } from "../utils/logger";
 
-/** Convert Float32Array to ArrayBuffer for BLOB storage. */
-function float32ToBuffer(arr: Float32Array): ArrayBuffer {
+/** Convert Float32Array to Uint8Array for BLOB storage. */
+function float32ToBuffer(arr: Float32Array): Uint8Array {
 	const copy = new Uint8Array(arr.byteLength);
 	copy.set(new Uint8Array(arr.buffer, arr.byteOffset, arr.byteLength));
-	return copy.buffer as ArrayBuffer;
+	return copy;
 }
 
 /** Convert BLOB (ArrayBuffer) back to Float32Array. */
@@ -50,18 +50,17 @@ function cosineSimilarity(a: Float32Array, b: Float32Array): number {
 }
 
 export const CollectionService = {
-	async create(
-		input: CreateCollectionInput,
-		dimensions: number,
-	): Promise<CollectionRow> {
+	create(input: CreateCollectionInput, dimensions: number): CollectionRow {
 		const id = `col_${crypto.randomUUID()}`;
 		const now = Date.now();
 
-		const result = await db.execute({
-			sql: `INSERT INTO collections (id, name, description, embedding_model_id, embedding_dimensions, item_count, created_at, updated_at)
+		return db
+			.query(
+				`INSERT INTO collections (id, name, description, embedding_model_id, embedding_dimensions, item_count, created_at, updated_at)
 				 VALUES (?, ?, ?, ?, ?, 0, ?, ?)
 				 RETURNING *`,
-			args: [
+			)
+			.get(
 				id,
 				input.name,
 				input.description || null,
@@ -69,30 +68,27 @@ export const CollectionService = {
 				dimensions,
 				now,
 				now,
-			],
-		});
-		return result.rows[0] as unknown as CollectionRow;
+			) as CollectionRow;
 	},
 
-	async list(): Promise<CollectionRow[]> {
-		const result = await db.execute(
-			"SELECT * FROM collections ORDER BY created_at DESC",
+	list(): CollectionRow[] {
+		return db
+			.query("SELECT * FROM collections ORDER BY created_at DESC")
+			.all() as CollectionRow[];
+	},
+
+	getById(id: string): CollectionRow | null {
+		return (
+			(db
+				.query("SELECT * FROM collections WHERE id = ?")
+				.get(id) as CollectionRow) ?? null
 		);
-		return result.rows as unknown as CollectionRow[];
 	},
 
-	async getById(id: string): Promise<CollectionRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM collections WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as CollectionRow) ?? null;
-	},
-
-	async update(
+	update(
 		id: string,
 		data: { name?: string; description?: string },
-	): Promise<CollectionRow | null> {
+	): CollectionRow | null {
 		const fields: string[] = [];
 		const values: (string | number | null)[] = [];
 		if (data.name !== undefined) {
@@ -107,61 +103,54 @@ export const CollectionService = {
 		fields.push("updated_at = ?");
 		values.push(Date.now());
 		values.push(id);
-		const result = await db.execute({
-			sql: `UPDATE collections SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
-			args: values,
-		});
-		return (result.rows[0] as unknown as CollectionRow) ?? null;
+		return (
+			(db
+				.query(
+					`UPDATE collections SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
+				)
+				.get(...values) as CollectionRow) ?? null
+		);
 	},
 
-	async deleteById(id: string): Promise<boolean> {
+	deleteById(id: string): boolean {
 		// Clean up memory_vectors (no FK cascade on a regular table)
-		const itemsResult = await db.execute({
-			sql: "SELECT id FROM memory_items WHERE collection_id = ?",
-			args: [id],
-		});
-		const items = itemsResult.rows as unknown as { id: number }[];
+		const items = db
+			.query("SELECT id FROM memory_items WHERE collection_id = ?")
+			.all(id) as { id: number }[];
 
 		if (items.length > 0) {
-			const tx = await db.transaction("write");
-			try {
+			const deleteVectors = db.transaction(() => {
 				for (const item of items) {
-					await tx.execute({
-						sql: "DELETE FROM memory_vectors WHERE rowid = ?",
-						args: [item.id],
-					});
+					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(
+						item.id,
+					);
 				}
-				await tx.commit();
-			} catch {
-				await tx.rollback();
-			}
+			});
+			deleteVectors();
 		}
 
 		// Get storage paths for physical deletion
-		const filesResult = await db.execute({
-			sql: "SELECT storage_path FROM files WHERE collection_id = ?",
-			args: [id],
-		});
 		const storagePaths = (
-			filesResult.rows as unknown as { storage_path: string }[]
+			db
+				.query(
+					"SELECT storage_path FROM files WHERE collection_id = ?",
+				)
+				.all(id) as { storage_path: string }[]
 		)
 			.map((f) => f.storage_path)
 			.filter(Boolean);
 
-		const result = await db.execute({
-			sql: "DELETE FROM collections WHERE id = ?",
-			args: [id],
-		});
+		const result = db
+			.query("DELETE FROM collections WHERE id = ?")
+			.run(id);
 
-		// Physical file deletion
-		if (result.rowsAffected > 0) {
+		// Physical file deletion (async — fire and forget)
+		if (result.changes > 0) {
 			for (const path of storagePaths) {
-				await Bun.file(path)
+				Bun.file(path)
 					.delete()
 					.then(() => {
-						logger.info("Deleted physical file", {
-							path,
-						});
+						logger.info("Deleted physical file", { path });
 					})
 					.catch((e) =>
 						logger.error(
@@ -175,90 +164,77 @@ export const CollectionService = {
 			}
 		}
 
-		return result.rowsAffected > 0;
+		return result.changes > 0;
 	},
 
 	/** Refresh the item_count from actual memory_items rows. */
-	async refreshItemCount(collectionId: string): Promise<void> {
-		await db.execute({
-			sql: "UPDATE collections SET item_count = (SELECT COUNT(*) FROM memory_items WHERE collection_id = ?) WHERE id = ?",
-			args: [collectionId, collectionId],
-		});
+	refreshItemCount(collectionId: string): void {
+		db.query(
+			"UPDATE collections SET item_count = (SELECT COUNT(*) FROM memory_items WHERE collection_id = ?) WHERE id = ?",
+		).run(collectionId, collectionId);
 	},
 
 	/** List files in a collection. */
-	async listFiles(collectionId: string): Promise<FileRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM files WHERE collection_id = ? ORDER BY created_at DESC",
-			args: [collectionId],
-		});
-		return result.rows as unknown as FileRow[];
+	listFiles(collectionId: string): FileRow[] {
+		return db
+			.query(
+				"SELECT * FROM files WHERE collection_id = ? ORDER BY created_at DESC",
+			)
+			.all(collectionId) as FileRow[];
 	},
 
 	/** List memory items in a collection. */
-	async listItems(
+	listItems(
 		collectionId: string,
 		limit = 100,
 		offset = 0,
-	): Promise<MemoryItemRow[]> {
-		const result = await db.execute({
-			sql: "SELECT * FROM memory_items WHERE collection_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
-			args: [collectionId, limit, offset],
-		});
-		return result.rows as unknown as MemoryItemRow[];
+	): MemoryItemRow[] {
+		return db
+			.query(
+				"SELECT * FROM memory_items WHERE collection_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?",
+			)
+			.all(collectionId, limit, offset) as MemoryItemRow[];
 	},
 
 	/** Delete a file and all its associated memory items + vectors. */
-	async deleteFile(fileId: string): Promise<boolean> {
+	deleteFile(fileId: string): boolean {
 		// Find memory items for this file
-		const itemsResult = await db.execute({
-			sql: "SELECT id FROM memory_items WHERE file_id = ?",
-			args: [fileId],
-		});
-		const items = itemsResult.rows as unknown as { id: number }[];
+		const items = db
+			.query("SELECT id FROM memory_items WHERE file_id = ?")
+			.all(fileId) as { id: number }[];
 
 		// Delete vectors + items in a transaction
 		if (items.length > 0) {
-			const tx = await db.transaction("write");
-			try {
+			const deleteItemsAndVectors = db.transaction(() => {
 				for (const item of items) {
-					await tx.execute({
-						sql: "DELETE FROM memory_vectors WHERE rowid = ?",
-						args: [item.id],
-					});
+					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(
+						item.id,
+					);
 				}
-				await tx.execute({
-					sql: "DELETE FROM memory_items WHERE file_id = ?",
-					args: [fileId],
-				});
-				await tx.commit();
-			} catch {
-				await tx.rollback();
-			}
+				db.query("DELETE FROM memory_items WHERE file_id = ?").run(fileId);
+			});
+			deleteItemsAndVectors();
 		}
 
 		// Get collection_id and storage_path before deleting
-		const fileResult = await db.execute({
-			sql: "SELECT collection_id, storage_path FROM files WHERE id = ?",
-			args: [fileId],
-		});
-		const fileRow = fileResult.rows[0] as unknown as
+		const fileRow = db
+			.query(
+				"SELECT collection_id, storage_path FROM files WHERE id = ?",
+			)
+			.get(fileId) as
 			| { collection_id: string; storage_path: string }
-			| undefined;
+			| null;
 
 		// Delete the file record
-		const result = await db.execute({
-			sql: "DELETE FROM files WHERE id = ?",
-			args: [fileId],
-		});
+		const result = db.query("DELETE FROM files WHERE id = ?").run(fileId);
 
 		// Refresh collection item count
 		if (fileRow) {
-			await this.refreshItemCount(fileRow.collection_id);
+			this.refreshItemCount(fileRow.collection_id);
 
 			// Physical file deletion
 			if (fileRow.storage_path) {
-				await Bun.file(fileRow.storage_path)
+				Bun.file(fileRow.storage_path)
 					.delete()
 					.catch((e) =>
 						logger.error("Failed to delete physical file", {
@@ -269,63 +245,68 @@ export const CollectionService = {
 			}
 		}
 
-		return result.rowsAffected > 0;
+		return result.changes > 0;
 	},
 
 	/** Reset a failed file for re-ingestion. */
-	async resetFileForRetry(fileId: string): Promise<FileRow | null> {
-		const result = await db.execute({
-			sql: `UPDATE files SET ingestion_status = 'pending', error_message = NULL, chunk_count = 0
+	resetFileForRetry(fileId: string): FileRow | null {
+		return (
+			(db
+				.query(
+					`UPDATE files SET ingestion_status = 'pending', error_message = NULL, chunk_count = 0
 				 WHERE id = ? AND ingestion_status = 'failed'
 				 RETURNING *`,
-			args: [fileId],
-		});
-		return (result.rows[0] as unknown as FileRow) ?? null;
+				)
+				.get(fileId) as FileRow) ?? null
+		);
 	},
 
 	/**
 	 * Insert a memory item + its embedding vector (transactional).
 	 * Returns the new memory_item row.
 	 */
-	async insertMemoryItem(
+	insertMemoryItem(
 		collectionId: string,
 		content: string,
 		embedding: Float32Array,
 		metadata?: Record<string, unknown>,
 		fileId?: string,
-	): Promise<MemoryItemRow> {
+	): MemoryItemRow {
 		const now = Date.now();
 		const metadataJson = metadata ? JSON.stringify(metadata) : null;
 
-		const tx = await db.transaction("write");
-		try {
-			const itemResult = await tx.execute({
-				sql: `INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
+		const insertItemAndVector = db.transaction(() => {
+			const item = db
+				.query(
+					`INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
 				 VALUES (?, ?, ?, ?, ?)
 				 RETURNING *`,
-				args: [collectionId, content, metadataJson, fileId || null, now],
-			});
-			const item = itemResult.rows[0] as unknown as MemoryItemRow;
+				)
+				.get(
+					collectionId,
+					content,
+					metadataJson,
+					fileId || null,
+					now,
+				) as MemoryItemRow;
 
-			await tx.execute({
-				sql: "INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
-				args: [item.id, float32ToBuffer(embedding)],
-			});
+			db.query(
+				"INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
+			).run(item.id, float32ToBuffer(embedding));
 
-			await tx.commit();
-			await this.refreshItemCount(collectionId);
 			return item;
-		} catch (e) {
-			await tx.rollback();
-			throw e;
-		}
+		});
+
+		const item = insertItemAndVector();
+		this.refreshItemCount(collectionId);
+		return item;
 	},
 
 	/**
 	 * Insert multiple memory items + vectors in a single transaction.
 	 * Used by the ingestion pipeline for batch efficiency.
 	 */
-	async insertMemoryItemsBatch(
+	insertMemoryItemsBatch(
 		collectionId: string,
 		items: Array<{
 			content: string;
@@ -333,43 +314,39 @@ export const CollectionService = {
 			metadata?: Record<string, unknown>;
 			fileId?: string;
 		}>,
-	): Promise<MemoryItemRow[]> {
+	): MemoryItemRow[] {
 		const now = Date.now();
-		const results: MemoryItemRow[] = [];
 
-		const tx = await db.transaction("write");
-		try {
+		const insertAll = db.transaction(() => {
+			const results: MemoryItemRow[] = [];
 			for (const item of items) {
 				const metadataJson = item.metadata
 					? JSON.stringify(item.metadata)
 					: null;
-				const itemResult = await tx.execute({
-					sql: `INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
+				const row = db
+					.query(
+						`INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
 					 VALUES (?, ?, ?, ?, ?)
 					 RETURNING *`,
-					args: [
+					)
+					.get(
 						collectionId,
 						item.content,
 						metadataJson,
 						item.fileId || null,
 						now,
-					],
-				});
-				const row = itemResult.rows[0] as unknown as MemoryItemRow;
+					) as MemoryItemRow;
 
-				await tx.execute({
-					sql: "INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
-					args: [row.id, float32ToBuffer(item.embedding)],
-				});
+				db.query(
+					"INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
+				).run(row.id, float32ToBuffer(item.embedding));
 				results.push(row);
 			}
-			await tx.commit();
-		} catch (e) {
-			await tx.rollback();
-			throw e;
-		}
+			return results;
+		});
 
-		await this.refreshItemCount(collectionId);
+		const results = insertAll();
+		this.refreshItemCount(collectionId);
 		return results;
 	},
 
@@ -377,13 +354,14 @@ export const CollectionService = {
 	 * Vector similarity search using cosine similarity.
 	 * Loads embeddings for the collection and ranks by similarity in JS.
 	 */
-	async search(
+	search(
 		collectionId: string,
 		queryEmbedding: Float32Array,
 		k = 5,
-	): Promise<SearchResult[]> {
-		const result = await db.execute({
-			sql: `SELECT
+	): SearchResult[] {
+		const rows = db
+			.query(
+				`SELECT
 					mi.id AS memory_item_id,
 					mi.content,
 					mi.metadata_json,
@@ -391,17 +369,15 @@ export const CollectionService = {
 				 FROM memory_vectors mv
 				 INNER JOIN memory_items mi ON mi.id = mv.rowid
 				 WHERE mi.collection_id = ?`,
-			args: [collectionId],
-		});
-
-		const scored = (
-			result.rows as unknown as Array<{
+			)
+			.all(collectionId) as Array<{
 				memory_item_id: number;
 				content: string;
 				metadata_json: string | null;
 				embedding: ArrayBuffer;
-			}>
-		).map((row) => {
+			}>;
+
+		const scored = rows.map((row) => {
 			const embeddingVec = bufferToFloat32(row.embedding);
 			const score = cosineSimilarity(queryEmbedding, embeddingVec);
 			return {

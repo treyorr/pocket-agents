@@ -10,7 +10,7 @@
 ## 1. PROJECT OVERVIEW
 
 ### 1.1 One Sentence
-A single-binary, libsql-backed infrastructure runtime that gives Vercel AI SDK apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
+A single-binary, bun:sqlite-backed infrastructure runtime that gives Vercel AI SDK apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
 ### 3.4 CLI Interface
 The single binary provides a command-line interface:
@@ -69,7 +69,7 @@ const { messages, sendMessage } = useChat({
 ```
 Runtime:        Bun + TypeScript (single binary via bun build --compile)
 Server:         Bun.serve() with fullstack dev server (HMR in dev)
-Database:       @libsql/client (local SQLite file mode, async API, WAL)
+Database:       bun:sqlite (local SQLite file mode, sync API, WAL)
 Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
 AI Runtime:     Vercel AI SDK (Key) — streamText(), toUIMessageStreamResponse()
 AI UI:          @ai-sdk/react — useChat()
@@ -81,7 +81,7 @@ Packaging:      Bun's native compiler — all assets embed into single binary
 **Key constraints**:
 - Everything bundles into **one executable** (no external services)
 - **Bun.serve() is exclusive** — no Express, no Fastify
-- **@libsql/client** in local file mode — async API, no bun:sqlite
+- **bun:sqlite** built-in — sync API, compiles to single binary
 - **Vercel AI SDK** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
 - **AI SDK UI Message Stream protocol** is the streaming contract — no custom SSE formats
 
@@ -125,7 +125,7 @@ flowchart TD
   F --> H["streamText({ model, messages, tools })"]
   H --> I["result.toUIMessageStreamResponse()"]
 
-  F --> J["Infrastructure Layer (libsql)<br/>agents, models, provider_keys, tools, agent_tools<br/>collections, memory_items, memory_vectors, files<br/>runs, events, run_callbacks, api_keys, conversations"]
+  F --> J["Infrastructure Layer (bun:sqlite)<br/>agents, models, provider_keys, tools, agent_tools<br/>collections, memory_items, memory_vectors, files<br/>runs, events, run_callbacks, api_keys, conversations"]
 ```
 
 ***

@@ -6,7 +6,6 @@
  */
 
 import { randomUUID } from "node:crypto";
-import type { InValue } from "@libsql/client";
 import { db } from "../db";
 import type {
 	AgentRow,
@@ -17,15 +16,17 @@ import type {
 // ── Service ─────────────────────────────────────────────────
 
 export const AgentService = {
-	async create(data: CreateAgentInput): Promise<AgentRow> {
+	create(data: CreateAgentInput): AgentRow {
 		const id = `agent_${randomUUID()}`;
 		const now = Date.now();
 
-		const result = await db.execute({
-			sql: `INSERT INTO agents (id, name, description, chat_model_id, knowledge_collection_id, config_json, created_at, updated_at)
+		const agent = db
+			.query(
+				`INSERT INTO agents (id, name, description, chat_model_id, knowledge_collection_id, config_json, created_at, updated_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
-			args: [
+			)
+			.get(
 				id,
 				data.name,
 				data.description || null,
@@ -34,38 +35,34 @@ export const AgentService = {
 				data.config ? JSON.stringify(data.config) : null,
 				now,
 				now,
-			],
-		});
-		const agent = result.rows[0] as unknown as AgentRow;
+			) as AgentRow;
 
 		// Auto-attach search_memory if knowledge collection is linked
-		await syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
+		syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
 
 		return agent;
 	},
 
-	async list(): Promise<AgentRow[]> {
-		const result = await db.execute(
-			"SELECT * FROM agents ORDER BY created_at DESC",
+	list(): AgentRow[] {
+		return db
+			.query("SELECT * FROM agents ORDER BY created_at DESC")
+			.all() as AgentRow[];
+	},
+
+	getById(id: string): AgentRow | null {
+		return (
+			(db.query("SELECT * FROM agents WHERE id = ?").get(id) as AgentRow) ??
+			null
 		);
-		return result.rows as unknown as AgentRow[];
 	},
 
-	async getById(id: string): Promise<AgentRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM agents WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as AgentRow) ?? null;
-	},
-
-	async update(id: string, data: UpdateAgentInput): Promise<AgentRow | null> {
-		const existing = await AgentService.getById(id);
+	update(id: string, data: UpdateAgentInput): AgentRow | null {
+		const existing = AgentService.getById(id);
 		if (!existing) return null;
 
 		// Build SET clause from provided fields only
 		const fields: string[] = [];
-		const values: InValue[] = [];
+		const values: (string | number | null)[] = [];
 
 		if (data.name !== undefined) {
 			fields.push("name = ?");
@@ -102,26 +99,24 @@ export const AgentService = {
 		// Append the WHERE id
 		values.push(id);
 
-		const result = await db.execute({
-			sql: `UPDATE agents SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
-			args: values,
-		});
-		const agent = (result.rows[0] as unknown as AgentRow) ?? null;
+		const agent =
+			(db
+				.query(
+					`UPDATE agents SET ${fields.join(", ")} WHERE id = ? RETURNING *`,
+				)
+				.get(...values) as AgentRow) ?? null;
 
 		// Sync search_memory tool if knowledge_collection_id changed
 		if (agent && data.knowledge_collection_id !== undefined) {
-			await syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
+			syncSearchMemoryTool(agent.id, agent.knowledge_collection_id);
 		}
 
 		return agent;
 	},
 
-	async deleteById(id: string): Promise<boolean> {
-		const result = await db.execute({
-			sql: "DELETE FROM agents WHERE id = ?",
-			args: [id],
-		});
-		return result.rowsAffected > 0;
+	deleteById(id: string): boolean {
+		const result = db.query("DELETE FROM agents WHERE id = ?").run(id);
+		return result.changes > 0;
 	},
 };
 
@@ -132,25 +127,25 @@ export const AgentService = {
  * - If collectionId is set: ensure tool exists + attach
  * - If collectionId is null/undefined: detach search_memory
  */
-export async function syncSearchMemoryTool(
+export function syncSearchMemoryTool(
 	agentId: string,
 	collectionId: string | null | undefined,
-): Promise<void> {
-	const { ToolService } = await import("./tools");
+): void {
+	// Use dynamic import to avoid circular dependency
+	const { ToolService } = require("./tools");
 
 	if (collectionId) {
 		// Ensure tool exists and attach it
-		const tool = await ToolService.ensureSearchMemoryTool();
-		await ToolService.attachToAgent(agentId, tool.id);
+		const tool = ToolService.ensureSearchMemoryTool();
+		ToolService.attachToAgent(agentId, tool.id);
 	} else {
 		// Detach search_memory if it exists
-		const tool = await ToolService.getByName("search_memory");
+		const tool = ToolService.getByName("search_memory");
 		if (tool) {
 			// Bypass the guard — we're the system removing it
-			await db.execute({
-				sql: "DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
-				args: [agentId, tool.id],
-			});
+			db.query(
+				"DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
+			).run(agentId, tool.id);
 		}
 	}
 }

@@ -24,15 +24,17 @@ import { resolveProviderKeyPlaceholders } from "../utils/provider-keys";
 // ── Service ─────────────────────────────────────────────────
 
 export const ToolService = {
-	async create(data: CreateToolInput): Promise<ToolRow> {
+	create(data: CreateToolInput): ToolRow {
 		const id = `tool_${randomUUID()}`;
 		const now = Date.now();
 
-		const result = await db.execute({
-			sql: `INSERT INTO tools (id, name, description, parameters_json, type, config_json, requires_approval, created_at)
+		return db
+			.query(
+				`INSERT INTO tools (id, name, description, parameters_json, type, config_json, requires_approval, created_at)
       VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       RETURNING *`,
-			args: [
+			)
+			.get(
 				id,
 				data.name,
 				data.description,
@@ -41,32 +43,27 @@ export const ToolService = {
 				JSON.stringify(data.config),
 				data.requires_approval ? 1 : 0,
 				now,
-			],
-		});
-		return result.rows[0] as unknown as ToolRow;
+			) as ToolRow;
 	},
 
-	async list(): Promise<ToolRow[]> {
-		const result = await db.execute(
-			"SELECT * FROM tools ORDER BY created_at DESC",
+	list(): ToolRow[] {
+		return db
+			.query("SELECT * FROM tools ORDER BY created_at DESC")
+			.all() as ToolRow[];
+	},
+
+	getById(id: string): ToolRow | null {
+		return (
+			(db.query("SELECT * FROM tools WHERE id = ?").get(id) as ToolRow) ?? null
 		);
-		return result.rows as unknown as ToolRow[];
 	},
 
-	async getById(id: string): Promise<ToolRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM tools WHERE id = ?",
-			args: [id],
-		});
-		return (result.rows[0] as unknown as ToolRow) ?? null;
-	},
-
-	async getByName(name: string): Promise<ToolRow | null> {
-		const result = await db.execute({
-			sql: "SELECT * FROM tools WHERE name = ?",
-			args: [name],
-		});
-		return (result.rows[0] as unknown as ToolRow) ?? null;
+	getByName(name: string): ToolRow | null {
+		return (
+			(db
+				.query("SELECT * FROM tools WHERE name = ?")
+				.get(name) as ToolRow) ?? null
+		);
 	},
 
 	/**
@@ -74,16 +71,16 @@ export const ToolService = {
 	 * Called once after DB init — ensures built-in tools exist
 	 * the same way tables are created on first run.
 	 */
-	async bootstrapInternalTools(): Promise<void> {
-		await this.ensureSearchMemoryTool();
+	bootstrapInternalTools(): void {
+		this.ensureSearchMemoryTool();
 	},
 
 	/**
 	 * Ensure the built-in `search_memory` internal tool exists.
 	 * Idempotent — returns the existing row if already created.
 	 */
-	async ensureSearchMemoryTool(): Promise<ToolRow> {
-		const existing = await this.getByName("search_memory");
+	ensureSearchMemoryTool(): ToolRow {
+		const existing = this.getByName("search_memory");
 		if (existing) return existing;
 
 		return this.create({
@@ -110,9 +107,9 @@ export const ToolService = {
 		});
 	},
 
-	async deleteById(id: string): Promise<{ deleted: boolean; error?: string }> {
+	deleteById(id: string): { deleted: boolean; error?: string } {
 		// Block deletion of internal (system) tools
-		const tool = await this.getById(id);
+		const tool = this.getById(id);
 		if (tool?.type === "internal") {
 			return {
 				deleted: false,
@@ -121,11 +118,8 @@ export const ToolService = {
 			};
 		}
 
-		const result = await db.execute({
-			sql: "DELETE FROM tools WHERE id = ?",
-			args: [id],
-		});
-		return { deleted: result.rowsAffected > 0 };
+		const result = db.query("DELETE FROM tools WHERE id = ?").run(id);
+		return { deleted: result.changes > 0 };
 	},
 
 	/**
@@ -133,8 +127,8 @@ export const ToolService = {
 	 * description, parameters, and requires_approval updated.
 	 * HTTP tools can also update their config.
 	 */
-	async update(id: string, data: UpdateToolInput): Promise<ToolRow | null> {
-		const existing = await this.getById(id);
+	update(id: string, data: UpdateToolInput): ToolRow | null {
+		const existing = this.getById(id);
 		if (!existing) return null;
 
 		// Block updates to internal tools
@@ -166,20 +160,21 @@ export const ToolService = {
 		if (sets.length === 0) return existing;
 
 		args.push(id);
-		const result = await db.execute({
-			sql: `UPDATE tools SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
-			args,
-		});
-		return (result.rows[0] as unknown as ToolRow) ?? null;
+		return (
+			(db
+				.query(
+					`UPDATE tools SET ${sets.join(", ")} WHERE id = ? RETURNING *`,
+				)
+				.get(...args) as ToolRow) ?? null
+		);
 	},
 
 	// ── Agent-Tool bindings ─────────────────────────────────
 
-	async attachToAgent(agentId: string, toolId: string): Promise<void> {
-		await db.execute({
-			sql: `INSERT OR IGNORE INTO agent_tools (agent_id, tool_id) VALUES (?, ?)`,
-			args: [agentId, toolId],
-		});
+	attachToAgent(agentId: string, toolId: string): void {
+		db.query(
+			`INSERT OR IGNORE INTO agent_tools (agent_id, tool_id) VALUES (?, ?)`,
+		).run(agentId, toolId);
 	},
 
 	/**
@@ -187,15 +182,15 @@ export const ToolService = {
 	 * while the agent has a linked knowledge collection.
 	 * Returns `{ blocked: true, reason: string }` if blocked.
 	 */
-	async detachFromAgent(
+	detachFromAgent(
 		agentId: string,
 		toolId: string,
-	): Promise<{ blocked: boolean; reason?: string }> {
+	): { blocked: boolean; reason?: string } {
 		// Check if this is search_memory and agent has a knowledge collection
-		const tool = await this.getById(toolId);
+		const tool = this.getById(toolId);
 		if (tool?.name === "search_memory") {
-			const { AgentService } = await import("./agents");
-			const agent = await AgentService.getById(agentId);
+			const { AgentService } = require("./agents");
+			const agent = AgentService.getById(agentId);
 			if (agent?.knowledge_collection_id) {
 				return {
 					blocked: true,
@@ -205,22 +200,21 @@ export const ToolService = {
 			}
 		}
 
-		await db.execute({
-			sql: "DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
-			args: [agentId, toolId],
-		});
+		db.query(
+			"DELETE FROM agent_tools WHERE agent_id = ? AND tool_id = ?",
+		).run(agentId, toolId);
 		return { blocked: false };
 	},
 
-	async listForAgent(agentId: string): Promise<ToolRow[]> {
-		const result = await db.execute({
-			sql: `SELECT t.* FROM tools t
+	listForAgent(agentId: string): ToolRow[] {
+		return db
+			.query(
+				`SELECT t.* FROM tools t
       INNER JOIN agent_tools at ON at.tool_id = t.id
       WHERE at.agent_id = ?
       ORDER BY t.name ASC`,
-			args: [agentId],
-		});
-		return result.rows as unknown as ToolRow[];
+			)
+			.all(agentId) as ToolRow[];
 	},
 
 	// ── Tool Testing (Playground) ───────────────────────────
