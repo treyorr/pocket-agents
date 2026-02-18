@@ -28,12 +28,7 @@ jobs:
 
   build:
     needs: verify
-    strategy:
-      matrix:
-        os:
-          - ubuntu-latest
-          - macos-latest
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -46,23 +41,20 @@ jobs:
       - name: Install dependencies
         run: bun install --frozen-lockfile
 
-      - name: Build binary
-        run: bun run build
-
-      - name: Rename binary
+      - name: Build release binaries
         shell: bash
         run: |
           VERSION="${GITHUB_REF_NAME}"
-          OS="$(echo "${{ runner.os }}" | tr '[:upper:]' '[:lower:]')"
-          ARCH="$(echo "${{ runner.arch }}" | tr '[:upper:]' '[:lower:]')"
-          mv pocket-agents "pocket-agents-${VERSION}-${OS}-${ARCH}"
-          cp "pocket-agents-${VERSION}-${OS}-${ARCH}" "pocket-agents-${OS}-${ARCH}"
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-linux-x64 --outfile "pocket-agents-${VERSION}-linux-x64"
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-x64 --outfile "pocket-agents-${VERSION}-darwin-x64"
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-arm64 --outfile "pocket-agents-${VERSION}-darwin-arm64"
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-windows-x64 --outfile "pocket-agents-${VERSION}-windows-x64"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pocket-agents-${{ runner.os }}
-          path: pocket-agents-*
+          name: pocket-agents-binaries
+          path: pocket-agents-${{ github.ref_name }}-*
 
   publish:
     needs: build
