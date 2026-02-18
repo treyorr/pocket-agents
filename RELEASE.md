@@ -53,5 +53,5 @@ Latest release page for users:
 
 ## Post-Release
 
-- Verify assets download and run correctly.
+- Verify assets (archives) download and extract correctly.
 - Announce the release.

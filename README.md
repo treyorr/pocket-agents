@@ -26,36 +26,41 @@ Get the latest release from GitHub:
 Linux x64:
 
 ```bash
-curl -fL -o pocket-agents \
-  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-linux-x64
-chmod +x pocket-agents
+curl -fL -o pocket-agents.tar.gz \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-linux-x64.tar.gz
+tar -xzf pocket-agents.tar.gz
+./pocket-agents serve
 ```
 
 macOS (Apple Silicon, arm64):
 
 ```bash
-curl -fL -o pocket-agents \
-  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-arm64
-chmod +x pocket-agents
+curl -fL -o pocket-agents.tar.gz \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-arm64.tar.gz
+tar -xzf pocket-agents.tar.gz
+# If "App is damaged", run: xattr -cr pocket-agents
+./pocket-agents serve
 ```
 
 macOS (Intel, x64):
 
 ```bash
-curl -fL -o pocket-agents \
-  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-x64
-chmod +x pocket-agents
+curl -fL -o pocket-agents.tar.gz \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-x64.tar.gz
+tar -xzf pocket-agents.tar.gz
+# If "App is damaged", run: xattr -cr pocket-agents
+./pocket-agents serve
 ```
 
 Windows x64 (PowerShell):
 
 ```powershell
-curl.exe -fL -o pocket-agents.exe `
-  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-windows-x64.exe
+curl -o pocket-agents.zip https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-windows-x64.zip
+Expand-Archive pocket-agents.zip -DestinationPath .
 .\pocket-agents.exe serve --data-dir .\pa_data --port 4631
 ```
 
-If your platform/architecture differs, choose the matching asset from the release page: `linux-x64`, `darwin-x64`, `darwin-arm64`, `windows-x64.exe`.
+If your platform/architecture differs, choose the matching asset from the release page.
 
 ### 2. Start PocketAgents
 

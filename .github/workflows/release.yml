@@ -46,28 +46,36 @@ jobs:
         run: |
           VERSION="${GITHUB_REF_NAME}"
 
-          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-linux-x64 --outfile "pocket-agents-${VERSION}-linux-x64"
-          cp "pocket-agents-${VERSION}-linux-x64" "pocket-agents-linux-x64"
+          # Linux x64
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-linux-x64 --outfile "pocket-agents"
+          chmod +x "pocket-agents"
+          tar -czf "pocket-agents-${VERSION}-linux-x64.tar.gz" "pocket-agents"
+          rm "pocket-agents"
 
-          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-x64 --outfile "pocket-agents-${VERSION}-darwin-x64"
-          cp "pocket-agents-${VERSION}-darwin-x64" "pocket-agents-darwin-x64"
+          # macOS x64
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-x64 --outfile "pocket-agents"
+          chmod +x "pocket-agents"
+          tar -czf "pocket-agents-${VERSION}-darwin-x64.tar.gz" "pocket-agents"
+          rm "pocket-agents"
 
-          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-arm64 --outfile "pocket-agents-${VERSION}-darwin-arm64"
-          cp "pocket-agents-${VERSION}-darwin-arm64" "pocket-agents-darwin-arm64"
+          # macOS arm64
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-darwin-arm64 --outfile "pocket-agents"
+          chmod +x "pocket-agents"
+          tar -czf "pocket-agents-${VERSION}-darwin-arm64.tar.gz" "pocket-agents"
+          rm "pocket-agents"
 
-          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-windows-x64 --outfile "pocket-agents-${VERSION}-windows-x64.exe"
-          cp "pocket-agents-${VERSION}-windows-x64.exe" "pocket-agents-windows-x64.exe"
+          # Windows x64
+          bun build --compile --minify --production --sourcemap engine/index.ts --target=bun-windows-x64 --outfile "pocket-agents.exe"
+          zip "pocket-agents-${VERSION}-windows-x64.zip" "pocket-agents.exe"
+          rm "pocket-agents.exe"
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
-          name: pocket-agents-binaries
+          name: pocket-agents-archives
           path: |
-            pocket-agents-${{ github.ref_name }}-*
-            pocket-agents-linux-x64
-            pocket-agents-darwin-x64
-            pocket-agents-darwin-arm64
-            pocket-agents-windows-x64.exe
+            pocket-agents-${{ github.ref_name }}-*.tar.gz
+            pocket-agents-${{ github.ref_name }}-*.zip
 
   publish:
     needs: build
@@ -84,4 +92,6 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: dist/*
+          files: |
+            dist/*.tar.gz
+            dist/*.zip
