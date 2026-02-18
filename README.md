@@ -29,15 +29,31 @@ curl -fL -o pocket-agents \
 chmod +x pocket-agents
 ```
 
-macOS arm64:
+macOS (Apple Silicon, arm64):
 
 ```bash
 curl -fL -o pocket-agents \
-  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-macos-arm64
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-arm64
 chmod +x pocket-agents
 ```
 
-If your platform/architecture differs, choose the matching asset from the release page.
+macOS (Intel, x64):
+
+```bash
+curl -fL -o pocket-agents \
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-darwin-x64
+chmod +x pocket-agents
+```
+
+Windows x64 (PowerShell):
+
+```powershell
+curl.exe -fL -o pocket-agents.exe `
+  https://github.com/treyorr/pocket-agents/releases/latest/download/pocket-agents-windows-x64.exe
+.\pocket-agents.exe serve --data-dir .\pa_data --port 4631
+```
+
+If your platform/architecture differs, choose the matching asset from the release page: `linux-x64`, `darwin-x64`, `darwin-arm64`, `windows-x64.exe`.
 
 ### 2. Start PocketAgents
 
