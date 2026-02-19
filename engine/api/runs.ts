@@ -7,7 +7,6 @@
  * @module api/runs
  */
 
-import { randomUUID } from "node:crypto";
 import {
 	convertToModelMessages,
 	type ModelMessage,
@@ -31,7 +30,7 @@ import { logger } from "../utils/logger";
 export const RunService = {
 	/** Create a new run in "pending" status. */
 	create(data: CreateRunInput): RunRow {
-		const id = `run_${randomUUID()}`;
+		const id = `run_${Bun.randomUUIDv7()}`;
 		const now = Date.now();
 
 		return db

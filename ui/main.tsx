@@ -13,9 +13,10 @@ function InnerApp() {
 	// TanStack Router doesn't automatically propagate React state changes into
 	// route components via the context prop. We must call router.invalidate()
 	// whenever auth changes so the root route re-evaluates auth.token/isLoading.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: intentional reactive trigger
 	useEffect(() => {
 		router.invalidate();
-	}, []);
+	}, [auth.token, auth.isLoading]);
 
 	return <RouterProvider router={router} context={{ auth }} />;
 }

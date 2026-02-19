@@ -5,7 +5,6 @@
  * @module api/models
  */
 
-import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import type { CreateModelInput, ModelRow } from "../shared/types";
 
@@ -13,7 +12,7 @@ import type { CreateModelInput, ModelRow } from "../shared/types";
 
 export const ModelService = {
 	create(data: CreateModelInput): ModelRow {
-		const id = `model_${randomUUID()}`;
+		const id = `model_${Bun.randomUUIDv7()}`;
 		return db
 			.query(
 				`INSERT INTO models (id, name, provider, type, provider_key_id, config_json, created_at)

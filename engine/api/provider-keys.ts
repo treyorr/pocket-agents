@@ -5,7 +5,6 @@
  * @module api/provider-keys
  */
 
-import { randomUUID } from "node:crypto";
 import { getConfig } from "../config";
 import { db } from "../db";
 import type { CreateProviderKeyInput, ProviderKeyRow } from "../shared/types";
@@ -16,7 +15,7 @@ import { decrypt, encrypt } from "../utils/crypto";
 export const ProviderKeyService = {
 	create(data: CreateProviderKeyInput): ProviderKeyRow {
 		const config = getConfig();
-		const id = `pk_${randomUUID()}`;
+		const id = `pk_${Bun.randomUUIDv7()}`;
 		const encryptedValue = encrypt(data.value, config.encryptionKey);
 
 		return db

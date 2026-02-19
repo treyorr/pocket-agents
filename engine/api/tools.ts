@@ -9,7 +9,6 @@
  * @module api/tools
  */
 
-import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import type {
 	CreateToolInput,
@@ -25,7 +24,7 @@ import { resolveProviderKeyPlaceholders } from "../utils/provider-keys";
 
 export const ToolService = {
 	create(data: CreateToolInput): ToolRow {
-		const id = `tool_${randomUUID()}`;
+		const id = `tool_${Bun.randomUUIDv7()}`;
 		const now = Date.now();
 
 		return db

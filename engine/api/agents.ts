@@ -5,7 +5,6 @@
  * @module api/agents
  */
 
-import { randomUUID } from "node:crypto";
 import { db } from "../db";
 import type {
 	AgentRow,
@@ -17,7 +16,7 @@ import type {
 
 export const AgentService = {
 	create(data: CreateAgentInput): AgentRow {
-		const id = `agent_${randomUUID()}`;
+		const id = `agent_${Bun.randomUUIDv7()}`;
 		const now = Date.now();
 
 		const agent = db
