@@ -40,6 +40,30 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		}
 		return stored;
 	});
+	const [isLoading, setIsLoading] = useState<boolean>(() => {
+		// Only need to verify if we have a stored token
+		return localStorage.getItem(AUTH_STORAGE_KEY) !== null;
+	});
+
+	// On mount, verify any stored token is still valid against the server.
+	// This catches the case where app data was wiped and a new admin token
+	// was issued — the old token in localStorage would be silently rejected.
+	useEffect(() => {
+		if (!token) {
+			setIsLoading(false);
+			return;
+		}
+		verifyAdminKey(token)
+			.catch(() => {
+				// Token rejected by server — clear it and force re-login
+				localStorage.removeItem(AUTH_STORAGE_KEY);
+				setToken(null);
+			})
+			.finally(() => {
+				setIsLoading(false);
+			});
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, []); // Run once on mount only
 
 	// Keep API wrapper in sync if token changes via setToken
 	useEffect(() => {
@@ -62,7 +86,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 		<AuthContext.Provider
 			value={{
 				token,
-				isLoading: false,
+				isLoading,
 				login,
 				logout,
 			}}
