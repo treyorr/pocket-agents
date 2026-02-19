@@ -135,6 +135,7 @@ Notes:
 - Richer run analytics and drill-down views
 - Extended tool observability and approval workflows
 - Self update command
+- Rate limiting
 
 ## For Developers
 

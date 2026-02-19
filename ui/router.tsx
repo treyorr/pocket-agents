@@ -3,8 +3,8 @@ import {
 	createRoute,
 	createRouter,
 	Outlet,
-	redirect,
 } from "@tanstack/react-router";
+import { Spin } from "antd";
 import { Layout } from "./components/Layout";
 import type { useAuth } from "./lib/auth-context";
 import { AgentDetailPage } from "./pages/agent-detail";
@@ -23,24 +23,34 @@ interface RouterContext {
 	auth: ReturnType<typeof useAuth>;
 }
 
+// Root route: if unauthenticated, show login instead of the normal route tree.
+// This avoids any server-side /login route dependency — everything lives at "/".
 const rootRoute = createRootRouteWithContext<RouterContext>()({
-	component: () => <Outlet />,
-});
-
-// ── Public Routes ───────────────────────────────────────────
-
-const loginRoute = createRoute({
-	getParentRoute: () => rootRoute,
-	path: "/login",
-	component: LoginPage,
-	beforeLoad: ({ context }) => {
-		if (context.auth.token) {
-			throw redirect({ to: "/" });
+	component: function RootComponent() {
+		const { auth } = rootRoute.useRouteContext();
+		if (auth.isLoading) {
+			// Verifying a stored token — show spinner to prevent black screen
+			return (
+				<div
+					style={{
+						display: "flex",
+						minHeight: "100vh",
+						alignItems: "center",
+						justifyContent: "center",
+					}}
+				>
+					<Spin size="large" />
+				</div>
+			);
 		}
+		if (!auth.token) {
+			return <LoginPage />;
+		}
+		return <Outlet />;
 	},
 });
 
-// ── Protected App Routes ────────────────────────────────────
+// ── App Routes (all protected by root-level auth gate) ──────
 
 const appRoute = createRoute({
 	getParentRoute: () => rootRoute,
@@ -50,11 +60,6 @@ const appRoute = createRoute({
 			<Outlet />
 		</Layout>
 	),
-	beforeLoad: ({ context }) => {
-		if (!context.auth.token) {
-			throw redirect({ to: "/login" });
-		}
-	},
 });
 
 const indexRoute = createRoute({
@@ -118,7 +123,6 @@ const settingsRoute = createRoute({
 });
 
 const routeTree = rootRoute.addChildren([
-	loginRoute,
 	appRoute.addChildren([
 		indexRoute,
 		agentsRoute,

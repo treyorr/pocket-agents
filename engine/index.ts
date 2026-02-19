@@ -40,8 +40,10 @@ async function main(): Promise<void> {
 		development: isDev ? { hmr: true, console: true } : false,
 
 		routes: {
-			// SPA entrypoint
-			"/": homepage,
+			// SPA entrypoint — wildcard so Bun registers all bundled chunk/CSS
+			// assets and falls back to the HTML for any un-matched SPA path.
+			// API routes defined in `...routes` are more specific and win first.
+			"/*": homepage,
 			// API routes
 			...routes,
 		},

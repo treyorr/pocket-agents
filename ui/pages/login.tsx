@@ -1,4 +1,3 @@
-import { useRouter } from "@tanstack/react-router";
 import { Button, Card, Form, Input, Layout, message, Typography } from "antd";
 import { useState } from "react";
 import { useAuth } from "../lib/auth-context";
@@ -13,14 +12,14 @@ interface AuthFormValues {
 export function LoginPage() {
 	const [loading, setLoading] = useState(false);
 	const { login } = useAuth();
-	const router = useRouter();
 
 	const onFinish = async (values: AuthFormValues) => {
 		setLoading(true);
 		try {
 			await login(values.adminKey);
 			message.success("Authenticated");
-			router.navigate({ to: "/" });
+			// No navigate() needed — the root route re-renders reactively
+			// once auth.token becomes truthy, swapping LoginPage for the app.
 		} catch (e) {
 			message.error(e instanceof Error ? e.message : "Authentication failed");
 		} finally {

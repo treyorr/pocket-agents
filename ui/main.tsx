@@ -1,7 +1,7 @@
 import "./styles.css";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
-import { StrictMode } from "react";
+import { StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { AuthProvider, useAuth } from "./lib/auth-context";
 import { queryClient } from "./lib/query-client";
@@ -9,9 +9,14 @@ import { router } from "./router";
 
 function InnerApp() {
 	const auth = useAuth();
-	if (auth.isLoading) {
-		return <div className="loading-screen">Loading...</div>;
-	}
+
+	// TanStack Router doesn't automatically propagate React state changes into
+	// route components via the context prop. We must call router.invalidate()
+	// whenever auth changes so the root route re-evaluates auth.token/isLoading.
+	useEffect(() => {
+		router.invalidate();
+	}, []);
+
 	return <RouterProvider router={router} context={{ auth }} />;
 }
 
