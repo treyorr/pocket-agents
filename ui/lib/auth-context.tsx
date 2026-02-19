@@ -49,11 +49,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	// This catches the case where app data was wiped and a new admin token
 	// was issued — the old token in localStorage would be silently rejected.
 	useEffect(() => {
-		if (!token) {
+		// Read directly from localStorage to avoid a stale closure on `token`
+		const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+		if (!stored) {
 			setIsLoading(false);
 			return;
 		}
-		verifyAdminKey(token)
+		verifyAdminKey(stored)
 			.catch(() => {
 				// Token rejected by server — clear it and force re-login
 				localStorage.removeItem(AUTH_STORAGE_KEY);
@@ -62,7 +64,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 			.finally(() => {
 				setIsLoading(false);
 			});
-		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, []); // Run once on mount only
 
 	// Keep API wrapper in sync if token changes via setToken
