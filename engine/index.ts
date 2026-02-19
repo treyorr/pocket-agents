@@ -54,8 +54,8 @@ async function main(): Promise<void> {
 	logger.info(`Server running at ${server.url}`);
 	logger.info(`Data directory: ${config.dataDir}`);
 	if (server.url.protocol !== "https:") {
-		console.warn(
-			"[warn] Running without TLS. Admin keys are transmitted in plaintext. Use a reverse proxy with HTTPS in production.",
+		logger.warn(
+			"Running without TLS. Admin keys are transmitted in plaintext. Use a reverse proxy with HTTPS in production.",
 		);
 	}
 

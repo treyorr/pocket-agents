@@ -1,5 +1,13 @@
-import { createContext, type ReactNode, useContext, useState } from "react";
+import {
+	createContext,
+	type ReactNode,
+	useContext,
+	useEffect,
+	useState,
+} from "react";
 import { setApiAuthToken } from "./api";
+
+const AUTH_STORAGE_KEY = "pa_admin_token";
 
 interface AuthContextType {
 	token: string | null;
@@ -25,17 +33,28 @@ async function verifyAdminKey(token: string): Promise<void> {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
-	const [token, setToken] = useState<string | null>(null);
+	const [token, setToken] = useState<string | null>(() => {
+		const stored = localStorage.getItem(AUTH_STORAGE_KEY);
+		if (stored) {
+			setApiAuthToken(stored);
+		}
+		return stored;
+	});
+
+	// Keep API wrapper in sync if token changes via setToken
+	useEffect(() => {
+		setApiAuthToken(token);
+	}, [token]);
 
 	const login = async (newToken: string) => {
 		await verifyAdminKey(newToken);
+		localStorage.setItem(AUTH_STORAGE_KEY, newToken);
 		setToken(newToken);
-		setApiAuthToken(newToken);
 	};
 
 	const logout = () => {
+		localStorage.removeItem(AUTH_STORAGE_KEY);
 		setToken(null);
-		setApiAuthToken(null);
 		window.location.href = "/login";
 	};
 
