@@ -55,7 +55,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 	const logout = () => {
 		localStorage.removeItem(AUTH_STORAGE_KEY);
 		setToken(null);
-		window.location.href = "/login";
+		window.location.href = "/";
 	};
 
 	return (

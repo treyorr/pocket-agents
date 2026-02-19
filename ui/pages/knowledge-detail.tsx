@@ -98,7 +98,7 @@ export function KnowledgeDetailPage() {
 			title: "Status",
 			dataIndex: "ingestion_status",
 			width: 110,
-			render: (status: string) => {
+			render: (status: string, record: FileRow) => {
 				const color =
 					status === "completed"
 						? "success"
@@ -107,7 +107,11 @@ export function KnowledgeDetailPage() {
 							: status === "processing"
 								? "processing"
 								: "default";
-				return <Badge status={color} text={status} />;
+				const badge = <Badge status={color} text={status} />;
+				if (status === "failed" && record.error_message) {
+					return <Tooltip title={record.error_message}>{badge}</Tooltip>;
+				}
+				return badge;
 			},
 		},
 		{
@@ -186,16 +190,14 @@ export function KnowledgeDetailPage() {
 							<Tooltip
 								title={
 									<div style={{ fontSize: 12 }}>
-										Supported formats: PDF, Word (DOCX), Excel (XLSX),
-										PowerPoint (PPTX), Text (TXT, MD), CSV, JSON, HTML, Images
-										(PNG, JPG).
+										Supported: PDF, Word (DOCX), Text (TXT, MD), CSV, JSON, HTML
 									</div>
 								}
 							>
 								<InfoCircleOutlined style={{ color: "#d7d7d7ff" }} />
 							</Tooltip>
 							<Upload
-								accept=".pdf,.docx,.txt,.md,.xlsx,.csv,.json,.html,.png,.jpg,.jpeg,.pptx"
+								accept=".pdf,.docx,.txt,.md,.csv,.json,.html"
 								customRequest={async ({ file, onSuccess, onError }) => {
 									try {
 										await upload(id, file as File);

@@ -1,33 +1,152 @@
 /**
- * Ingestion pipeline — chunk → embed → store.
+ * Ingestion pipeline — extract → chunk → embed → store.
  *
- * Takes an uploaded file, reads its content, splits into chunks,
- * generates embeddings, and inserts into memory_items + memory_vectors.
+ * Pure-JS implementation: no native bindings, compiles into single binary.
  *
- * Currently supports: csv, json, md, pdf, docx, txt, html, png, jpg, jpeg, pptx
- * Runs synchronously in-process (no job queue for v1).
+ * Supported formats:
+ *   txt, md, csv, json  — Bun.file().text() (raw read)
+ *   html                — Bun.file().text() + strip tags
+ *   pdf                 — unpdf (serverless PDF.js bundle, no DOM globals needed)
+ *   docx                — mammoth (DOCX → HTML → strip tags)
  *
  * @module runtime/ingestion
  */
 
-import { type Chunk, extractFile } from "@kreuzberg/node";
+import * as mammoth from "mammoth";
+import { extractText as extractPdfText } from "unpdf";
 import { CollectionService } from "../api/collections";
 import { db } from "../db";
 import type { FileRow } from "../shared/types";
 import { logger } from "../utils/logger";
 import { embed } from "./embeddings";
 
-/** Default chunk size in characters (roughly ~500 tokens). */
+/** Default chunk size in characters (roughly ~500 tokens at 4 chars/token). */
 const DEFAULT_CHUNK_SIZE = 2000;
 /** Overlap between chunks to preserve context at boundaries. */
 const DEFAULT_CHUNK_OVERLAP = 200;
-/** Max texts per embedding API call (avoid hitting rate limits). */
+/** Max texts per embedding API call. */
 const EMBED_BATCH_SIZE = 50;
 
 export interface IngestOptions {
 	chunkSize?: number;
 	chunkOverlap?: number;
 }
+
+// ---------------------------------------------------------------------------
+// Chunker
+// ---------------------------------------------------------------------------
+
+/**
+ * Split text into overlapping character-based chunks.
+ * Tries to split on paragraph/newline boundaries within a tolerance window
+ * so chunks don't cut mid-sentence when possible.
+ */
+function chunkText(text: string, maxChars: number, overlap: number): string[] {
+	const chunks: string[] = [];
+	let start = 0;
+
+	while (start < text.length) {
+		let end = Math.min(start + maxChars, text.length);
+
+		// Try to split on a paragraph or newline within the last 20% of the window
+		if (end < text.length) {
+			const searchFrom = start + Math.floor(maxChars * 0.8);
+			const paraBreak = text.lastIndexOf("\n\n", end);
+			const lineBreak = text.lastIndexOf("\n", end);
+			const softBreak =
+				paraBreak >= searchFrom
+					? paraBreak
+					: lineBreak >= searchFrom
+						? lineBreak
+						: -1;
+			if (softBreak !== -1) end = softBreak + 1;
+		}
+
+		const chunk = text.slice(start, end).trim();
+		if (chunk) chunks.push(chunk);
+		start = end - overlap;
+		if (start <= 0 && end >= text.length) break;
+		if (start < 0) start = 0;
+	}
+
+	return chunks;
+}
+
+// ---------------------------------------------------------------------------
+// Text extractors
+// ---------------------------------------------------------------------------
+
+/** Strip HTML/XML tags and collapse whitespace. */
+function stripTags(html: string): string {
+	return html
+		.replace(/<style[^>]*>[\s\S]*?<\/style>/gi, " ")
+		.replace(/<script[^>]*>[\s\S]*?<\/script>/gi, " ")
+		.replace(/<[^>]+>/g, " ")
+		.replace(/&nbsp;/gi, " ")
+		.replace(/&amp;/gi, "&")
+		.replace(/&lt;/gi, "<")
+		.replace(/&gt;/gi, ">")
+		.replace(/&quot;/gi, '"')
+		.replace(/\s{2,}/g, " ")
+		.trim();
+}
+
+/** Extract plain text from a PDF using unpdf (serverless PDF.js bundle). */
+async function extractPdf(filePath: string): Promise<string> {
+	const data = await Bun.file(filePath).arrayBuffer();
+	const { text } = await extractPdfText(new Uint8Array(data), {
+		mergePages: true,
+	});
+	return text;
+}
+
+/** Extract plain text from a DOCX via mammoth → HTML → strip tags. */
+async function extractDocx(filePath: string): Promise<string> {
+	const buffer = await Bun.file(filePath).arrayBuffer();
+	// mammoth expects a Node Buffer — Bun's Buffer is compatible
+	const result = await mammoth.convertToHtml({
+		buffer: Buffer.from(buffer),
+	});
+	return stripTags(result.value);
+}
+
+/**
+ * Dispatch to the right extractor based on MIME type.
+ * Falls back to raw text read for unrecognised types.
+ */
+async function extractText(
+	filePath: string,
+	mimeType: string,
+): Promise<string> {
+	switch (mimeType) {
+		case "application/pdf":
+			return extractPdf(filePath);
+		case "application/vnd.openxmlformats-officedocument.wordprocessingml.document":
+		case "application/msword":
+			return extractDocx(filePath);
+		case "text/html":
+		case "application/xhtml+xml": {
+			const raw = await Bun.file(filePath).text();
+			return stripTags(raw);
+		}
+		case "application/json": {
+			// Pretty-print JSON so keys/values become searchable prose
+			const raw = await Bun.file(filePath).text();
+			try {
+				return JSON.stringify(JSON.parse(raw), null, 2);
+			} catch {
+				return raw;
+			}
+		}
+		default:
+			// txt, md, csv, tsv, and anything else readable as text
+			return Bun.file(filePath).text();
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Pipeline
+// ---------------------------------------------------------------------------
 
 /**
  * Run the full ingestion pipeline for a file.
@@ -50,27 +169,18 @@ export async function ingestFile(
 	);
 
 	try {
-		// 1. Read file content & Split into chunks using Kreuzberg
 		const chunkSize = options?.chunkSize ?? DEFAULT_CHUNK_SIZE;
 		const chunkOverlap = options?.chunkOverlap ?? DEFAULT_CHUNK_OVERLAP;
 
-		const result = await extractFile(file.storage_path, file.mime_type, {
-			chunking: {
-				maxChars: chunkSize,
-				maxOverlap: chunkOverlap,
-			},
-		});
+		// 1. Extract text from file
+		const text = await extractText(file.storage_path, file.mime_type);
 
-		// Map Kreuzberg chunks to strings.
-		const extractedChunks = (result.chunks ?? []) as Array<Chunk | string>;
-		const chunks: string[] = extractedChunks.map((chunk) =>
-			typeof chunk === "string" ? chunk : chunk.content,
-		);
-
-		// If no chunks but we have content, treat content as one chunk
-		if (chunks.length === 0 && result.content.trim()) {
-			chunks.push(result.content.trim());
+		if (!text.trim()) {
+			throw new Error("No text content extracted from file");
 		}
+
+		// 2. Split into chunks
+		const chunks = chunkText(text, chunkSize, chunkOverlap);
 
 		logger.info("File chunked", {
 			fileId,
@@ -86,8 +196,8 @@ export async function ingestFile(
 		const allEmbeddings: Float32Array[] = [];
 		for (let i = 0; i < chunks.length; i += EMBED_BATCH_SIZE) {
 			const batch = chunks.slice(i, i + EMBED_BATCH_SIZE);
-			const result = await embed(embeddingModelId, batch);
-			allEmbeddings.push(...result.embeddings);
+			const embedResult = await embed(embeddingModelId, batch);
+			allEmbeddings.push(...embedResult.embeddings);
 		}
 
 		// 4. Store chunks + vectors
@@ -99,7 +209,6 @@ export async function ingestFile(
 				file_id: file.id,
 				chunk_index: i,
 				total_chunks: chunks.length,
-				...result.metadata,
 			},
 			fileId: file.id,
 		}));

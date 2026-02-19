@@ -34,6 +34,7 @@ const { messages, sendMessage } = useChat({
 | Database | `bun:sqlite` — sync API, WAL mode, single-binary compatible |
 | Vector Search | JS-side cosine similarity over `Float32Array` BLOBs |
 | AI Runtime | Vercel AI SDK — `streamText()`, `toUIMessageStreamResponse()` |
+| Document Ingestion | Pure-JS pipeline: `unpdf` (PDF — serverless PDF.js bundle), `mammoth` (DOCX→HTML), `Bun.file()` (txt/md/csv/json/html) + custom char-based chunker |
 | UI | React SPA + TanStack Router + TanStack Query + Ant Design |
 
 **Key constraints**: single binary, `Bun.serve()` only, `bun:sqlite` only, no external services.
@@ -66,6 +67,25 @@ flowchart TD
   D & E --> G["resolveAgent + streamText Pipeline"]
   G --> H["bun:sqlite — agents, models, provider_keys, tools\ncollections, memory_items, memory_vectors, files\nruns, events, run_callbacks, api_keys, conversations"]
 ```
+
+### RAG / Document Ingestion Pipeline
+
+All ingestion runs in-process — no worker queue, no native bindings, compiles cleanly into the single binary.
+
+```
+Upload (POST /api/files)
+  └─ extractText()
+       ├─ .pdf          → unpdf extractText() — serverless PDF.js bundle, no DOM globals needed
+       ├─ .docx         → mammoth convertToHtml() → strip tags
+       ├─ .html         → Bun.file().text() → strip tags
+       ├─ .json         → Bun.file().text() → JSON.stringify(parse, null, 2)
+       └─ txt/md/csv    → Bun.file().text()
+  └─ chunkText()        Character-based chunks with overlap, soft-split on \n\n boundaries
+  └─ embed()            Batch embed via configured embedding model
+  └─ insertMemoryItemsBatch()  Store chunks + Float32Array vectors in bun:sqlite
+```
+
+Supported formats: **PDF, DOCX, TXT, MD, CSV, JSON, HTML**
 
 ### CLI
 

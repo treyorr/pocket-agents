@@ -93,7 +93,7 @@ sendMessage({ text: "Hello" });
 - Create and configure agents
 - Bring your own API keys from OpenAI, Anthropic, etc.
 - Attach HTTP and internal tools
-- Add knowledge collections for RAG
+- Add knowledge collections for RAG — upload **PDF, DOCX, TXT, MD, CSV, JSON, or HTML** and chunks are embedded automatically
 - Manage provider keys and model routing
 - Track runs with event timelines and status
 
