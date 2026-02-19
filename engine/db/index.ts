@@ -63,7 +63,7 @@ export function initDb(dataDir: string): Database {
         name TEXT NOT NULL,
         description TEXT,
         chat_model_id TEXT NOT NULL REFERENCES models(id),
-        knowledge_collection_id TEXT,
+        knowledge_collection_id TEXT REFERENCES collections(id),
         config_json TEXT,
         created_at INTEGER NOT NULL,
         updated_at INTEGER NOT NULL
@@ -84,14 +84,10 @@ export function initDb(dataDir: string): Database {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
         content TEXT NOT NULL,
+        embedding BLOB NOT NULL,
         metadata_json TEXT,
         file_id TEXT,
         created_at INTEGER NOT NULL
-      )`);
-
-		db.run(`CREATE TABLE IF NOT EXISTS memory_vectors (
-        rowid INTEGER PRIMARY KEY,
-        embedding BLOB NOT NULL
       )`);
 
 		db.run(`CREATE TABLE IF NOT EXISTS files (
@@ -187,6 +183,9 @@ export function initDb(dataDir: string): Database {
 		db.run(
 			"CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)",
 		);
+
+		// ── Migrations ──────────────────────────────────────────────
+		// Future migrations will be applied here
 	})();
 
 	return db;

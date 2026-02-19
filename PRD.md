@@ -1,59 +1,20 @@
 # PocketAgents PRD
 ## Single-Binary Infrastructure Runtime for Vercel AI SDK
 
-**Status**: Transformation complete — polishing & security phase
-**Date**: February 11, 2026
 **Identity**: "PocketBase for Vercel AI SDK apps"
 
-***
+---
 
-## 1. PROJECT OVERVIEW
+## 1. OVERVIEW
 
-### 1.1 One Sentence
 A single-binary, bun:sqlite-backed infrastructure runtime that gives Vercel AI SDK apps production-ready agents, tools, RAG, monitoring, and auth — no external services required.
 
-### 3.4 CLI Interface
-The single binary provides a command-line interface:
-- **`serve`**: Starts the Pocket Agent Runtime.
-  - `--port <number>`: Port to listen on (default: 4631).
-  - `--data-dir <path>`: Path to data directory (default: `./pa_data`).
-  - `--encryption-key <key>`: (Optional) Master key for encryption. Auto-generated if omitted.
-  - `--admin-key <key>`: (Optional) **Bootstrap Admin Key**. add a new admin key with this value (if not already present).
-  - `--log-level <level>`: (Optional) Set logging verbosity: `debug`, `info`, `warn`, `error` (default: `info`).
+PocketAgents is **not** an AI framework. Vercel AI SDK provides `streamText()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: database, provider key vault, tool gateway, knowledge base, monitoring timeline, admin console, and auth.
 
-### 1.2 Core Value Proposition
-Vercel AI SDK provides `streamText()`, `useChat()`, streaming, and tool execution. PocketAgents provides everything else: the database, the provider key vault, the tool gateway, the knowledge base, the monitoring timeline, and the admin console. One binary. Download, run, connect your Vercel AI SDK app.
+**Target user**: Backend/product engineers building AI features with Vercel AI SDK.
 
-### 1.3 What PocketAgents Is NOT
-PocketAgents is not an AI framework. It does not compete with Vercel AI SDK. It does not reimplement:
-- The LLM ↔ tool calling loop (`streamText()` handles this)
-- Message state management (`useChat()` handles this)
-- Streaming protocol formatting (`toUIMessageStreamResponse()` handles this)
-- Tool approval flow (`@ai-sdk/react` handles this)
-
-### 1.4 Target User
-Backend/product engineers building AI features with Vercel AI SDK who want to delete custom infrastructure and get:
-- A managed backend their `useChat()` connects to
-- Durable agent config, model routing, and encrypted provider keys
-- Tool registry with HTTP proxy gateway and provider key injection
-- RAG knowledge bases (upload docs, get smarter agents)
-- Monitoring with full run event timelines
-- Admin console to manage everything
-- Auth (admin/client API keys) for production
-
-### 1.5 Distribution Story
-```
-# Download 1 file
-wget pocket-agents
-
-# Run anywhere
-./pocket-agents serve --data-dir ./my-data
-
-# Connect from any Vercel AI SDK app
-import { useChat } from "@ai-sdk/react";
-
-import { DefaultChatTransport } from "ai";
-
+```ts
+// Connect from any Vercel AI SDK app
 const { messages, sendMessage } = useChat({
   transport: new DefaultChatTransport({
     api: "http://localhost:4631/api/agents/MY_AGENT/chat",
@@ -62,445 +23,164 @@ const { messages, sendMessage } = useChat({
 });
 ```
 
-***
+---
 
 ## 2. TECH STACK
 
-```
-Runtime:        Bun + TypeScript (single binary via bun build --compile)
-Server:         Bun.serve() with fullstack dev server (HMR in dev)
-Database:       bun:sqlite (local SQLite file mode, sync API, WAL)
-Vector Search:  JS-side cosine similarity (Float32Array BLOBs)
-AI Runtime:     Vercel AI SDK (Key) — streamText(), toUIMessageStreamResponse()
-AI UI:          @ai-sdk/react — useChat()
-UI Framework:   React SPA + TanStack Router + TanStack Query
-UI Components:  shadcn/ui (Radix primitives) + Tailwind CSS
-Packaging:      Bun's native compiler — all assets embed into single binary
-```
+| Layer | Technology |
+|---|---|
+| Runtime | Bun + TypeScript (`bun build --compile` → single binary) |
+| Server | `Bun.serve()` with fullstack dev server (HMR in dev) |
+| Database | `bun:sqlite` — sync API, WAL mode, single-binary compatible |
+| Vector Search | JS-side cosine similarity over `Float32Array` BLOBs |
+| AI Runtime | Vercel AI SDK — `streamText()`, `toUIMessageStreamResponse()` |
+| UI | React SPA + TanStack Router + TanStack Query + Ant Design |
 
-**Key constraints**:
-- Everything bundles into **one executable** (no external services)
-- **Bun.serve() is exclusive** — no Express, no Fastify
-- **bun:sqlite** built-in — sync API, compiles to single binary
-- **Vercel AI SDK** is the streaming/chat/tool runtime — PocketAgents is infrastructure only
-- **AI SDK UI Message Stream protocol** is the streaming contract — no custom SSE formats
+**Key constraints**: single binary, `Bun.serve()` only, `bun:sqlite` only, no external services.
 
-***
+---
 
 ## 3. ARCHITECTURE
 
-### 3.1 The Chat Pipeline (Server-Side)
+### Chat Pipeline
 
-Every chat/run request follows three steps:
+Every chat request follows three steps:
 
 ```
-1. resolveAgent(id)     → model, tools, systemPrompts, ragContext
-2. streamText({...})    → AI SDK Result
-3. result.toUIMessageStreamResponse() → Response
+resolveAgent(id) → { model, tools, systemPrompts, ragContext }
+streamText({ model, messages, tools }) → AI SDK Result
+result.toUIMessageStreamResponse() → Response
 ```
 
-`resolveAgent()` is PocketAgents' core function. It reads the DB and assembles everything `streamText()` needs:
-
-```ts
-resolveAgent(agentId) → {
-  model,          // Model provider (OpenAI, Anthropic, Gemini, Ollama) + decrypted API key
-  systemPrompts,  // Agent's system prompt + passive RAG context
-  tools,          // ToolRow[] → AI SDK tool definitions
-  agentConfig,    // temperature, max_tokens, max_iterations
-}
-```
-
-### 3.2 System Diagram
+### System Diagram
 
 ```mermaid
 flowchart TD
-  A["Admin Console<br/>useChat + TanStack Query"] --> C["Bun.serve HTTP Layer"]
-  B["External AI SDK Clients<br/>useChat + auth header"] --> C
+  A["Admin Console\nTanStack Query + Ant Design"] --> C["Bun.serve HTTP Layer"]
+  B["External AI SDK Clients\nuseChat + auth header"] --> C
 
-  C --> D["UI Stream Endpoints<br/>POST /api/agents/:id/chat<br/>POST /api/agents/:id/runs"]
-  C --> E["JSON REST Endpoints<br/>/agents /models /provider-keys /tools<br/>/collections /runs /admin/api-keys"]
+  C --> D["Chat Stream\nPOST /api/agents/:id/chat"]
+  C --> E["Async Runs\nPOST /api/agents/:id/runs"]
+  C --> F["JSON REST\n/agents /models /tools /collections /runs /admin/api-keys"]
 
-  C --> F["resolveAgent + streamText Pipeline"]
-  F --> G["resolveAgent(id) -> model + tools + RAG + config"]
-  F --> H["streamText({ model, messages, tools })"]
-  H --> I["result.toUIMessageStreamResponse()"]
-
-  F --> J["Infrastructure Layer (bun:sqlite)<br/>agents, models, provider_keys, tools, agent_tools<br/>collections, memory_items, memory_vectors, files<br/>runs, events, run_callbacks, api_keys, conversations"]
+  D & E --> G["resolveAgent + streamText Pipeline"]
+  G --> H["bun:sqlite — agents, models, provider_keys, tools\ncollections, memory_items, memory_vectors, files\nruns, events, run_callbacks, api_keys, conversations"]
 ```
 
-***
+### CLI
+
+```
+pocket-agents serve
+  --port <n>            Port (default: 4631)
+  --data-dir <path>     Data directory (default: ./pa_data)
+  --admin-key <key>     Bootstrap or add an admin key
+  --log-level <level>   debug | info | warn | error (default: info)
+
+pocket-agents keys show  # Print active key prefixes
+```
+
+---
 
 ## 4. DATABASE SCHEMA
 
-### 4.1 Models & Provider Keys
-```sql
-models (
-  id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,        -- "gpt-4.1-turbo", "text-embedding-3-small"
-  provider TEXT NOT NULL,           -- "openai", "anthropic", "google", "groq", "ollama", "openrouter", "grok", "together"
-  type TEXT NOT NULL,               -- "chat", "embedding"
-  provider_key_id TEXT REFERENCES provider_keys(id),
-  config_json TEXT,                 -- provider-specific: base_url, api_version
-  created_at INTEGER NOT NULL
-);
+> **Source of truth**: [`engine/db/index.ts`](engine/db/index.ts). This section documents intent and design decisions only.
 
-provider_keys (
-  id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
-  value BLOB NOT NULL,              -- AES-256 encrypted
-  description TEXT,
-  created_at INTEGER NOT NULL
-);
+| Table | Purpose |
+|---|---|
+| `provider_keys` | Encrypted API keys for external LLM/tool providers |
+| `models` | Chat & embedding models, linked to a provider key |
+| `agents` | Agent config: model, system prompt, knowledge collection, tool links |
+| `collections` | RAG knowledge bases with embedding model + dimension metadata |
+| `memory_items` | Chunked text content + embedding BLOB per collection |
+| `files` | Uploaded source files; tracks ingestion status |
+| `tools` | HTTP and internal tool definitions with JSON Schema parameters |
+| `agent_tools` | M:N join between agents and tools |
+| `runs` | Durable agent runs with status lifecycle |
+| `events` | Raw run event log (Vercel AI SDK events serialized as JSON) |
+| `run_callbacks` | Webhook delivery queue for async run notifications |
+| `api_keys` | Admin/client API keys (hashed), with scope + agent restrictions |
+| `conversations` | Persisted multi-turn chat message history per agent |
+
+**Design notes**:
+- All queries are synchronous (bun:sqlite sync API, compiles to single binary)
+- `PRAGMA journal_mode = WAL` and `PRAGMA foreign_keys = ON` enabled at startup
+- Complex fields stored as `*_json TEXT`, parsed at the service layer
+- No migration system — `CREATE TABLE IF NOT EXISTS` only; schema changes need a fresh data dir
+
+---
+
+## 5. API
+
+> **Source of truth**: [`engine/server/routes.ts`](engine/server/routes.ts). All routes require `Authorization: Bearer <key>`.
+
+### Streaming Chat
+```
+POST /api/agents/:id/chat       AI SDK UI Message Stream (ephemeral, logged as run)
+POST /api/agents/:id/runs       Async durable run — returns RunRow, stream optional
 ```
 
-### 4.2 Agents
-```sql
-agents (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  description TEXT,
-  chat_model_id TEXT NOT NULL REFERENCES models(id),
-  knowledge_collection_id TEXT REFERENCES collections(id),
-  config_json TEXT,                 -- system_prompt, temperature, max_tokens, top_p, max_iterations
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
+### REST Endpoints
+```
+GET|POST         /api/models
+DELETE           /api/models/:id
+
+GET|POST         /api/provider-keys
+DELETE           /api/provider-keys/:id
+
+GET|POST         /api/agents
+GET|PATCH|DELETE /api/agents/:id
+GET|POST         /api/agents/:id/tools
+DELETE           /api/agents/:id/tools/:toolId
+GET              /api/agents/:id/runs
+
+GET|POST         /api/collections
+GET|PATCH|DELETE /api/collections/:id
+GET              /api/collections/:id/documents
+POST             /api/collections/:id/search
+
+POST             /api/files
+DELETE           /api/files/:id
+POST             /api/files/:id/retry
+
+GET|POST         /api/tools
+GET|PATCH|DELETE /api/tools/:id
+POST             /api/tools/:id/test
+
+GET              /api/runs
+GET|DELETE       /api/runs/:id
+GET              /api/runs/:id/events
+POST             /api/runs/:id/approve
+POST             /api/runs/:id/reject
+
+GET              /api/events
+GET              /api/stats
+GET              /api/info
+
+GET|POST         /api/admin/api-keys
+GET|DELETE       /api/admin/api-keys/:id
 ```
 
-### 4.3 Collections (RAG Knowledge Bases)
-```sql
-collections (
-  id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
-  description TEXT,
-  embedding_model_id TEXT NOT NULL REFERENCES models(id),
-  embedding_dimensions INTEGER,
-  item_count INTEGER DEFAULT 0,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
+### Tool Execution
+- **HTTP tools**: user-created, proxy with URL interpolation + provider key injection + JSON Schema validation
+- **Internal tools**: `search_memory`, `list_tools`, `list_collections` — runtime-provided, cannot be deleted
+- Tool approval (HITL): streaming chat uses AI SDK native flow (`addToolResult`); async runs use `POST /api/runs/:id/approve|reject`
 
-memory_items (
-  id INTEGER PRIMARY KEY,
-  collection_id TEXT NOT NULL REFERENCES collections(id),
-  content TEXT NOT NULL,
-  metadata_json TEXT,
-  file_id TEXT,
-  created_at INTEGER NOT NULL
-);
+---
 
-memory_vectors (
-  rowid INTEGER PRIMARY KEY,
-  memory_item_id INTEGER NOT NULL REFERENCES memory_items(id),
-  embedding BLOB NOT NULL           -- Float32Array → BLOB
-);
+## 6. AUTH
 
-files (
-  id TEXT PRIMARY KEY,
-  filename TEXT NOT NULL,
-  mime_type TEXT NOT NULL,
-  collection_id TEXT NOT NULL REFERENCES collections(id),
-  storage_path TEXT NOT NULL,
-  ingestion_status TEXT DEFAULT 'pending',
-  chunk_count INTEGER DEFAULT 0,
-  error_message TEXT,
-  created_at INTEGER NOT NULL
-);
-```
+- **Bootstrap**: Random admin key generated on first run and printed to stdout
+- **Recovery**: `pocket-agents keys show` to see key prefixes, or `--admin-key <new>` to add one
+- **Admin key**: full access to all endpoints
+- **Client key**: scoped to specific `agent_ids` — chat and runs only
+- Provider key values are AES-256 encrypted at rest, decrypted only during tool/embed calls
 
-### 4.4 Tools
-```sql
-tools (
-  id TEXT PRIMARY KEY,
-  name TEXT UNIQUE NOT NULL,
-  description TEXT NOT NULL,
-  parameters_json TEXT NOT NULL,    -- JSON Schema
-  type TEXT NOT NULL,               -- "http" or "internal"
-  config_json TEXT NOT NULL,        -- http: {url, method, headers, timeout_ms}
-  requires_approval BOOLEAN DEFAULT 0,
-  created_at INTEGER NOT NULL
-);
+---
 
-agent_tools (
-  agent_id TEXT NOT NULL REFERENCES agents(id),
-  tool_id TEXT NOT NULL REFERENCES tools(id),
-  PRIMARY KEY (agent_id, tool_id)
-);
-```
-
-### 4.5 Runs & Events
-```sql
-runs (
-  id TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL REFERENCES agents(id),
-  input_json TEXT NOT NULL,
-  output_json TEXT,
-  status TEXT NOT NULL,             -- pending, running, awaiting_approval, completed, failed
-  pending_tool_call_json TEXT,
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-
--- Raw run event log (no translation layer)
-events (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
-  type TEXT NOT NULL,               -- run event types
-  payload_json TEXT NOT NULL,       -- Full serialized event
-  created_at INTEGER NOT NULL
-);
-
-run_callbacks (
-  id TEXT PRIMARY KEY,
-  run_id TEXT NOT NULL REFERENCES runs(id),
-  callback_url TEXT NOT NULL,
-  include_full_timeline BOOLEAN DEFAULT 0,
-  retry_count INTEGER DEFAULT 0,
-  retry_max INTEGER DEFAULT 3,
-  status TEXT DEFAULT 'pending',
-  error_message TEXT,
-  created_at INTEGER NOT NULL,
-  completed_at INTEGER
-);
-```
-
-### 4.6 Conversations (Multi-Turn Chat Persistence)
-```sql
-conversations (
-  id TEXT PRIMARY KEY,
-  agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
-  title TEXT,
-  messages_json TEXT NOT NULL DEFAULT '[]',
-  created_at INTEGER NOT NULL,
-  updated_at INTEGER NOT NULL
-);
-```
-
-### 4.7 API Keys
-```sql
-api_keys (
-  id TEXT PRIMARY KEY,
-  name TEXT NOT NULL,
-  key_hash TEXT UNIQUE NOT NULL,
-  key_prefix TEXT NOT NULL,
-  scope TEXT NOT NULL,              -- "admin" or "client"
-  agent_ids_json TEXT,              -- client: ["agent_123"], admin: null
-  created_at INTEGER NOT NULL,
-  last_used_at INTEGER,
-  revoked_at INTEGER
-);
-```
-
-***
-
-## 5. API SPECIFICATION
-
-### 5.1 Streaming Endpoints (AI SDK UI Message Stream Protocol)
-
-These endpoints return the standardized UI message stream and are consumable by `useChat()`.
-
-```
-POST /api/agents/:id/chat
-  Body: { messages: UIMessage[] }
-  Response: AI SDK UI Message Stream (logged as run for monitoring)
-  Auth: admin key OR client key scoped to agent
-
-POST /api/agents/:id/runs
-  Body: { input: { message: string }, callback_url?: string, stream?: boolean }
-  Response: AI SDK UI Message Stream + events persisted to DB (durable)
-  Auth: admin key OR client key scoped to agent
-```
-
-**Stream Response Producer**:
-`streamText(...).toUIMessageStreamResponse()`
-
-### 5.2 CRUD Endpoints (JSON REST)
-
-```
-Models & Provider Keys:
-  GET    /api/models              → ModelRow[]
-  POST   /api/models              → ModelRow (Body: { name, provider, type, ... })
-  DELETE /api/models/:id          → 204
-  GET    /api/provider-keys       → ProviderKeyRow[] (values masked)
-  POST   /api/provider-keys       → ProviderKeyRow (Body: { name, value, ... })
-  DELETE /api/provider-keys/:id   → 204 | 409 (if linked to models)
-
-Agents:
-  GET    /api/agents              → AgentRow[]
-  POST   /api/agents              → AgentRow (Body: { name, chat_model_id, ... })
-  GET    /api/agents/:id          → AgentRow
-  PATCH  /api/agents/:id          → AgentRow
-  DELETE /api/agents/:id          → 204
-
-Collections:
-  GET    /api/collections         → CollectionRow[]
-  POST   /api/collections         → CollectionRow (Body: { name, embedding_model_id, ... })
-  GET    /api/collections/:id     → CollectionRow
-  PATCH  /api/collections/:id     → CollectionRow
-  DELETE /api/collections/:id     → 204
-  GET    /api/collections/:id/documents → { files: FileRow[], items: MemoryItemRow[] }
-  POST   /api/collections/:id/search → { results: SearchResult[] } (Body: { query, k? })
-  POST   /api/files               → FileRow (Multipart: file, collection_id)
-  DELETE /api/files/:id           → 204
-  POST   /api/files/:id/retry     → FileRow
-
-Tools:
-  GET    /api/tools               → ToolRow[]
-  POST   /api/tools               → ToolRow (Body: { name, type: "http", config, ... })
-  GET    /api/tools/:id           → ToolRow
-  PATCH  /api/tools/:id           → ToolRow
-  DELETE /api/tools/:id           → 204 | 403 (internal tools locked)
-  POST   /api/tools/:id/test      → { result, duration_ms, ... } (Body: { parameters })
-  GET    /api/agents/:id/tools    → ToolRow[]
-  POST   /api/agents/:id/tools    → 204 (Body: { tool_id })
-  DELETE /api/agents/:id/tools/:toolId → 204
-
-Runs:
-  GET    /api/runs                → RunRow[]
-  GET    /api/runs/:id            → RunRow
-  GET    /api/runs/:id/events     → EventRow[]
-  GET    /api/agents/:id/runs     → RunRow[]
-  DELETE /api/runs/:id            → 204
-  POST   /api/runs/:id/approve    → { status: "running" }
-  POST   /api/runs/:id/reject     → { status: "failed" }
-  GET    /api/events              → EventRow[]
-  GET    /api/stats               → { counts: ... }
-
-API Keys:
-  GET    /api/admin/api-keys      → KeyRow[]
-  POST   /api/admin/api-keys      → KeyRow (Body: { name, scope, ... })
-  GET    /api/admin/api-keys/:id  → KeyRow
-  DELETE /api/admin/api-keys/:id  → 204
-```
-
-### 5.3 Tool Execution
-
-PocketAgents acts as a **secure API gateway** for tool calls:
-- HTTP tools: user-created, proxy with URL interpolation + provider keys injection + JSON Schema validation
-- Internal tools: runtime-provided (`search_memory`, `list_tools`, `list_collections`), cannot be deleted
-- All tools: `toolDefinition({ inputSchema, needsApproval }).server(executeFn)`
-- Schema validation before any external HTTP call (fail fast)
-- Network Inspector: request/response headers visible in UI (keys sanitized)
-- Tool creation restricted to HTTP type — internal tools are provided by the runtime
-- Internal tools are read-only and cannot be deleted
-- **JSON Editor**: Built-in syntax highlighting, formatting, and validation for all JSON fields (headers, params, config)
-
-### 5.4 Tool Approval (HITL)
-
-**Streaming chat** (client connected): AI SDK native flow.
-- `needsApproval: true` -> `useChat` surfaces the tool call for user approval.
-- Client calls `addToolResult({ toolCallId, result: ... })` after user action.
-- No PocketAgents-specific endpoints needed.
-
-**Async runs** (no client): Server-side approval.
-- `POST /api/runs/:id/approve` with optional `payload_json` override
-- `POST /api/runs/:id/reject` with optional reason
-- Monitoring page shows approval queue with JSON editor
-
-***
-
-## 6. MONITORING & OBSERVABILITY
-
-### 6.1 Events = Raw Run Events
-
-The `events` table stores serialized events from durable runs. No translation layer, no custom event types. Metrics are derived from these events.
-
-### 6.2 Metrics from Events
-
-No separate metrics tables. Metrics are derived from AG-UI event queries:
-
-```sql
--- Token usage
-SELECT SUM(json_extract(payload_json, '$.usage.promptTokens')) FROM events WHERE type = 'RUN_FINISHED';
-
--- Tool success rate
-SELECT json_extract(payload_json, '$.toolName'), COUNT(*) FROM events WHERE type = 'TOOL_CALL_END' GROUP BY 1;
-
--- Agent success rate
-SELECT agent_id, COUNT(*) FILTER (WHERE status = 'completed') * 100.0 / COUNT(*) FROM runs GROUP BY 1;
-```
-
-### 6.3 Application Logs
-
-```
-./data/logs/app.jsonl    # Server startup, errors, warnings (JSONL)
-```
-
-***
-
-## 7. UI SPECIFICATION (Admin Console)
-
-### 7.1 Chat
-Uses `@ai-sdk/react`
-
-### 7.2 Pages
-
-**Dashboard**: Summary cards (agents, runs 24h, failures, awaiting approval), quick links, recent runs with status badges.
-
-**Agents**: List + detail with tabs:
-- **Chat** — `<ChatPanel>` using `useChat()` with streaming tokens, tool call cards, inline approval
-- **Tools** — attach/detach tools, HITL badge, auto-attached `search_memory`
-- **Overview** — model card, config, system prompt, timestamps
-
-**Knowledge**: Collections grid + detail with tabs:
-- **Documents** — drag-and-drop upload, ingestion status polling, file delete/retry
-- **RAG Search Tester** — query input, top-k selector, similarity score badges
-
-**Tools**: List + detail with tabs:
-- **Overview** — config, parameters schema, type/approval badges, "System" badge for internal tools
-- **Edit** — editable description, parameters, config (HTTP only), approval settings
-- **Playground** — auto-generated form from JSON Schema, execute, Network Inspector (HTTP tools only)
-
-**Monitoring**: Runs list + detail with tabs:
-- **Approval** (if awaiting) — tool call details, JSON payload editor, approve/reject
-- **Timeline** — AG-UI event rendering with type-specific icons, color-coded badges
-- **Details** — input/output JSON
-
-**Settings**: Four sections:
-- **Provider API Keys** — encrypted API keys for external LLM/Tool providers (OpenAI, Anthropic, etc.)
-- **Models** — LLM model registration linked to provider API keys
-- **PocketAgents API Keys** — Admin/Client keys for accessing this application's API
-- **System Info** — Version, environment, health status
-
-***
-
-## 8. AUTH
-
-- **Bootstrap**: On first run, a random admin key is generated and printed to stdout.
-- **Recovery**: If you lose your admin key, use `pocket-agents keys show` to see active key prefixes or start with `--admin-key <new-key>` to add a new one.
-- **Console Login**: Enter an Admin Key to access the UI.
-- **All other API endpoints**: require auth via `Authorization: Bearer <key>`.
-  - Admin key → full CRUD access to everything
-  - Client key → scoped to specific `agent_ids` (chat/runs only)
-- Provider keys are encrypted at rest (AES-256) and decrypted only for tool execution.
-
-***
-
-## 9. CONFIGURATION
-
-```bash
-# Dev mode
-./pocket-agents serve --data-dir ./data --port 4631 --log-level debug
-
-# Production
-./pocket-agents serve --data-dir ./data --port 4631 --admin-key mykey123 --log-level info
-```
-
-***
-
-## 10. NON-GOALS
+## 7. NON-GOALS
 
 - Visual agent builder or workflow DSL
-- Multi-node clustering
-- External database integrations
+- Multi-node clustering or external database integrations
 - Complex RBAC (admin/client split is sufficient)
 - Local script execution (HTTP tools only)
 - Reimplementing anything Vercel AI SDK already provides
-
-***
-
-## 11. SUCCESS METRICS
-
-**Technical**: Single binary < 100MB. Startup < 2s. 1000 runs/day. Vector search < 100ms on 10k items.
-
-**User**: Developer connects `useChat()` to PocketAgents in 5 minutes. Backend engineer deletes custom agent infrastructure.

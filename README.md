@@ -91,6 +91,7 @@ sendMessage({ text: "Hello" });
 ## What You Can Do
 
 - Create and configure agents
+- Bring your own API keys from OpenAI, Anthropic, etc.
 - Attach HTTP and internal tools
 - Add knowledge collections for RAG
 - Manage provider keys and model routing

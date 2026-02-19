@@ -2,10 +2,11 @@
  * Collections service — CRUD for knowledge bases + memory items.
  *
  * Each collection references an embedding model. Files uploaded to a
- * collection are chunked, embedded, and stored as memory_items + vectors.
+ * collection are chunked, embedded, and stored as memory_items rows.
+ * The embedding BLOB lives on the item row — no separate vector table.
  *
  * Vector search uses cosine similarity computed in JS over raw BLOB
- * embeddings stored via bun:sqlite.
+ * embeddings stored in bun:sqlite.
  *
  * @module api/collections
  */
@@ -113,20 +114,6 @@ export const CollectionService = {
 	},
 
 	deleteById(id: string): boolean {
-		// Clean up memory_vectors (no FK cascade on a regular table)
-		const items = db
-			.query("SELECT id FROM memory_items WHERE collection_id = ?")
-			.all(id) as { id: number }[];
-
-		if (items.length > 0) {
-			const deleteVectors = db.transaction(() => {
-				for (const item of items) {
-					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(item.id);
-				}
-			});
-			deleteVectors();
-		}
-
 		// Get storage paths for physical deletion
 		const storagePaths = (
 			db
@@ -186,23 +173,10 @@ export const CollectionService = {
 			.all(collectionId, limit, offset) as MemoryItemRow[];
 	},
 
-	/** Delete a file and all its associated memory items + vectors. */
+	/** Delete a file and all its associated memory items. */
 	deleteFile(fileId: string): boolean {
-		// Find memory items for this file
-		const items = db
-			.query("SELECT id FROM memory_items WHERE file_id = ?")
-			.all(fileId) as { id: number }[];
-
-		// Delete vectors + items in a transaction
-		if (items.length > 0) {
-			const deleteItemsAndVectors = db.transaction(() => {
-				for (const item of items) {
-					db.query("DELETE FROM memory_vectors WHERE rowid = ?").run(item.id);
-				}
-				db.query("DELETE FROM memory_items WHERE file_id = ?").run(fileId);
-			});
-			deleteItemsAndVectors();
-		}
+		// Delete items (embedding cascade is automatic — same row)
+		db.query("DELETE FROM memory_items WHERE file_id = ?").run(fileId);
 
 		// Get collection_id and storage_path before deleting
 		const fileRow = db
@@ -246,7 +220,7 @@ export const CollectionService = {
 	},
 
 	/**
-	 * Insert a memory item + its embedding vector (transactional).
+	 * Insert a memory item with its embedding.
 	 * Returns the new memory_item row.
 	 */
 	insertMemoryItem(
@@ -259,35 +233,27 @@ export const CollectionService = {
 		const now = Date.now();
 		const metadataJson = metadata ? JSON.stringify(metadata) : null;
 
-		const insertItemAndVector = db.transaction(() => {
-			const item = db
-				.query(
-					`INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
-				 VALUES (?, ?, ?, ?, ?)
+		const item = db
+			.query(
+				`INSERT INTO memory_items (collection_id, content, embedding, metadata_json, file_id, created_at)
+				 VALUES (?, ?, ?, ?, ?, ?)
 				 RETURNING *`,
-				)
-				.get(
-					collectionId,
-					content,
-					metadataJson,
-					fileId || null,
-					now,
-				) as MemoryItemRow;
+			)
+			.get(
+				collectionId,
+				content,
+				float32ToBuffer(embedding),
+				metadataJson,
+				fileId || null,
+				now,
+			) as MemoryItemRow;
 
-			db.query(
-				"INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
-			).run(item.id, float32ToBuffer(embedding));
-
-			return item;
-		});
-
-		const item = insertItemAndVector();
 		this.refreshItemCount(collectionId);
 		return item;
 	},
 
 	/**
-	 * Insert multiple memory items + vectors in a single transaction.
+	 * Insert multiple memory items with embeddings in a single transaction.
 	 * Used by the ingestion pipeline for batch efficiency.
 	 */
 	insertMemoryItemsBatch(
@@ -309,21 +275,18 @@ export const CollectionService = {
 					: null;
 				const row = db
 					.query(
-						`INSERT INTO memory_items (collection_id, content, metadata_json, file_id, created_at)
-					 VALUES (?, ?, ?, ?, ?)
+						`INSERT INTO memory_items (collection_id, content, embedding, metadata_json, file_id, created_at)
+					 VALUES (?, ?, ?, ?, ?, ?)
 					 RETURNING *`,
 					)
 					.get(
 						collectionId,
 						item.content,
+						float32ToBuffer(item.embedding),
 						metadataJson,
 						item.fileId || null,
 						now,
 					) as MemoryItemRow;
-
-				db.query(
-					"INSERT INTO memory_vectors (rowid, embedding) VALUES (?, ?)",
-				).run(row.id, float32ToBuffer(item.embedding));
 				results.push(row);
 			}
 			return results;
@@ -345,14 +308,9 @@ export const CollectionService = {
 	): SearchResult[] {
 		const rows = db
 			.query(
-				`SELECT
-					mi.id AS memory_item_id,
-					mi.content,
-					mi.metadata_json,
-					mv.embedding
-				 FROM memory_vectors mv
-				 INNER JOIN memory_items mi ON mi.id = mv.rowid
-				 WHERE mi.collection_id = ?`,
+				`SELECT id AS memory_item_id, content, metadata_json, embedding
+				 FROM memory_items
+				 WHERE collection_id = ?`,
 			)
 			.all(collectionId) as Array<{
 			memory_item_id: number;

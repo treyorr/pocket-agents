@@ -172,6 +172,7 @@ export interface MemoryItemRow {
 	id: number;
 	collection_id: string;
 	content: string;
+	embedding: ArrayBuffer;
 	metadata_json: string | null;
 	file_id: string | null;
 	created_at: number;
