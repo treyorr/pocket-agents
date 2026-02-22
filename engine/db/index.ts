@@ -1,0 +1,192 @@
+/**
+ * Database layer — bun:sqlite (built into the Bun runtime).
+ *
+ * Uses the synchronous bun:sqlite API which compiles perfectly into
+ * single binaries via `bun build --compile`.
+ *
+ * @module db
+ */
+
+import { Database } from "bun:sqlite";
+import { join } from "node:path";
+
+export let db: Database;
+
+/**
+ * Native bun:sqlite query binding types.
+ */
+export type SQLQueryBindings =
+	| string
+	| bigint
+	| Uint8Array
+	| number
+	| boolean
+	| null
+	| Record<string, string | bigint | Uint8Array | number | boolean | null>;
+
+/**
+ * Initialise the database. Creates the file if it doesn't exist,
+ * creates all tables, and returns the Database instance.
+ *
+ * Designed for a fresh start — all schema modifications are consolidated.
+ */
+export function initDb(dataDir: string): Database {
+	const dbPath = join(dataDir, "runtime.db");
+	db = new Database(dbPath, { create: true });
+
+	db.run("PRAGMA journal_mode = WAL");
+	db.run("PRAGMA foreign_keys = ON");
+
+	// ── Schema ──────────────────────────────────────────────────
+	// All tables created in a single transaction for atomicity.
+	db.transaction(() => {
+		db.run(`CREATE TABLE IF NOT EXISTS provider_keys (
+        id TEXT PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        value BLOB NOT NULL,
+        description TEXT,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS models (
+        id TEXT PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        provider TEXT NOT NULL,
+        type TEXT NOT NULL,
+        provider_key_id TEXT REFERENCES provider_keys(id),
+        config_json TEXT,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS agents (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        description TEXT,
+        chat_model_id TEXT NOT NULL REFERENCES models(id),
+        knowledge_collection_id TEXT REFERENCES collections(id),
+        config_json TEXT,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS collections (
+        id TEXT PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        description TEXT,
+        embedding_model_id TEXT NOT NULL REFERENCES models(id),
+        embedding_dimensions INTEGER NOT NULL DEFAULT 1536,
+        item_count INTEGER DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS memory_items (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        content TEXT NOT NULL,
+        embedding BLOB NOT NULL,
+        metadata_json TEXT,
+        file_id TEXT,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS files (
+        id TEXT PRIMARY KEY,
+        filename TEXT NOT NULL,
+        mime_type TEXT NOT NULL,
+        collection_id TEXT NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
+        storage_path TEXT NOT NULL,
+        metadata_json TEXT,
+        ingestion_status TEXT DEFAULT 'pending' CHECK (ingestion_status IN ('pending', 'processing', 'completed', 'failed')),
+        chunk_count INTEGER DEFAULT 0,
+        error_message TEXT,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS tools (
+        id TEXT PRIMARY KEY,
+        name TEXT UNIQUE NOT NULL,
+        description TEXT NOT NULL,
+        parameters_json TEXT NOT NULL,
+        type TEXT NOT NULL CHECK (type IN ('http', 'internal')),
+        config_json TEXT NOT NULL,
+        requires_approval INTEGER DEFAULT 0,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS agent_tools (
+        agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        tool_id TEXT NOT NULL REFERENCES tools(id) ON DELETE CASCADE,
+        PRIMARY KEY (agent_id, tool_id)
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS runs (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL REFERENCES agents(id),
+        input_json TEXT NOT NULL,
+        output_json TEXT,
+        status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'running', 'waiting', 'awaiting_approval', 'completed', 'failed')),
+        pending_tool_call_json TEXT,
+        tokens_prompt INTEGER DEFAULT 0,
+        tokens_completion INTEGER DEFAULT 0,
+        tokens_total INTEGER DEFAULT 0,
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        run_id TEXT NOT NULL REFERENCES runs(id) ON DELETE CASCADE,
+        type TEXT NOT NULL,
+        payload_json TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS run_callbacks (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES runs(id),
+        callback_url TEXT NOT NULL,
+        include_full_timeline INTEGER DEFAULT 0,
+        retry_count INTEGER DEFAULT 0,
+        retry_max INTEGER DEFAULT 3,
+        status TEXT DEFAULT 'pending' CHECK (status IN ('pending', 'succeeded', 'failed')),
+        error_message TEXT,
+        created_at INTEGER NOT NULL,
+        completed_at INTEGER
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS api_keys (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        key_hash TEXT NOT NULL UNIQUE,
+        key_prefix TEXT NOT NULL,
+        scope TEXT NOT NULL CHECK (scope IN ('admin', 'client')),
+        agent_ids_json TEXT,
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER,
+        revoked_at INTEGER
+      )`);
+
+		db.run(`CREATE TABLE IF NOT EXISTS conversations (
+        id TEXT PRIMARY KEY,
+        agent_id TEXT NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+        title TEXT,
+        messages_json TEXT NOT NULL DEFAULT '[]',
+        created_at INTEGER NOT NULL,
+        updated_at INTEGER NOT NULL
+      )`);
+
+		// ── Indexes
+		db.run(
+			"CREATE INDEX IF NOT EXISTS idx_events_run_id ON events(run_id, id ASC)",
+		);
+		db.run(
+			"CREATE INDEX IF NOT EXISTS idx_conversations_agent ON conversations(agent_id, updated_at DESC)",
+		);
+
+		// ── Migrations ──────────────────────────────────────────────
+		// Future migrations will be applied here
+	})();
+
+	return db;
+}

@@ -1,0 +1,126 @@
+/**
+ * Authentication middleware — PocketBase-style key checking.
+ *
+ * API key mode only:
+ * - Bearer token is validated against api_keys table.
+ * - Admin scope grants full access.
+ * - Client scope is restricted to configured agent IDs.
+ *
+ * Identity is attached to the request for downstream route handlers.
+ *
+ * @module server/auth
+ */
+
+import { KeyService } from "../api/keys";
+import type { AuthIdentity } from "../shared/types";
+
+/**
+ * Extract Bearer token from Authorization header.
+ * Accepts: "Bearer <key>" or raw "<key>"
+ */
+function extractToken(req: Request): string | null {
+	const header = req.headers.get("authorization");
+	if (!header) return null;
+	if (header.startsWith("Bearer ")) return header.slice(7).trim();
+	return header.trim();
+}
+
+/**
+ * Resolve the caller's identity from the request.
+ *
+ * Returns AuthIdentity on success, or a 401/403 Response on failure.
+ */
+export async function resolveIdentity(
+	req: Request,
+): Promise<AuthIdentity | Response> {
+	const token = extractToken(req);
+	if (!token) {
+		return Response.json(
+			{ error: "Authentication required. Provide Authorization: Bearer <key>" },
+			{ status: 401 },
+		);
+	}
+
+	// Check database API keys
+	const keyRow = await KeyService.validate(token);
+	if (!keyRow) {
+		return Response.json(
+			{ error: "Invalid API key or token" },
+			{ status: 401 },
+		);
+	}
+
+	if (keyRow.scope === "admin") {
+		return { type: "admin-key", keyId: keyRow.id };
+	}
+
+	const agentIds = keyRow.agent_ids_json
+		? (JSON.parse(keyRow.agent_ids_json) as string[])
+		: undefined;
+
+	return {
+		type: "client-key",
+		keyId: keyRow.id,
+		agentIds,
+	};
+}
+
+/** Check if an identity has admin-level access. */
+export function isAdmin(identity: AuthIdentity | null): boolean {
+	if (identity === null) return false;
+	return identity.type === "admin-key";
+}
+
+/**
+ * Check if a client identity can access a specific agent.
+ * Admins can access all agents. Client keys check their scope.
+ */
+export function canAccessAgent(
+	identity: AuthIdentity | null,
+	agentId: string,
+): boolean {
+	if (identity === null) return false;
+	if (isAdmin(identity)) return true;
+	if (!identity.agentIds) return false; // Client key with no scope → denied
+	return identity.agentIds.includes(agentId);
+}
+
+// ── Route guard helpers (return Response on failure, undefined on success) ──
+
+/** Require any valid authentication. Returns 401 Response or undefined. */
+export async function requireAuth(
+	req: Request,
+): Promise<AuthIdentity | Response> {
+	return await resolveIdentity(req);
+}
+
+/** Require admin access. Returns 403 Response if client key. */
+export async function requireAdmin(
+	req: Request,
+): Promise<AuthIdentity | Response> {
+	const result = await requireAuth(req);
+	if (result instanceof Response) return result;
+	if (!isAdmin(result)) {
+		return Response.json({ error: "Admin access required" }, { status: 403 });
+	}
+	return result;
+}
+
+/**
+ * Require access to a specific agent.
+ * Admins always pass. Client keys must have the agent in scope.
+ */
+export async function requireAgentAccess(
+	req: Request,
+	agentId: string,
+): Promise<AuthIdentity | Response> {
+	const result = await requireAuth(req);
+	if (result instanceof Response) return result;
+	if (!canAccessAgent(result, agentId)) {
+		return Response.json(
+			{ error: "Access denied for this agent" },
+			{ status: 403 },
+		);
+	}
+	return result;
+}
